@@ -238,6 +238,32 @@ public final class KingRecoveryQueueCheck {
                 "restart recovery completes the stranded item");
         check(restarted.size() == 0 && resumed.checkpointSaved, "completed item is removed and the checkpoint is saved");
 
+        // ---- A crash after reserving the final retry must not grant an extra probe ----
+        KingResourceRegistry lastRegistry = new KingResourceRegistry();
+        String lastId = tempFailed(lastRegistry, "last-crash");
+        File lastCheckpoint = new File(dir, "last-attempt.chk");
+        KingRecoveryQueue lastQueue = new KingRecoveryQueue(lastRegistry, lastCheckpoint, 1);
+        check(lastQueue.enqueue(lastId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "last-attempt crash fixture enqueued");
+        boolean lastCrash = false;
+        try {
+            drain(lastQueue, lastQueue.get(lastId).nextAttemptAt,
+                    (id, now) -> { throw new Error("crash on final reserved attempt"); }, budget());
+        } catch (Error e) {
+            lastCrash = true;
+        }
+        check(lastCrash && lastQueue.get(lastId).attempts == 1,
+                "final attempt reservation survives a crash");
+        KingRecoveryQueue lastRestart = new KingRecoveryQueue(lastRegistry, lastCheckpoint, 1);
+        int[] forbiddenProbe = new int[1];
+        KingRecoveryQueue.DrainResult lastResume = drain(lastRestart, Long.MAX_VALUE,
+                (id, now) -> { forbiddenProbe[0]++; return KingRecoveryQueue.Attempt.failed("NET"); }, budget());
+        check(forbiddenProbe[0] == 0 && lastResume.exhausted == 1,
+                "restart exhausts the consumed final attempt without probing again");
+        check(lastRestart.get(lastId) != null
+                        && lastRestart.get(lastId).status == KingRecoveryQueue.Status.EXHAUSTED,
+                "crashed final attempt remains exhausted, never silently reset");
+
         // ---- Corrupt checkpoint is refused, not guessed at ----
         File bad = new File(dir, "bad.chk");
         Files.write(bad.toPath(), "garbage\nnot a queue\n".getBytes(StandardCharsets.UTF_8));

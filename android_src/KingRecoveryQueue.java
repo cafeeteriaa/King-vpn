@@ -308,15 +308,19 @@ public final class KingRecoveryQueue {
                     }
                     continue;
                 }
-                if (step.kind == StepKind.DONE || step.kind == StepKind.DROP) {
+                if (step.kind == StepKind.DONE || step.kind == StepKind.DROP
+                        || step.kind == StepKind.EXHAUST) {
                     synchronized (this) {
                         Entry e = items.get(id);
                         if (e != null) {
-                            e.status = step.kind == StepKind.DONE ? Status.DONE : Status.DROPPED;
+                            e.status = step.kind == StepKind.DONE ? Status.DONE
+                                    : step.kind == StepKind.EXHAUST ? Status.EXHAUSTED : Status.DROPPED;
                             e.reason = step.reason;
                         }
                     }
-                    if (step.kind == StepKind.DONE) recovered++; else dropped++;
+                    if (step.kind == StepKind.DONE) recovered++;
+                    else if (step.kind == StepKind.EXHAUST) exhausted++;
+                    else dropped++;
                     continue;
                 }
                 if (!reserve(id)) {
@@ -353,7 +357,7 @@ public final class KingRecoveryQueue {
         return new DrainResult(status, probed, recovered, failed, invalid, exhausted, dropped, skipped, saved);
     }
 
-    private enum StepKind { PROBE, DONE, DROP, SKIP }
+    private enum StepKind { PROBE, DONE, DROP, EXHAUST, SKIP }
 
     private static final class Step {
         final StepKind kind;
@@ -375,6 +379,12 @@ public final class KingRecoveryQueue {
 
     /** Decides what to do with a due item before probing. Registry state is the authority. */
     private Step preflight(String id, long nowMs) {
+        // A crash after reserving the final attempt leaves attempts == maxAttempts on disk.
+        // Never run an extra probe after restart: the durable reservation already consumed the budget.
+        Item queued = get(id);
+        if (queued != null && queued.attempts >= maxAttempts) {
+            return new Step(StepKind.EXHAUST, "RETRY_BUDGET_EXHAUSTED");
+        }
         KingResourceRegistry.View v;
         try {
             v = registry.view(id);
