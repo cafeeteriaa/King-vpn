@@ -95,6 +95,21 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn("shutdownSchedulerIfNoStartInFlightAfterDestroy();", retry)
         self.assertNotIn("scheduler = null;", retry)
         # Retry entry and state mutation are fenced under schedulerLock so a stale\n        # scheduled runner cannot clear or advance a replacement retry cycle.\n        self.assertIn("synchronized (schedulerLock)", retry)
+        attempt_at = retry.index("tunRetry.onAttempt(")
+        lock_at = retry.rindex("synchronized (schedulerLock)", 0, attempt_at)
+        open_at = retry.index("{", lock_at)
+        depth = 0
+        close_at = -1
+        for position in range(open_at, len(retry)):
+            if retry[position] == "{":
+                depth += 1
+            elif retry[position] == "}":
+                depth -= 1
+                if depth == 0:
+                    close_at = position
+                    break
+        self.assertGreater(close_at, attempt_at,
+                           "retry cycle validation and onAttempt must be atomic under schedulerLock")
         # Both retirement paths serialize the final shutdown and re-check inFlight
         # while holding schedulerLock, instead of duplicating teardown logic in retry.
         idle_cleanup = SERVICE[SERVICE.index("private void shutdownSchedulerIfIdleAfterDestroy()"):

@@ -1217,11 +1217,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             return;
         }
-        synchronized (schedulerLock) {
-            if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;
-        }
         long now = android.os.SystemClock.elapsedRealtime();
-        KingTunReleaseRetry.Action action = tunRetry.onAttempt(now, locked, released);
+        final KingTunReleaseRetry.Action action;
+        synchronized (schedulerLock) {
+            // Keep the generation check and state transition atomic with scheduling/re-arming.
+            // Otherwise a replacement cycle could be created after the check but before
+            // onAttempt(), allowing this stale runner to mutate the new cycle.
+            if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;
+            action = tunRetry.onAttempt(now, locked, released);
+        }
         if (action == KingTunReleaseRetry.Action.RETRY_AFTER) {
             if (!scheduleTunRetry(tunRetry.delayUntilNextMs(now))) {
                 tunRetry.abandon("retry could not be scheduled; TUN retained");
