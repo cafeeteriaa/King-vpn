@@ -23,7 +23,9 @@ void main() {
         'cpuPercent': 12.5,
         'cpuValid': true,
         'rssKb': 98765,
+        'ramRssKb': 98765,
         'rssValid': true,
+        'ramRssValid': true,
       };
     });
 
@@ -33,7 +35,9 @@ void main() {
     expect(snapshot['cpuPercent'], 12.5);
     expect(snapshot['cpuValid'], true);
     expect(snapshot['rssKb'], 98765);
+    expect(snapshot['ramRssKb'], 98765);
     expect(snapshot['rssValid'], true);
+    expect(snapshot['ramRssValid'], true);
   });
 
   test('unavailable native service is not represented as zero usage', () async {
@@ -46,5 +50,6 @@ void main() {
     expect(snapshot, <String, dynamic>{'available': false});
     expect(snapshot.containsKey('cpuPercent'), false);
     expect(snapshot.containsKey('rssKb'), false);
+    expect(snapshot.containsKey('ramRssKb'), false);
   });
 }

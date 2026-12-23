@@ -337,3 +337,12 @@ Continue Xray Package 4 with a targeted source/test audit of native-stop timeout
 - Regression guards cover serialized replacement and cancellation; stale-cycle negative control now tolerates the additional legitimate guard in the retry method.
 - Validation: queued on exact commit; device/live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
 - Xray Package 4 remains active; later cores stay blocked until Xray completion.
+
+
+## Session 057 — Preserve RAM RSS compatibility in native resource snapshots (2026-12-23)
+
+- Branch: `dev/xray-completion-20261218`; parent HEAD: `2cacb89181fbac60e8ad56720c8918158a146d76`.
+- Added additive `ramRssKb` and `ramRssValid` aliases to the native resource snapshot. Both reuse the exact same procfs VmRSS measurement as `rssKb`; no extra sampling, unit conversion, scheduler, feature gate, or CPU-governor behavior was introduced.
+- Extended native telemetry source-contract and Dart MethodChannel tests to cover the aliases and unavailable-value behavior. Existing `rssKb` fields and all prior keys remain unchanged.
+- Validation: queued on exact commit; no test/build success claimed until Actions completes. Device/live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- Xray Package 4 remains active; later cores stay blocked until Xray completion.
