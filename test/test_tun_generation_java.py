@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE_ASSERTIONS = 118
+BASELINE_ASSERTIONS = 120
 
 
 class TunGenerationJvmTest(unittest.TestCase):

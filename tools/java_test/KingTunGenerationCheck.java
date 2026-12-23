@@ -349,7 +349,8 @@ public final class KingTunGenerationCheck {
                 "stale callback remains deferred");
         check(monotonic.delayUntilNextMs(11_000L) == remainingBeforeRegression,
                 "stale callback cannot rewind the scheduled retry time");
-        check(monotonic.rearm(-1L, "invalid rearm") == false,
+        check(monotonic.abandon("block for rearm validation"), "retry enters BLOCKED for rearm validation");
+        check(!monotonic.rearm(-1L, "invalid rearm"),
                 "negative timestamp cannot re-arm a blocked retry");
 
         // ---- 18. Timeout window ends in BLOCKED, owner kept, recoverable by rearm.
