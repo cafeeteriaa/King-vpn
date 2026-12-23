@@ -120,6 +120,15 @@ public final class KingResourceRegistryCheck {
         check(inv.view(ia.resourceIds.get(0)) != null && inv.view(ia.resourceIds.get(0)).state.equals("REJECTED"),
                 "rejected record kept");
         check(inv.page("xray", null, 10).resourceIds.isEmpty(), "rejected never paged");
+        KingResourceRegistry.View rejectedBefore = inv.view(ia.resourceIds.get(0));
+        long rejectedRevision = inv.revision();
+        check(!inv.recordTransientFailure(ia.resourceIds.get(0), "late timeout", NOW + 1),
+                "terminal rejected resource refuses transient failure");
+        KingResourceRegistry.View rejectedAfter = inv.view(ia.resourceIds.get(0));
+        check(rejectedAfter.failures == rejectedBefore.failures
+                        && rejectedAfter.nextRetryAt == rejectedBefore.nextRetryAt
+                        && inv.revision() == rejectedRevision,
+                "refused failure leaves rejected retry metadata and revision unchanged");
 
         // Pagination: selectable first, stable cursors, no duplicates across pages.
         KingResourceRegistry p = new KingResourceRegistry();

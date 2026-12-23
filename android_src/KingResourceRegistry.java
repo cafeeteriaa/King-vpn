@@ -314,14 +314,24 @@ public final class KingResourceRegistry {
     public synchronized boolean recordTransientFailure(String id, String reason, long nowMs) {
         Entry e = byId.get(id);
         if (e == null) return false;
-        e.failures++;
-        e.nextRetryAt = nowMs + KingCapabilityState.retryDelayMs(e.failures);
         KingCapabilityState.State s = e.cap.state();
         if (s == KingCapabilityState.State.TEMPORARILY_FAILED) {
+            e.failures++;
+            e.nextRetryAt = KingDeadlineMath.add(nowMs, KingCapabilityState.retryDelayMs(e.failures));
             e.event("failure-repeated");
+            revision++;
             return true;
         }
+        // Refuse illegal transitions before touching retry metadata. In particular, a REJECTED
+        // resource is terminal and must not accumulate retries or change the registry revision.
+        if (!KingCapabilityState.isTransitionAllowed(s, KingCapabilityState.State.TEMPORARILY_FAILED)) {
+            return false;
+        }
         boolean ok = e.cap.markTransientFailure(reason);
+        if (ok) {
+            e.failures++;
+            e.nextRetryAt = KingDeadlineMath.add(nowMs, KingCapabilityState.retryDelayMs(e.failures));
+        }
         if (ok) revision++;
         if (ok) e.event("transient-failure");
         return ok;
