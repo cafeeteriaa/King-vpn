@@ -459,8 +459,13 @@ public final class KingRecoveryQueue {
             if (e == null) return Settled.DROPPED_UNKNOWN;
             Attempt a = attempt;
             // A recovery without complete evidence is a failure: an unverified candidate is never promoted.
-            if (a.outcome == Outcome.RECOVERED && (a.evidence == null || !a.evidence.isComplete())) {
-                a = Attempt.failed("EVIDENCE_INCOMPLETE");
+            if (a.outcome == Outcome.RECOVERED) {
+                if (a.evidence == null || !a.evidence.isComplete()) {
+                    a = Attempt.failed("EVIDENCE_INCOMPLETE");
+                } else if (!KingEvidencePolicy.isFresh(a.evidence.observedAtMs, nowMs)) {
+                    // Complete but stale or future-dated measurements cannot promote a resource.
+                    a = Attempt.failed("EVIDENCE_STALE");
+                }
             }
             try {
                 switch (a.outcome) {

@@ -316,6 +316,35 @@ public final class KingRecoveryQueueCheck {
                         && "REGISTRY_TRANSITION_FAILED".equals(flakyQueue.get(flakyId).reason),
                 "registry exception leaves the item queued for reconciliation");
 
+        // ---- Complete evidence must also be fresh at settlement time ----
+        String staleId = tempFailed(r, "stale-evidence");
+        KingRecoveryQueue staleEvidenceQueue = new KingRecoveryQueue(r, null, 3);
+        check(staleEvidenceQueue.enqueue(staleId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "stale-evidence fixture enqueued");
+        long staleDue = staleEvidenceQueue.get(staleId).nextAttemptAt;
+        KingCapabilityState.Evidence staleEvidence =
+                new KingCapabilityState.Evidence(true, true, true, true, "stale", NOW - KingEvidencePolicy.TTL_MS - 1L);
+        KingRecoveryQueue.DrainResult staleEvidenceResult = drain(staleEvidenceQueue, staleDue,
+                always(KingRecoveryQueue.Attempt.recovered(staleEvidence)), budget());
+        check(staleEvidenceResult.failed == 1 && staleEvidenceResult.recovered == 0,
+                "stale complete evidence is treated as a failed recovery");
+        check("TEMPORARILY_FAILED".equals(r.view(staleId).state),
+                "stale evidence never promotes the registry resource");
+
+        String futureId = tempFailed(r, "future-evidence");
+        KingRecoveryQueue futureEvidenceQueue = new KingRecoveryQueue(r, null, 3);
+        check(futureEvidenceQueue.enqueue(futureId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "future-evidence fixture enqueued");
+        long futureDue = futureEvidenceQueue.get(futureId).nextAttemptAt;
+        KingCapabilityState.Evidence futureEvidence =
+                new KingCapabilityState.Evidence(true, true, true, true, "future", futureDue + 1L);
+        KingRecoveryQueue.DrainResult futureEvidenceResult = drain(futureEvidenceQueue, futureDue,
+                always(KingRecoveryQueue.Attempt.recovered(futureEvidence)), budget());
+        check(futureEvidenceResult.failed == 1 && futureEvidenceResult.recovered == 0,
+                "future-dated evidence is treated as a failed recovery");
+        check("TEMPORARILY_FAILED".equals(r.view(futureId).state),
+                "future-dated evidence never promotes the registry resource");
+
         // ---- Corrupt checkpoint is refused, not guessed at ----
         File bad = new File(dir, "bad.chk");
         Files.write(bad.toPath(), "garbage\nnot a queue\n".getBytes(StandardCharsets.UTF_8));
