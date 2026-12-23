@@ -143,6 +143,18 @@ public final class KingRecoveryQueueCheck {
         check(q.get(g) != null && "PROBE_EXCEPTION".equals(q.get(g).reason), "exception keeps the item queued");
         check(!"REJECTED".equals(r.view(g).state), "exception never rejects the resource");
 
+        // ---- Registry state wins when it changes during a probe ----
+        String g2 = tempFailed(r, "g2");
+        KingRecoveryQueue qg2 = new KingRecoveryQueue(r, null, 3);
+        check(qg2.enqueue(g2, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "concurrent-state fixture enqueued");
+        KingRecoveryQueue.DrainResult raced = drain(qg2, qg2.get(g2).nextAttemptAt, (id, now) -> {
+            check(r.markInvalid(id, "OWNER_INVALIDATED"), "registry can invalidate during probe");
+            return KingRecoveryQueue.Attempt.failed("LATE_NETWORK_ERROR");
+        }, budget());
+        check(raced.probed == 1 && qg2.get(g2) == null && "REJECTED".equals(r.view(g2).state),
+                "late probe failure cannot requeue a resource already rejected by the registry");
+
         KingRecoveryQueue qc = new KingRecoveryQueue(r, null, 3); // own queue: earlier items must not be probed here
         // ---- Retry budget: exhausted after maxAttempts, never probed again ----
         String c = tempFailed(r, "c");
