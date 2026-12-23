@@ -1,0 +1,81 @@
+package com.kingvpn.king_vpn;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+
+public final class KingProcessTelemetryCheck {
+    private static int assertions = 0;
+
+    private static void check(boolean value, String message) {
+        assertions++;
+        if (!value) throw new AssertionError(message);
+    }
+
+    private static final class Fixture implements KingProcessTelemetry.Reader {
+        final Map<String, String> files = new HashMap<>();
+        String[] descriptors = new String[] {"0", "1", "2"};
+        final Map<String, String> links = new HashMap<>();
+
+        @Override public String read(String path) throws IOException {
+            if (!files.containsKey(path)) throw new IOException("missing " + path);
+            return files.get(path);
+        }
+        @Override public String[] list(String path) { return descriptors; }
+        @Override public String readLink(String path) { return links.get(path); }
+    }
+
+    private static String stat(long user, long system) {
+        String[] fields = new String[] {
+            "S", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0",
+            Long.toString(user), Long.toString(system)
+        };
+        return "77 (king vpn worker (x)) " + String.join(" ", fields);
+    }
+
+    public static void main(String[] args) {
+        Fixture f = new Fixture();
+        f.files.put("/proc/self/stat", stat(100, 50));
+        f.files.put("/proc/self/status", "Name:\tkingvpn\nVmRSS:\t512 kB\nThreads:\t7\n");
+        f.links.put("/proc/self/fd/0", "/dev/null");
+        f.links.put("/proc/self/fd/1", "socket:[12345]");
+        f.links.put("/proc/self/fd/2", "/dev/ashmem");
+
+        KingProcessTelemetry telemetry = new KingProcessTelemetry();
+        KingProcessTelemetry.Snapshot first = telemetry.sample(f, 1000L, 100L);
+        check(first.cpuPercent == KingProcStats.INVALID, "first CPU sample must be invalid");
+        check(first.rssKb == 512L, "RSS parsed");
+        check(first.threadCount == 7L, "thread count parsed");
+        check(first.openFdCount == 3L, "FD count includes numeric descriptors");
+        check(first.socketFdCount == 1L, "socket FD count parsed");
+
+        f.files.put("/proc/self/stat", stat(180, 70));
+        KingProcessTelemetry.Snapshot second = telemetry.sample(f, 2000L, 100L);
+        check(Math.abs(second.cpuPercent - 100.0) < 0.0001, "CPU delta is measured over monotonic interval");
+
+        KingProcessTelemetry.Snapshot regressed = telemetry.sample(f, 1500L, 100L);
+        check(regressed.cpuPercent == KingProcStats.INVALID, "clock regression invalidates current sample");
+        f.files.put("/proc/self/stat", stat(260, 90));
+        KingProcessTelemetry.Snapshot recovered = telemetry.sample(f, 3000L, 100L);
+        check(Math.abs(recovered.cpuPercent - 100.0) < 0.0001,
+                "clock regression must not rewind the last good CPU baseline");
+
+        f.descriptors = new String[] {"0", "1", "2"};
+        f.links.remove("/proc/self/fd/2"); // descriptor vanished between list and readlink
+        KingProcessTelemetry.Snapshot raced = telemetry.sample(f, 4000L, 100L);
+        check(raced.openFdCount == 2L, "vanished descriptor is skipped");
+        check(raced.socketFdCount == 1L, "socket count survives descriptor race");
+
+        f.descriptors = new String[] {"0", "not-a-fd"};
+        KingProcessTelemetry.Snapshot malformed = telemetry.sample(f, 5000L, 100L);
+        check(malformed.openFdCount == KingProcStats.INVALID, "malformed FD listing is invalid");
+        check(malformed.socketFdCount == KingProcStats.INVALID, "malformed FD listing invalidates socket count");
+
+        f.descriptors = null;
+        KingProcessTelemetry.Snapshot unavailable = telemetry.sample(f, 6000L, 100L);
+        check(unavailable.openFdCount == KingProcStats.INVALID, "unavailable FD listing is invalid");
+        check(telemetry.latest() == unavailable, "latest snapshot is published atomically");
+
+        System.out.println("KingProcessTelemetryCheck: " + assertions + " assertions passed");
+    }
+}
