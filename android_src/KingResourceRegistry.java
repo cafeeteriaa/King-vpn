@@ -273,7 +273,7 @@ public final class KingResourceRegistry {
             n.kinds.add(kind.name());
             n.createdAt = nowMs;
             n.lastValidatedAt = 0L;
-            n.expiresAt = nowMs + RESOURCE_TTL_MS;
+            n.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
             // A newly discovered resource starts DISCOVERED. Verification begins only through beginVerification.
             n.cap = new KingCapabilityState();
             n.event("added");
@@ -303,7 +303,7 @@ public final class KingResourceRegistry {
             e.lastValidatedAt = nowMs;
             e.evidenceObservedAt = ev.observedAtMs;
             e.expired = false;
-            e.expiresAt = nowMs + RESOURCE_TTL_MS;
+            e.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
             e.failures = 0;
             e.event("verified");
             revision++;
@@ -390,7 +390,7 @@ public final class KingResourceRegistry {
         Entry e = byId.get(id);
         if (e == null || !e.cap.recoveryRetryFailed(reason)) return false;
         e.failures++;
-        e.nextRetryAt = nowMs + KingCapabilityState.retryDelayMs(e.failures);
+        e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
         e.event("recovery-failed");
         revision++;
         return true;
@@ -406,7 +406,7 @@ public final class KingResourceRegistry {
         e.lastValidatedAt = nowMs;
         e.evidenceObservedAt = nowMs;
         e.expired = false;
-        e.expiresAt = nowMs + RESOURCE_TTL_MS;
+        e.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
         e.failures = 0;
         e.event("recovered");
         revision++;
