@@ -166,8 +166,8 @@ class TunGenerationWiringTest(unittest.TestCase):
 
     def test_watchdog_replacement_and_cancellation_are_serialized(self):
         schedule = _section(SERVICE, "private void scheduleTask(Runnable task, int delaySec)",
-                            "/** WATCHDOG SELF-KILL FIX:")
-        stop = _section(SERVICE, "private void stopWatchdog()", "/** WATCHDOG SELF-KILL FIX:")
+                            "/**\n     * WATCHDOG SELF-KILL FIX:")
+        stop = _section(SERVICE, "private void stopWatchdog()", "/**\n     * WATCHDOG SELF-KILL FIX:")
         self.assertIsNotNone(schedule)
         self.assertIsNotNone(stop)
         self.assertIn("synchronized (schedulerLock)", schedule)
@@ -177,14 +177,14 @@ class TunGenerationWiringTest(unittest.TestCase):
 
     def test_negative_control_watchdog_replacement_outside_lock_is_detected(self):
         schedule = _section(SERVICE, "private void scheduleTask(Runnable task, int delaySec)",
-                            "/** WATCHDOG SELF-KILL FIX:")
+                            "/**\n     * WATCHDOG SELF-KILL FIX:")
         self.assertIsNotNone(schedule)
         mutated_schedule = schedule.replace("synchronized (schedulerLock)", "/* lock removed */", 1)
         mutated = SERVICE.replace(schedule, mutated_schedule, 1)
         self.assertNotEqual(_check_wiring(SERVICE), _check_wiring(mutated))
 
     def test_negative_control_watchdog_cancellation_outside_lock_is_detected(self):
-        stop = _section(SERVICE, "private void stopWatchdog()", "/** WATCHDOG SELF-KILL FIX:")
+        stop = _section(SERVICE, "private void stopWatchdog()", "/**\n     * WATCHDOG SELF-KILL FIX:")
         self.assertIsNotNone(stop)
         mutated_stop = stop.replace("synchronized (schedulerLock)", "/* lock removed */", 1)
         mutated = SERVICE.replace(stop, mutated_stop, 1)
