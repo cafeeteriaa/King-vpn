@@ -280,7 +280,8 @@ public final class KingRecoveryQueueCheck {
 
         // A terminal registry verdict takes precedence over a stale exhausted queue checkpoint.
         String terminalId = tempFailed(lastRegistry, "terminal");
-        KingRecoveryQueue terminalQueue = new KingRecoveryQueue(lastRegistry, null, 1);
+        File terminalCheckpoint = new File(dir, "terminal.chk");
+        KingRecoveryQueue terminalQueue = new KingRecoveryQueue(lastRegistry, terminalCheckpoint, 1);
         check(terminalQueue.enqueue(terminalId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
                 "terminal precedence fixture enqueued");
         check(terminalQueue.drain(terminalQueue.get(terminalId).nextAttemptAt, null,
@@ -288,7 +289,7 @@ public final class KingRecoveryQueueCheck {
                 "terminal precedence fixture consumes its final attempt");
         check(lastRegistry.markInvalid(terminalId, "OWNER_INVALIDATED"),
                 "registry can reject resource after final attempt reservation");
-        KingRecoveryQueue terminalResume = new KingRecoveryQueue(lastRegistry, null, 1);
+        KingRecoveryQueue terminalResume = new KingRecoveryQueue(lastRegistry, terminalCheckpoint, 1);
         KingRecoveryQueue.DrainResult terminalResult = drain(terminalResume, Long.MAX_VALUE,
                 (id, now) -> { throw new AssertionError("terminal resource must not be probed"); }, budget());
         check(terminalResult.dropped == 1 && terminalResume.get(terminalId) == null,
