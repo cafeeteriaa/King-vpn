@@ -616,8 +616,10 @@ public final class KingRecoveryQueue {
                     skippedOnLoad++;
                     continue;
                 }
-                if (attempts < 0 || attempts > maxAttempts || items.size() >= MAX_ITEMS
-                        || st == Status.DONE || st == Status.DROPPED) {
+                if (attempts < 0 || attempts > maxAttempts || due < 0 || items.size() >= MAX_ITEMS
+                        || st == Status.DONE || st == Status.DROPPED || items.containsKey(f[0])) {
+                    // Reject impossible deadlines and duplicate identities instead of allowing a later
+                    // checkpoint row to silently replace the first durable retry record.
                     skippedOnLoad++;
                     continue;
                 }

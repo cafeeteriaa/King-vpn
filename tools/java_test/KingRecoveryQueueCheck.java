@@ -272,6 +272,21 @@ public final class KingRecoveryQueueCheck {
         KingRecoveryQueue refused = new KingRecoveryQueue(rc, bad, 3);
         check(refused.checkpointRefused() && refused.size() == 0, "unreadable checkpoint leaves an empty queue");
 
+        // ---- Invalid checkpoint rows cannot inject negative deadlines or replace an earlier identity ----
+        File malformedRows = new File(dir, "malformed-rows.chk");
+        String duplicateId = "r-aaaaaaaaaaaaaaaaaaaaaaaa";
+        String malformedBody = KingRecoveryQueue.HEADER + "\n"
+                + duplicateId + "\tQUEUED\t1\t12345\tNET\n"
+                + duplicateId + "\tQUEUED\t2\t23456\tNET\n"
+                + "r-bbbbbbbbbbbbbbbbbbbbbbbb\tQUEUED\t0\t-1\tNET\n";
+        Files.write(malformedRows.toPath(), malformedBody.getBytes(StandardCharsets.UTF_8));
+        KingRecoveryQueue malformedQueue = new KingRecoveryQueue(r, malformedRows, 3);
+        check(malformedQueue.size() == 1 && malformedQueue.skippedOnLoad() == 2,
+                "duplicate ids and negative retry deadlines are skipped");
+        check(malformedQueue.get(duplicateId).attempts == 1
+                        && malformedQueue.get(duplicateId).nextAttemptAt == 12345L,
+                "first valid retry record is not overwritten by a duplicate");
+
         // ---- Checkpoint write failure is reported; memory state stays authoritative ----
         File unwritable = new File(new File(dir, "missing-dir"), "q.chk");
         KingRecoveryQueue memOnly = new KingRecoveryQueue(r, unwritable, 3);
