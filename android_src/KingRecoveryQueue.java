@@ -495,8 +495,22 @@ public final class KingRecoveryQueue {
 
     private Settled failLocked(Entry e, String id, String reason, long nowMs) {
         e.reason = sanitize(reason);
-        boolean registryTransitioned = registry.recoveryFailed(id, e.reason, nowMs);
-        KingResourceRegistry.View v = registry.view(id);
+        boolean registryTransitioned;
+        KingResourceRegistry.View v;
+        try {
+            registryTransitioned = registry.recoveryFailed(id, e.reason, nowMs);
+            v = registry.view(id);
+        } catch (RuntimeException ex) {
+            // A registry/storage fault must not escape settlement and strand the queue in an
+            // ambiguous in-flight state. Keep the durable item retryable; preflight will reconcile
+            // against the registry before any subsequent probe.
+            e.status = Status.QUEUED;
+            e.reason = "REGISTRY_TRANSITION_FAILED";
+            e.nextAttemptAt = KingDeadlineMath.addSaturated(
+                    nowMs, KingCapabilityState.retryDelayMs(Math.max(1, e.attempts)));
+            remember(new Record(id, e.attempts, Outcome.FAILED, e.reason, nowMs, null));
+            return Settled.FAILED;
+        }
         remember(new Record(id, e.attempts, Outcome.FAILED, e.reason, nowMs, null));
 
         // Reconcile against the registry after every failed transition. It remains the authority:

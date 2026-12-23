@@ -296,6 +296,26 @@ public final class KingRecoveryQueueCheck {
                 "restart drops terminal rejected resource instead of reporting retry exhaustion");
 
 
+        // ---- Registry exceptions during failure settlement remain retryable ----
+        KingResourceRegistry flakyRegistry = new KingResourceRegistry() {
+            @Override
+            public synchronized boolean recoveryFailed(String id, String reason, long nowMs) {
+                throw new IllegalStateException("simulated registry storage fault");
+            }
+        };
+        String flakyId = tempFailed(flakyRegistry, "flaky-registry");
+        KingRecoveryQueue flakyQueue = new KingRecoveryQueue(flakyRegistry, null, 3);
+        check(flakyQueue.enqueue(flakyId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "registry-fault fixture enqueued");
+        KingRecoveryQueue.DrainResult flakyResult = drain(flakyQueue, flakyQueue.get(flakyId).nextAttemptAt,
+                always(KingRecoveryQueue.Attempt.failed("NETWORK")), budget());
+        check(flakyResult.failed == 1 && "OK".equals(flakyResult.status),
+                "registry exception is contained during failure settlement");
+        check(flakyQueue.get(flakyId) != null
+                        && flakyQueue.get(flakyId).status == KingRecoveryQueue.Status.QUEUED
+                        && "REGISTRY_TRANSITION_FAILED".equals(flakyQueue.get(flakyId).reason),
+                "registry exception leaves the item queued for reconciliation");
+
         // ---- Corrupt checkpoint is refused, not guessed at ----
         File bad = new File(dir, "bad.chk");
         Files.write(bad.toPath(), "garbage\nnot a queue\n".getBytes(StandardCharsets.UTF_8));
