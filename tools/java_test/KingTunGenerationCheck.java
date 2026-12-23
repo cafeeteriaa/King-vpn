@@ -151,6 +151,12 @@ public final class KingTunGenerationCheck {
         check(N.nativeState() == NativeState.RUNNING && N.nativeOwner() == b,
                 "late callback does not change the newer generation's core state");
 
+        // ---- 3b. Malformed native observations cannot poison the process ledger.
+        check(N.reportNative(b, null) == Decision.DENIED_WRONG_STATE,
+                "null native observation is rejected");
+        check(N.nativeState() == NativeState.RUNNING && N.nativeOwner() == b,
+                "rejected null observation preserves the current owner and state");
+
         // ---- 4. Old generation cannot close the new generation's TUN.
         KingTunGenerationLedger P = new KingTunGenerationLedger();
         long o = P.open();

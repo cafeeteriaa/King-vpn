@@ -110,6 +110,9 @@ final class KingTunGenerationLedger {
     synchronized Decision reportNative(long gen, NativeState observed) {
         if (!live.contains(gen)) return Decision.DENIED_UNKNOWN_GENERATION;
         if (nativeOwner != gen) return Decision.DENIED_STALE;
+        // Reject null before mutating process-wide ownership state. A malformed native
+        // observation must never poison the ledger with a state outside NativeState.
+        if (observed == null) return Decision.DENIED_WRONG_STATE;
         if (observed == NativeState.STOPPED) {
             nativeOwner = 0L;
             nativeState = NativeState.STOPPED;
