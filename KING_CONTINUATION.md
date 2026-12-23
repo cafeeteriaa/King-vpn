@@ -297,3 +297,16 @@ Run exact-head Xray Plugin Import Regression, Xray Native Android Build and King
 
 ### First next action
 Continue Xray Package 4 with a targeted source/test audit of native-stop timeout, orphan-TUN release and process resource telemetry; add only a production-path fix with deterministic positive/negative tests where a concrete defect is demonstrated. Then run the focused Java/Python regression suite and exact-head Android CI. Do not start sing-box before Xray Packages 1–7 and CORE AUDIT are complete.
+
+
+## Session 053 — TUN retry schedule-generation regression alignment (2026-12-23)
+
+- Branch: `dev/xray-completion-20261218`; parent HEAD: `66deecb51b4e3b03bf2f7c1152bec9352ffa5d41`.
+- Updated both TUN service wiring suites to the production signature `runTunRetry(long cycle, long scheduleId)`.
+- Generation guards now require both retry-cycle and schedule-sequence fencing; the negative control removes the combined fence and must fail.
+- Retry wiring also asserts that stale scheduled tasks are rejected before retry work.
+- Production Java code, protocol behavior, resource ranges, ports, IP Clean/NAT scope, and runtime feature flags are unchanged.
+- Exact-parent PR CI evidence: Xray Plugin Import Regression [51255236327](https://github.com/cafeeteriaa/King-vpn/actions/runs/51255236327) FAILURE; King VPN Android CI [51255236328](https://github.com/cafeeteriaa/King-vpn/actions/runs/51255236328) FAILURE; Xray Native Android Build [51255236340](https://github.com/cafeeteriaa/King-vpn/actions/runs/51255236340) SUCCESS. Regression log confirms stale method-signature expectations in TUN wiring tests (548 tests: 5 failures, 1 error, 3 skipped). Android CI failed in the same TUN regression suite; native build passed.
+- Validation for this correction: PENDING exact-head regression, native build and Android CI. No local Python/Flutter execution is claimed.
+- Device/live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- First next action: inspect all exact-commit Actions results and fix any remaining deterministic regression, then resume Xray Package 4 production-path work.

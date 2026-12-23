@@ -40,12 +40,12 @@ def _check_wiring(src):
     if "KingTunGenerationLedger.Decision d = LEDGER.releaseTun(generation, true);" not in src:
         problems.append("releaseTunLocked does not go through the ledger")
 
-    run = _section(src, "private void runTunRetry(long cycle)", "/** Schedule the next watchdog tick")
+    run = _section(src, "private void runTunRetry(long cycle, long scheduleId)", "/** Schedule the next watchdog tick")
     if run is None:
         problems.append("runTunRetry(long cycle) missing")
     else:
-        if "if (cycle != tunRetry.cycle()) return;" not in run:
-            problems.append("retry does not reject a stale cycle")
+        if "if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;" not in run:
+            problems.append("retry does not reject a stale cycle and schedule")
         if not _before(run, "LEDGER.mayAttemptRelease(generation)", "stopCoreNow()"):
             problems.append("retry does not check ownership before the native stop")
         if "shutdownSchedulerIfIdleAfterDestroy();" not in run:
@@ -133,8 +133,8 @@ class TunGenerationWiringTest(unittest.TestCase):
         self.assertEqual(_check_wiring(SERVICE), [])
 
     def test_negative_control_stale_cycle_guard_is_detected(self):
-        mutated = SERVICE.replace("if (cycle != tunRetry.cycle()) return;", "", 1)
-        self.assertIn("retry does not reject a stale cycle", _check_wiring(mutated))
+        mutated = SERVICE.replace("if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;", "", 1)
+        self.assertIn("retry does not reject a stale cycle and schedule", _check_wiring(mutated))
 
     def test_negative_control_release_close_bypass_is_detected(self):
         release_start = "private boolean releaseTunLocked()"
@@ -183,7 +183,7 @@ class TunGenerationWiringTest(unittest.TestCase):
                       _check_wiring(mutated))
 
     def test_negative_control_retry_cannot_shutdown_scheduler_while_start_is_inflight(self):
-        run = _section(SERVICE, "private void runTunRetry(long cycle)", "/** Schedule the next watchdog tick")
+        run = _section(SERVICE, "private void runTunRetry(long cycle, long scheduleId)", "/** Schedule the next watchdog tick")
         self.assertIsNotNone(run)
         mutated_run = run.replace("shutdownSchedulerIfIdleAfterDestroy();", "/* shutdown hook removed */")
         mutated = SERVICE.replace(run, mutated_run, 1)
@@ -191,7 +191,7 @@ class TunGenerationWiringTest(unittest.TestCase):
                       _check_wiring(mutated))
 
     def test_negative_control_stale_owner_scheduler_waits_for_inflight_drain(self):
-        run = _section(SERVICE, "private void runTunRetry(long cycle)", "/** Schedule the next watchdog tick")
+        run = _section(SERVICE, "private void runTunRetry(long cycle, long scheduleId)", "/** Schedule the next watchdog tick")
         self.assertIsNotNone(run)
         mutated_run = run.replace("shutdownSchedulerIfNoStartInFlightAfterDestroy();", "/* stale-owner shutdown removed */")
         mutated = SERVICE.replace(run, mutated_run, 1)
@@ -213,7 +213,7 @@ class TunGenerationWiringTest(unittest.TestCase):
 
     def test_missing_local_fd_does_not_bypass_process_ledger_release(self):
         release = _section(SERVICE, "private boolean releaseTunLocked()", "private void saveState()")
-        retry = _section(SERVICE, "private void runTunRetry(long cycle)", "/** Schedule the next watchdog tick")
+        retry = _section(SERVICE, "private void runTunRetry(long cycle, long scheduleId)", "/** Schedule the next watchdog tick")
         request = _section(SERVICE, "private void requestTunRelease(String reason)", "/**")
         self.assertIsNotNone(release)
         self.assertIn("LEDGER.mayAttemptRelease(generation)", release)
