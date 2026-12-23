@@ -203,6 +203,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final KingTunReleaseRetry tunRetry = new KingTunReleaseRetry(HUNG_NATIVE_MS);
     /** The single scheduled retry. Replaced, never duplicated. */
     private volatile ScheduledFuture<?> tunRetryTask = null;
+    /** Monotonic identity for scheduled retry tasks; stale runners cannot clear newer futures. */
+    private long tunRetryScheduleSeq = 0L;
     /** Set in onDestroy; no new scheduler is created after it. */
     private volatile boolean serviceDestroyed = false;
     /**
@@ -1133,9 +1135,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                     scheduler = s;
                 }
                 final long cycle = tunRetry.cycle();
+                final long scheduleId = ++tunRetryScheduleSeq;
                 ScheduledFuture<?> old = tunRetryTask;
                 if (old != null) old.cancel(false);
-                tunRetryTask = s.schedule(new TunRetryTask(cycle), Math.max(0L, delayMs), TimeUnit.MILLISECONDS);
+                tunRetryTask = s.schedule(new TunRetryTask(cycle, scheduleId), Math.max(0L, delayMs), TimeUnit.MILLISECONDS);
             }
             return true;
         } catch (java.util.concurrent.RejectedExecutionException rejected) {
@@ -1151,8 +1154,12 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      */
     private final class TunRetryTask implements Runnable {
         private final long cycle;
-        TunRetryTask(long cycle) { this.cycle = cycle; }
-        public void run() { runTunRetry(cycle); }
+        private final long scheduleId;
+        TunRetryTask(long cycle, long scheduleId) {
+            this.cycle = cycle;
+            this.scheduleId = scheduleId;
+        }
+        public void run() { runTunRetry(cycle, scheduleId); }
     }
 
     /**
@@ -1161,9 +1168,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * here, at the moment of release: stopCoreNow() verifies the native stop, and
      * closeTun() asks LEDGER, which re-checks the owner generation.
      */
-    private void runTunRetry(long cycle) {
-        if (cycle != tunRetry.cycle()) return; // a stale task from an earlier cycle
-        tunRetryTask = null;
+    private void runTunRetry(long cycle, long scheduleId) {
+        synchronized (schedulerLock) {
+            if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;
+            // Clear only the future represented by this exact task. An older runner must
+            // never erase the handle for a replacement task scheduled in a newer cycle.
+            tunRetryTask = null;
+        }
         if (!tunRetry.isPending()) return;
         boolean locked = false;
         boolean released = false;
@@ -1175,6 +1186,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         if (locked) {
             try {
+                if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;
                 if (!LEDGER.mayAttemptRelease(generation)) {
                     if (!tunOwned()) {
                         released = true; // neither a descriptor nor ledger ownership remains
@@ -1204,6 +1216,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 shutdownSchedulerIfNoStartInFlightAfterDestroy();
             }
             return;
+        }
+        synchronized (schedulerLock) {
+            if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;
         }
         long now = android.os.SystemClock.elapsedRealtime();
         KingTunReleaseRetry.Action action = tunRetry.onAttempt(now, locked, released);

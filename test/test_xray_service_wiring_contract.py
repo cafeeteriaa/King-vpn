@@ -66,6 +66,21 @@ class XrayServiceWiringContractTest(unittest.TestCase):
                            SERVICE.index("private void stopWatchdog")]
         self.assertIn("synchronized (schedulerLock)", watchdog)
 
+    def test_stale_retry_runner_cannot_clear_or_mutate_a_replacement_task(self):
+        schedule = SERVICE[SERVICE.index("private boolean scheduleTunRetry"):
+                          SERVICE.index("private final class TunRetryTask")]
+        self.assertIn("final long scheduleId = ++tunRetryScheduleSeq;", schedule)
+        self.assertIn("new TunRetryTask(cycle, scheduleId)", schedule)
+        task = SERVICE[SERVICE.index("private final class TunRetryTask"):
+                       SERVICE.index("private void startWatchdog")]
+        self.assertIn("private final long scheduleId;", task)
+        self.assertIn("runTunRetry(cycle, scheduleId);", task)
+        retry = SERVICE[SERVICE.index("private void runTunRetry"):
+                        SERVICE.index("private void startWatchdog")]
+        self.assertIn("scheduleId != tunRetryScheduleSeq", retry)
+        self.assertIn("synchronized (schedulerLock)", retry)
+        self.assertIn("if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;", retry)
+
     def test_scheduler_teardown_is_serialized_with_retry_submission(self):
         destroy = SERVICE[SERVICE.index("public void onDestroy()"):
                           SERVICE.index("private static String orEmpty")]
