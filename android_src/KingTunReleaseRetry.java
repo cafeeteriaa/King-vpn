@@ -28,6 +28,8 @@ final class KingTunReleaseRetry {
     private final long windowMs;
     private State state = State.IDLE;
     private long startedAtMs;
+    /** Highest monotonic timestamp observed in this cycle; stale callbacks cannot rewind it. */
+    private long lastObservedAtMs;
     private long nextAtMs;
     private int attempts;
     private long cycle;
@@ -60,10 +62,11 @@ final class KingTunReleaseRetry {
 
     /** Starts a release cycle. Returns true only when this call started one. */
     synchronized boolean request(long nowMs, String reason) {
-        if (state != State.IDLE) return false; // already pending, or blocked (terminal)
+        if (nowMs < 0L || state != State.IDLE) return false; // already pending, or blocked (terminal)
         state = State.PENDING;
         cycle++;
         startedAtMs = nowMs;
+        lastObservedAtMs = nowMs;
         nextAtMs = nowMs;
         attempts = 0;
         lastReason = reason == null ? "" : reason;
@@ -75,10 +78,11 @@ final class KingTunReleaseRetry {
      * calls this, from a live stop or attempt. request() still never re-arms a BLOCKED cycle.
      */
     synchronized boolean rearm(long nowMs, String reason) {
-        if (state != State.BLOCKED) return false;
+        if (nowMs < 0L || state != State.BLOCKED) return false;
         state = State.PENDING;
         cycle++;
         startedAtMs = nowMs;
+        lastObservedAtMs = nowMs;
         nextAtMs = nowMs;
         attempts = 0;
         lastReason = reason == null ? "" : reason;
@@ -93,6 +97,10 @@ final class KingTunReleaseRetry {
      */
     synchronized Action onAttempt(long nowMs, boolean lockAcquired, boolean verifiedStopped) {
         if (state != State.PENDING) return Action.NOOP;
+        // Scheduled callbacks can arrive late or with a stale timestamp after executor
+        // contention. Never move the retry schedule or hard deadline backwards.
+        final long effectiveNowMs = Math.max(lastObservedAtMs, Math.max(0L, nowMs));
+        lastObservedAtMs = effectiveNowMs;
         if (lockAcquired && verifiedStopped) {
             state = State.IDLE;
             attempts = 0;
@@ -101,12 +109,12 @@ final class KingTunReleaseRetry {
         }
         if (lockAcquired) attempts++;
         final long deadline = KingDeadlineMath.addSaturated(startedAtMs, windowMs);
-        if (nowMs >= deadline) {
+        if (effectiveNowMs >= deadline) {
             state = State.BLOCKED;
             lastReason = "native stop not verified within the release window; TUN retained";
             return Action.BLOCKED;
         }
-        nextAtMs = Math.min(deadline, KingDeadlineMath.addSaturated(nowMs, delayFor(Math.max(1, attempts))));
+        nextAtMs = Math.min(deadline, KingDeadlineMath.addSaturated(effectiveNowMs, delayFor(Math.max(1, attempts))));
         lastReason = lockAcquired ? "native stop not verified; retrying"
                 : "core lock busy; release deferred";
         return Action.RETRY_AFTER;

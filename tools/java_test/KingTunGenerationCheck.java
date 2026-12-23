@@ -338,6 +338,20 @@ public final class KingTunGenerationCheck {
         check(rb.rearm(1L, "explicit"), "rearm from BLOCKED succeeds");
         check(!rb.rearm(2L, "again"), "rearm refused when already PENDING");
 
+        // ---- 17b. A stale scheduler timestamp cannot rewind the retry deadline.
+        KingTunReleaseRetry monotonic = new KingTunReleaseRetry(window);
+        check(!monotonic.request(-1L, "invalid clock"), "negative monotonic timestamp is rejected");
+        check(monotonic.request(1_000L, "start"), "retry accepts a valid monotonic timestamp");
+        check(monotonic.onAttempt(11_000L, false, false) == Action.RETRY_AFTER,
+                "late lock-contention callback is deferred");
+        long remainingBeforeRegression = monotonic.delayUntilNextMs(11_000L);
+        check(monotonic.onAttempt(2_000L, false, false) == Action.RETRY_AFTER,
+                "stale callback remains deferred");
+        check(monotonic.delayUntilNextMs(11_000L) == remainingBeforeRegression,
+                "stale callback cannot rewind the scheduled retry time");
+        check(monotonic.rearm(-1L, "invalid rearm") == false,
+                "negative timestamp cannot re-arm a blocked retry");
+
         // ---- 18. Timeout window ends in BLOCKED, owner kept, recoverable by rearm.
         SimService win = new SimService(new KingTunGenerationLedger(), window);
         win.bringUp();
