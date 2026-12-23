@@ -278,6 +278,23 @@ public final class KingRecoveryQueueCheck {
         check("TEMPORARILY_FAILED".equals(lastRegistry.view(lastId).state),
                 "crashed final attempt returns registry from RECOVERY_PENDING to TEMPORARILY_FAILED");
 
+        // A terminal registry verdict takes precedence over a stale exhausted queue checkpoint.
+        String terminalId = tempFailed(lastRegistry, "terminal");
+        KingRecoveryQueue terminalQueue = new KingRecoveryQueue(lastRegistry, null, 1);
+        check(terminalQueue.enqueue(terminalId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "terminal precedence fixture enqueued");
+        check(terminalQueue.drain(terminalQueue.get(terminalId).nextAttemptAt, null,
+                (id, now) -> KingRecoveryQueue.Attempt.failed("NET"), budget()).probed == 1,
+                "terminal precedence fixture consumes its final attempt");
+        check(lastRegistry.markInvalid(terminalId, "OWNER_INVALIDATED"),
+                "registry can reject resource after final attempt reservation");
+        KingRecoveryQueue terminalResume = new KingRecoveryQueue(lastRegistry, null, 1);
+        KingRecoveryQueue.DrainResult terminalResult = drain(terminalResume, Long.MAX_VALUE,
+                (id, now) -> { throw new AssertionError("terminal resource must not be probed"); }, budget());
+        check(terminalResult.dropped == 1 && terminalResume.get(terminalId) == null,
+                "restart drops terminal rejected resource instead of reporting retry exhaustion");
+
+
         // ---- Corrupt checkpoint is refused, not guessed at ----
         File bad = new File(dir, "bad.chk");
         Files.write(bad.toPath(), "garbage\nnot a queue\n".getBytes(StandardCharsets.UTF_8));

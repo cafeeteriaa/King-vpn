@@ -387,24 +387,6 @@ public final class KingRecoveryQueue {
 
     /** Decides what to do with a due item before probing. Registry state is the authority. */
     private Step preflight(String id, long nowMs) {
-        // A crash after reserving the final attempt leaves attempts == maxAttempts on disk.
-        // Never run an extra probe after restart: the durable reservation already consumed the budget.
-        Item queued = get(id);
-        if (queued != null && queued.attempts >= maxAttempts) {
-            // The final reservation may have been persisted immediately before a process crash,
-            // after the registry entered RECOVERY_PENDING. Close that interrupted attempt in the
-            // registry as a transient failure before marking the queue item exhausted.
-            try {
-                KingResourceRegistry.View exhaustedView = registry.view(id);
-                if (exhaustedView != null && "RECOVERY_PENDING".equals(exhaustedView.state)
-                        && !registry.recoveryFailed(id, "RETRY_BUDGET_EXHAUSTED", nowMs)) {
-                    return new Step(StepKind.SKIP, "REGISTRY_ERROR");
-                }
-            } catch (RuntimeException ex) {
-                return new Step(StepKind.SKIP, "REGISTRY_ERROR");
-            }
-            return new Step(StepKind.EXHAUST, "RETRY_BUDGET_EXHAUSTED");
-        }
         KingResourceRegistry.View v;
         try {
             v = registry.view(id);
@@ -412,12 +394,36 @@ public final class KingRecoveryQueue {
             return new Step(StepKind.SKIP, "REGISTRY_ERROR");
         }
         if (v == null) return new Step(StepKind.DROP, "UNKNOWN_RESOURCE");
+        // Resolve terminal registry states before considering the persisted attempt counter.
+        // A crash/restart must not turn a concurrently recovered or rejected resource into EXHAUSTED.
         switch (v.state) {
             case "VERIFIED":
             case "RECOVERED":
                 return new Step(StepKind.DONE, "ALREADY_SELECTABLE");
             case "REJECTED":
                 return new Step(StepKind.DROP, "REJECTED");
+            default:
+                break;
+        }
+
+        // A crash after reserving the final attempt leaves attempts == maxAttempts on disk.
+        // Never run an extra probe after restart: the durable reservation already consumed the budget.
+        Item queued = get(id);
+        if (queued != null && queued.attempts >= maxAttempts) {
+            if ("RECOVERY_PENDING".equals(v.state)) {
+                // Close the interrupted attempt in the registry before marking the queue item exhausted.
+                try {
+                    if (!registry.recoveryFailed(id, "RETRY_BUDGET_EXHAUSTED", nowMs)) {
+                        return new Step(StepKind.SKIP, "REGISTRY_ERROR");
+                    }
+                } catch (RuntimeException ex) {
+                    return new Step(StepKind.SKIP, "REGISTRY_ERROR");
+                }
+            }
+            return new Step(StepKind.EXHAUST, "RETRY_BUDGET_EXHAUSTED");
+        }
+
+        switch (v.state) {
             case "RECOVERY_PENDING":
                 return new Step(StepKind.PROBE, "");
             case "TEMPORARILY_FAILED":
@@ -428,17 +434,11 @@ public final class KingRecoveryQueue {
                 }
                 return new Step(StepKind.SKIP, "NOT_DUE_IN_REGISTRY", v.nextRetryAt);
             default:
-                // DISCOVERED, PENDING_VERIFICATION, DEGRADED: this resource needs verification, not recovery. It leaves
-                // the queue without being charged or rejected, so it cannot starve the items behind it.
+                // DISCOVERED, PENDING_VERIFICATION, DEGRADED: this resource needs verification, not recovery.
                 return new Step(StepKind.DROP, "NOT_RECOVERY_STATE");
         }
     }
 
-    /**
-     * Counts the attempt and writes the checkpoint before the probe runs. A hard kill during the probe therefore
-     * still leaves the attempt on disk, so the retry budget holds across restarts. Returns false when the checkpoint
-     * cannot be written, in which case the probe must not run.
-     */
     private boolean reserve(String id) {
         synchronized (this) {
             Entry e = items.get(id);
