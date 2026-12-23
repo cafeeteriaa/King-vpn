@@ -57,6 +57,8 @@ public final class KingRecoveryQueue {
     public static final int DEFAULT_MAX_ATTEMPTS = 5;
     public static final int MAX_ATTEMPTS_CEILING = 20;
     public static final int MAX_EVIDENCE = 200;
+    /** Maximum serialized size for 1,000 bounded queue records plus the format header and MAC. */
+    public static final int MAX_CHECKPOINT_BYTES = 256 * 1024;
     static final String HEADER = "KING-RECOVERY-QUEUE v1";
     /** Header of an authenticated checkpoint (HMAC-SHA256 over every line before the trailing MAC line). */
     static final String HEADER_AUTH = "KING-RECOVERY-QUEUE v2";
@@ -580,7 +582,20 @@ public final class KingRecoveryQueue {
     private void load(File file) {
         String body;
         try {
-            body = new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+            // Refuse oversized input before allocating it. The record count and field widths are bounded,
+            // so a legitimate checkpoint is comfortably below this ceiling.
+            if (file.length() > MAX_CHECKPOINT_BYTES) {
+                checkpointRefused = true;
+                items.clear();
+                return;
+            }
+            byte[] encoded = java.nio.file.Files.readAllBytes(file.toPath());
+            if (encoded.length > MAX_CHECKPOINT_BYTES) {
+                checkpointRefused = true;
+                items.clear();
+                return;
+            }
+            body = new String(encoded, StandardCharsets.UTF_8);
         } catch (IOException | RuntimeException ex) {
             checkpointRefused = true;
             items.clear();

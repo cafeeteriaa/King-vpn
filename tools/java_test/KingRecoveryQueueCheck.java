@@ -271,6 +271,13 @@ public final class KingRecoveryQueueCheck {
         Files.write(bad.toPath(), "garbage\nnot a queue\n".getBytes(StandardCharsets.UTF_8));
         KingRecoveryQueue refused = new KingRecoveryQueue(rc, bad, 3);
         check(refused.checkpointRefused() && refused.size() == 0, "unreadable checkpoint leaves an empty queue");
+        File oversized = new File(dir, "oversized.chk");
+        byte[] oversizedBytes = new byte[KingRecoveryQueue.MAX_CHECKPOINT_BYTES + 1];
+        Files.write(oversized.toPath(), oversizedBytes);
+        KingRecoveryQueue oversizedRefused = new KingRecoveryQueue(rc, oversized, 3);
+        check(oversizedRefused.checkpointRefused() && oversizedRefused.size() == 0,
+                "oversized checkpoint is refused before parsing");
+
 
         // ---- Invalid checkpoint rows cannot inject negative deadlines or replace an earlier identity ----
         File malformedRows = new File(dir, "malformed-rows.chk");
