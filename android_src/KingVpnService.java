@@ -204,7 +204,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** The single scheduled retry. Replaced, never duplicated. */
     private volatile ScheduledFuture<?> tunRetryTask = null;
     /** Monotonic identity for scheduled retry tasks; stale runners cannot clear newer futures. */
-    private long tunRetryScheduleSeq = 0L;
+    private volatile long tunRetryScheduleSeq = 0L;
     /** Set in onDestroy; no new scheduler is created after it. */
     private volatile boolean serviceDestroyed = false;
     /**
