@@ -130,6 +130,20 @@ public final class KingResourceRegistryCheck {
                         && inv.revision() == rejectedRevision,
                 "refused failure leaves rejected retry metadata and revision unchanged");
 
+        // Deadline arithmetic saturates instead of wrapping into the past near Long.MAX_VALUE.
+        KingResourceRegistry boundary = new KingResourceRegistry();
+        long nearMax = Long.MAX_VALUE - 100L;
+        String boundaryId = boundary.add(vless("boundary.example"), "xray",
+                KingResourceRegistry.Kind.ONLINE, "boundary", nearMax).resourceIds.get(0);
+        KingCapabilityState.Evidence boundaryEvidence =
+                new KingCapabilityState.Evidence(true, true, true, true, "boundary-test", nearMax);
+        check(boundary.markVerified(boundaryId, boundaryEvidence, nearMax),
+                "near-maximum timestamp can be verified");
+        check(boundary.recordTransientFailure(boundaryId, "timeout", nearMax),
+                "near-maximum transient failure is recorded");
+        check(boundary.view(boundaryId).nextRetryAt == Long.MAX_VALUE,
+                "retry deadline saturates rather than overflowing");
+
         // Pagination: selectable first, stable cursors, no duplicates across pages.
         KingResourceRegistry p = new KingResourceRegistry();
         List<String> ids = new ArrayList<>();
