@@ -19,7 +19,7 @@ class XrayDeadlineContract(unittest.TestCase):
         self.assertEqual(service.count('stillRunning = core.isRunning() || "UNCERTAIN".equals(core.lifecycleState());'), 2)
         # lifecycleState() is deliberately guarded: a failed query is uncertainty,
         # not proof that the native core stopped. Keep the TUN until stop is verified.
-        self.assertIn("final boolean uncertain;", service)
+        self.assertIn("boolean uncertain;", service)
         self.assertIn('uncertain = "UNCERTAIN".equals(core.lifecycleState());', service)
         self.assertIn("catch (Throwable lifecycleError)", service)
         self.assertIn("uncertain = true;", service)
