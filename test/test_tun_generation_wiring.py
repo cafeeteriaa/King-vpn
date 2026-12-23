@@ -133,7 +133,17 @@ class TunGenerationWiringTest(unittest.TestCase):
         self.assertEqual(_check_wiring(SERVICE), [])
 
     def test_negative_control_stale_cycle_guard_is_detected(self):
-        mutated = SERVICE.replace("if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;", "", 1)
+        # Mutate the guard inside runTunRetry itself. A global replace can hit an
+        # earlier scheduling guard and leave the retry guard intact, creating a
+        # false-positive negative control.
+        run = _section(SERVICE, "private void runTunRetry(long cycle, long scheduleId)",
+                       "/** Schedule the next watchdog tick")
+        self.assertIsNotNone(run)
+        guard = "if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;"
+        self.assertEqual(run.count(guard), 2)
+        mutated_run = run.replace(guard, "", 1)
+        self.assertNotEqual(run, mutated_run)
+        mutated = SERVICE.replace(run, mutated_run, 1)
         self.assertIn("retry does not reject a stale cycle and schedule", _check_wiring(mutated))
 
     def test_negative_control_release_close_bypass_is_detected(self):

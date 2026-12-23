@@ -310,3 +310,12 @@ Continue Xray Package 4 with a targeted source/test audit of native-stop timeout
 - Validation for this correction: PENDING exact-head regression, native build and Android CI. No local Python/Flutter execution is claimed.
 - Device/live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
 - First next action: inspect all exact-commit Actions results and fix any remaining deterministic regression, then resume Xray Package 4 production-path work.
+
+
+## Session 054 — Scope TUN retry negative control to the target method (2026-12-23)
+
+- Branch: `dev/xray-completion-20261218`; parent HEAD: `f91d4a9e051229978ea5fd7c96cb00af6615eaf6`.
+- Corrected the stale-cycle negative control to mutate the guard inside `runTunRetry`, not the first matching guard elsewhere in the service. It asserts the target method contains both guards before mutation and that the mutation actually changed the method.
+- Production Java code and runtime behavior are unchanged. The prior exact-head CI failure was caused by the negative control removing the earlier scheduling guard while leaving the retry guard intact.
+- Validation: exact-head CI queued by this commit; device/live-network validation remains `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- Next: resume Xray Package 4 production-path work after the exact-head regression result; no later core before Xray completion.
