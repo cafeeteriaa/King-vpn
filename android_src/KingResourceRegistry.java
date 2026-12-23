@@ -317,7 +317,7 @@ public final class KingResourceRegistry {
         KingCapabilityState.State s = e.cap.state();
         if (s == KingCapabilityState.State.TEMPORARILY_FAILED) {
             e.failures++;
-            e.nextRetryAt = KingDeadlineMath.add(nowMs, KingCapabilityState.retryDelayMs(e.failures));
+            e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
             e.event("failure-repeated");
             revision++;
             return true;
@@ -330,7 +330,7 @@ public final class KingResourceRegistry {
         boolean ok = e.cap.markTransientFailure(reason);
         if (ok) {
             e.failures++;
-            e.nextRetryAt = KingDeadlineMath.add(nowMs, KingCapabilityState.retryDelayMs(e.failures));
+            e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
         }
         if (ok) revision++;
         if (ok) e.event("transient-failure");
