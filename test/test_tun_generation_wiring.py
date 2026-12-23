@@ -141,7 +141,7 @@ class TunGenerationWiringTest(unittest.TestCase):
         self.assertIsNotNone(run)
         guard = "if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;"
         self.assertEqual(run.count(guard), 2)
-        mutated_run = run.replace(guard, "", 1)
+        mutated_run = run.replace(guard, "")
         self.assertNotEqual(run, mutated_run)
         mutated = SERVICE.replace(run, mutated_run, 1)
         self.assertIn("retry does not reject a stale cycle and schedule", _check_wiring(mutated))
