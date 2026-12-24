@@ -751,11 +751,26 @@ public final class KingResourceRegistry {
      * KingSecureRegistryStore, which never writes plaintext. Do not call this from production code.
      */
     public synchronized void save(File file) throws IOException {
+        if (file == null) throw new IOException("invalid registry file");
         File tmp = new File(file.getPath() + ".tmp");
-        try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
-            w.write(serialize());
+        boolean staged = false;
+        try {
+            try (FileOutputStream out = new FileOutputStream(tmp);
+                 BufferedWriter w = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8))) {
+                w.write(serialize());
+                w.flush();
+                // The rename is the commit point. Force the complete staged bytes to storage first.
+                out.getFD().sync();
+            }
+            staged = true;
+            KingAtomicFile.replace(tmp, file);
+        } catch (IOException | RuntimeException ex) {
+            // Keep a fully staged file when replacement fails: it is recoverable and may be retried.
+            // A partial file from a failed write must never be mistaken for a valid checkpoint.
+            if (!staged && tmp.exists()) tmp.delete();
+            if (ex instanceof IOException) throw (IOException) ex;
+            throw new IOException("registry save failed", ex);
         }
-        KingAtomicFile.replace(tmp, file);
     }
 
     /** Loads a registry. A file with an unknown header is moved aside as .corrupt and the registry starts empty. */
@@ -826,9 +841,15 @@ public final class KingResourceRegistry {
     /** The whole registry as text: header plus one line per record. Round-trips through parse(). */
     public synchronized String serialize() {
         StringBuilder sb = new StringBuilder(HEADER).append('\n');
-        for (Entry e : byId.values()) {
-            sb.append(encode(e)).append('\n');
-        }
+        // HashMap iteration order is not a persistence contract. Stable ordering makes
+        // exports reproducible, minimizes diffs, and gives identical registries identical bytes.
+        List<Entry> ordered = new ArrayList<>(byId.values());
+        Collections.sort(ordered, new Comparator<Entry>() {
+            @Override public int compare(Entry left, Entry right) {
+                return left.id.compareTo(right.id);
+            }
+        });
+        for (Entry e : ordered) sb.append(encode(e)).append('\n');
         return sb.toString();
     }
 

@@ -175,6 +175,16 @@ public final class KingResourceRegistryCheck {
         check(st.byCore.get("xray") == 5 && st.byCore.get("sing_box") == null, "per-core counts follow the core hint");
         check(st.byProtocol.get("VLESS") == 5 && st.byKind.get("ONLINE") == 5, "per-protocol and per-kind counts");
 
+        // Persistence is deterministic regardless of insertion order.
+        KingResourceRegistry orderA = new KingResourceRegistry();
+        KingResourceRegistry orderB = new KingResourceRegistry();
+        orderA.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "stable", NOW);
+        orderA.add(VLESS_B, "xray", KingResourceRegistry.Kind.ONLINE, "stable", NOW);
+        orderB.add(VLESS_B, "xray", KingResourceRegistry.Kind.ONLINE, "stable", NOW);
+        orderB.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "stable", NOW);
+        check(orderA.serialize().equals(orderB.serialize()),
+                "registry serialization is stable across insertion order");
+
         // Persistence: round trip, restart downgrades VERIFIED, failures survive, corruption is counted.
         File file = new File(System.getProperty("java.io.tmpdir"), "king_resources_" + System.nanoTime() + ".txt");
         KingResourceRegistry persist = new KingResourceRegistry();
