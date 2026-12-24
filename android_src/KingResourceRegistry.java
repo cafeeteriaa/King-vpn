@@ -778,6 +778,10 @@ public final class KingResourceRegistry {
 
     /** Loads a registry. A file with an unknown header is moved aside as .corrupt and the registry starts empty. */
     public static KingResourceRegistry load(File file, int[] skippedOut) throws IOException {
+        if (file == null) throw new IOException("registry file is required");
+        if (skippedOut == null || skippedOut.length == 0) {
+            throw new IOException("skipped counter output is required");
+        }
         if (!file.exists()) {
             skippedOut[0] = 0;
             return new KingResourceRegistry();
@@ -815,7 +819,11 @@ public final class KingResourceRegistry {
 
     /** Parses registry text. Throws IllegalArgumentException when the header is not a registry header. */
     public static KingResourceRegistry parse(String text, int[] skippedOut) {
-        if (text == null || !(text.startsWith(HEADER + "\n") || text.equals(HEADER))) {
+        if (skippedOut == null || skippedOut.length == 0) {
+            throw new IllegalArgumentException("skipped counter output is required");
+        }
+        if (text == null || (long) text.length() > MAX_RAW_BYTES + (long) MAX_RESOURCES * 4096L + 1024L
+                || !(text.startsWith(HEADER + "\n") || text.equals(HEADER))) {
             throw new IllegalArgumentException("not a registry");
         }
         KingResourceRegistry reg = new KingResourceRegistry();

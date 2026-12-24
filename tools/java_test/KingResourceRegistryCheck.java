@@ -179,6 +179,15 @@ public final class KingResourceRegistryCheck {
         check(st.byCore.get("xray") == 5 && st.byCore.get("sing_box") == null, "per-core counts follow the core hint");
         check(st.byProtocol.get("VLESS") == 5 && st.byKind.get("ONLINE") == 5, "per-protocol and per-kind counts");
 
+        boolean nullLoadRejected = false;
+        try { KingResourceRegistry.load(null, new int[1]); }
+        catch (IOException expected) { nullLoadRejected = true; }
+        check(nullLoadRejected, "null registry file is rejected as an IO error");
+        boolean missingCounterRejected = false;
+        try { KingResourceRegistry.parse("KING-RESOURCES v1", null); }
+        catch (IllegalArgumentException expected) { missingCounterRejected = true; }
+        check(missingCounterRejected, "parse requires a valid skipped counter");
+
         // Persistence is deterministic regardless of insertion order.
         KingResourceRegistry orderA = new KingResourceRegistry();
         KingResourceRegistry orderB = new KingResourceRegistry();
