@@ -258,14 +258,14 @@ public final class KingResourceRegistryCheck {
         KingResourceRegistry.AddResult refusedPair = atomic.add(vless("atomic-extra.example"), null,
                 KingResourceRegistry.Kind.ONLINE, "new", NOW);
         check(refusedPair.status == KingResourceRegistry.AddStatus.FULL
-                        && refusedPair.resourceIds.isEmpty() && atomic.stats().total == KingResourceRegistry.MAX_RESOURCES - 1,
+                        && refusedPair.resourceIds.isEmpty() && atomic.stats().total == KingResourceRegistry.MAX_RESOURCES,
                 "multi-core add refuses atomically when capacity exists for only one core");
-        check(atomic.view(rejectedAtomic) == null
+        check(atomic.view(rejectedAtomic) != null && atomic.view(rejectedAtomic).state.equals("REJECTED")
                         && atomic.view(KingResourceRegistry.idOf(
                                 KingConfigIntelligence.analyze(vless("atomic-extra.example")).model.fingerprint(), "xray")) == null
                         && atomic.view(KingResourceRegistry.idOf(
                                 KingConfigIntelligence.analyze(vless("atomic-extra.example")).model.fingerprint(), "sing_box")) == null,
-                "atomic refusal does not evict or partially add records");
+                "atomic refusal preserves rejected record and adds no partial core records");
 
         // Concurrency: many threads, one configuration, exact counts.
         final KingResourceRegistry shared = new KingResourceRegistry();
