@@ -72,7 +72,7 @@ public final class KingRecoveryQueue {
 
     public enum Status { QUEUED, EXHAUSTED, DONE, DROPPED }
 
-    public enum EnqueueStatus { ENQUEUED, ALREADY_QUEUED, EXHAUSTED, NOT_RECOVERABLE, UNKNOWN_RESOURCE, FULL, CHECKPOINT_REFUSED, STORAGE_FAILED }
+    public enum EnqueueStatus { ENQUEUED, ALREADY_QUEUED, EXHAUSTED, NOT_RECOVERABLE, UNKNOWN_RESOURCE, INVALID_TIME, FULL, CHECKPOINT_REFUSED, STORAGE_FAILED }
 
     public enum Outcome { RECOVERED, FAILED, INVALID }
 
@@ -245,6 +245,7 @@ public final class KingRecoveryQueue {
     /** Adds a temporarily failed resource. Idempotent for items already queued. */
     public synchronized EnqueueStatus enqueue(String resourceId, long nowMs) {
         if (checkpointRefused) return EnqueueStatus.CHECKPOINT_REFUSED;
+        if (nowMs < 0L) return EnqueueStatus.INVALID_TIME;
         if (resourceId == null || !ID.matcher(resourceId).matches()) return EnqueueStatus.UNKNOWN_RESOURCE;
         Entry existing = items.get(resourceId);
         if (existing != null) {
@@ -277,6 +278,7 @@ public final class KingRecoveryQueue {
     public DrainResult drain(long nowMs, KingSelectionPipeline.Cancellation cancel, Probe probe,
                              KingStageBudget budget) {
         if (probe == null || budget == null) throw new IllegalArgumentException("probe and budget are required");
+        if (nowMs < 0L) return new DrainResult("INVALID_TIME", 0, 0, 0, 0, 0, 0, 0, true);
         List<String> due = new ArrayList<>();
         synchronized (this) {
             if (draining) return new DrainResult("BUSY", 0, 0, 0, 0, 0, 0, 0, true);
@@ -638,7 +640,13 @@ public final class KingRecoveryQueue {
 
     private boolean checkpointLocked() {
         if (checkpoint == null) return true;
-        File tmp = new File(checkpoint.getParentFile(), checkpoint.getName() + ".tmp");
+        File absolute = checkpoint.getAbsoluteFile();
+        File parent = absolute.getParentFile();
+        if (parent == null) {
+            checkpointFailed = true;
+            return false;
+        }
+        File tmp = new File(parent, absolute.getName() + ".tmp");
         try {
             StringBuilder sb = new StringBuilder(mac == null ? HEADER : HEADER_AUTH).append('\n');
             for (Entry e : items.values()) {

@@ -96,6 +96,22 @@ public final class KingRecoveryQueueCheck {
         check(q.size() == 1, "idempotent enqueue keeps one item");
         check(q.get(a).nextAttemptAt == r.view(a).nextRetryAt, "item follows the registry retry time");
 
+        // ---- Negative clocks are rejected before mutating queue or registry state ----
+        String negativeTimeId = tempFailed(r, "negative-time");
+        KingRecoveryQueue negativeTimeQueue = new KingRecoveryQueue(r, null, 3);
+        check(negativeTimeQueue.enqueue(negativeTimeId, -1L) == KingRecoveryQueue.EnqueueStatus.INVALID_TIME
+                        && negativeTimeQueue.size() == 0,
+                "negative enqueue clock is rejected without adding an item");
+        check(negativeTimeQueue.enqueue(negativeTimeId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "valid enqueue remains available after invalid time");
+        int[] negativeTimeProbes = new int[1];
+        KingRecoveryQueue.DrainResult negativeDrain = drain(negativeTimeQueue, -1L,
+                (id, now) -> { negativeTimeProbes[0]++; return KingRecoveryQueue.Attempt.recovered(FULL); }, budget());
+        check("INVALID_TIME".equals(negativeDrain.status) && negativeTimeProbes[0] == 0
+                        && negativeTimeQueue.get(negativeTimeId).attempts == 0
+                        && "TEMPORARILY_FAILED".equals(r.view(negativeTimeId).state),
+                "negative drain clock is rejected without charging attempts or changing registry state");
+
         // ---- Backoff: nothing is probed before the due time ----
         int[] probes = new int[1];
         KingRecoveryQueue.Probe counting = (id, now) -> {
@@ -422,6 +438,14 @@ public final class KingRecoveryQueueCheck {
         check(memOnly.checkpointFailed() && memOnly.size() == 0,
                 "failed enqueue rolls back the in-memory item instead of creating a volatile recovery");
 
+
+        // ---- A checkpoint with no explicit parent uses its absolute sibling path ----
+        String relativeId = tempFailed(r, "relative-checkpoint");
+        File relativeCheckpoint = new File(dir, "relative.chk");
+        KingRecoveryQueue relativeQueue = new KingRecoveryQueue(r, relativeCheckpoint, 3);
+        check(relativeQueue.enqueue(relativeId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED
+                        && relativeCheckpoint.isFile(),
+                "checkpoint is durably written beside a relative target");
 
         // ---- Retry deadlines saturate at the maximum timestamp instead of wrapping ----
         String edgeId = tempFailed(r, "edge");
