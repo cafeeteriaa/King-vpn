@@ -523,6 +523,7 @@ public final class KingResourceRegistry {
 
     /** Whether a resource may be selected right now. Historical VERIFIED alone is not enough. */
     public synchronized boolean isSelectable(String id, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         return e != null && selectableAt(e, nowMs);
     }
@@ -532,6 +533,7 @@ public final class KingResourceRegistry {
      * record is kept. Returns false when the resource is not verified or is still selectable.
      */
     public synchronized boolean degradeExpired(String id, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         if (e == null) return false;
         KingCapabilityState.State s = e.cap.state();
@@ -555,6 +557,7 @@ public final class KingResourceRegistry {
      * nothing, when the transition is not allowed or the resource is unknown.
      */
     public synchronized boolean beginVerification(String id, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         if (e == null) return false;
         if (e.cap.state() == KingCapabilityState.State.PENDING_VERIFICATION) return true;
@@ -732,7 +735,7 @@ public final class KingResourceRegistry {
         Stats s = new Stats();
         for (Entry e : byId.values()) {
             s.total++;
-            s.duplicates += e.duplicates;
+            s.duplicates = saturatedAdd(s.duplicates, e.duplicates);
             KingCapabilityState.State st = e.cap.state();
             if (st == KingCapabilityState.State.VERIFIED || st == KingCapabilityState.State.RECOVERED) s.verified++;
             else s.unverified++;
@@ -746,9 +749,15 @@ public final class KingResourceRegistry {
         return s;
     }
 
+    private static int saturatedAdd(int left, int right) {
+        if (right > 0 && left > Integer.MAX_VALUE - right) return Integer.MAX_VALUE;
+        if (right < 0 && left < Integer.MIN_VALUE - right) return Integer.MIN_VALUE;
+        return left + right;
+    }
+
     private static void bump(Map<String, Integer> m, String k) {
         Integer v = m.get(k);
-        m.put(k, v == null ? 1 : v + 1);
+        m.put(k, v == null ? 1 : saturatedAdd(v, 1));
     }
 
     private boolean evictOne() {

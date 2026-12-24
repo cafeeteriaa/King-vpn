@@ -65,6 +65,13 @@ public final class KingResourceRegistryCheck {
                         && !r.recovered(badTimeId, -1L),
                 "negative timestamps are rejected by verification and recovery transitions");
 
+        String invalidTransitionId = r.add(vless("invalid-transition-time.example"), "xray",
+                KingResourceRegistry.Kind.ONLINE, "time", NOW).resourceIds.get(0);
+        check(!r.beginVerification(invalidTransitionId, -1L)
+                        && !r.degradeExpired(invalidTransitionId, -1L)
+                        && !r.isSelectable(invalidTransitionId, -1L),
+                "negative time is rejected by registry state and selection APIs");
+
         // Invalid API arguments never create records or mutate registry metadata.
         long invalidArgumentRevision = r.revision();
         KingResourceRegistry.AddResult nullRaw = r.add(null, "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);
