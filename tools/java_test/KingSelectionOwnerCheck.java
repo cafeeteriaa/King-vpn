@@ -144,6 +144,14 @@ public final class KingSelectionOwnerCheck {
         check(perSource.registry().revision() == perSourceRevision,
                 "blank source identity is rejected before registry mutation");
 
+        String unicodeBlankSourceId = entry(wrap(vlessOut("unicode-blank-source", "unicode-blank-source.example")),
+                "unicode-blank-source", "xray")
+                .replace("\\\"coreId\\\":\\\"xray\\\"}", "\\\"coreId\\\":\\\"xray\\\",\\\"sourceId\\\":\\\"\\u2003\\u00a0\\\"}");
+        expectIae(() -> perSource.ingest("[" + providerEntry + "," + unicodeBlankSourceId + "]", "xray", NOW),
+                "Unicode whitespace-only per-entry source id");
+        check(perSource.registry().revision() == perSourceRevision,
+                "Unicode blank source identity is rejected before registry mutation");
+
         KingSelectionOwner defaultPersonal = new KingSelectionOwner(false);
         KingSelectionOwner.IngestResult defaulted = defaultPersonal.ingest(
                 "[" + entry(wrap(vlessOut("default-personal", "default-personal.example")),
