@@ -131,7 +131,7 @@ public final class KingSelectionOwnerCheck {
                 "invalid per-entry source metadata is rejected before registry mutation");
 
         String invalidCoreId = entry(wrap(vlessOut("bad-core", "bad-core.example")), "bad-core", "xray")
-                .replace("\\\"coreId\\\":\\\"xray\\\"}", "\\\"coreId\\\":7}");
+                .replace("\\"coreId\\":\\"xray\\"}", "\\"coreId\\":7}");
         expectIae(() -> perSource.ingest("[" + providerEntry + "," + invalidCoreId + "]", "xray", NOW),
                 "non-string per-entry core id");
         check(perSource.registry().revision() == perSourceRevision,
