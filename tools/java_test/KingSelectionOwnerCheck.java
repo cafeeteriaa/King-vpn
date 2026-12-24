@@ -147,7 +147,7 @@ public final class KingSelectionOwnerCheck {
 
         String unicodeBlankCoreEntry = entry(wrap(vlessOut("unicode-blank-core", "unicode-blank-core.example")),
                 "unicode-blank-core", "xray")
-                .replace("\\\"coreId\\\":\\\"xray\\\"}", "\\\"coreId\\\":\\\"  \\\"}");
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"  \"}");
         KingSelectionOwner unicodeCoreOwner = new KingSelectionOwner(false);
         KingSelectionOwner.IngestResult unicodeCoreResult = unicodeCoreOwner.ingest(
                 "[" + unicodeBlankCoreEntry + "]", "xray", NOW);
