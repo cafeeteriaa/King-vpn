@@ -232,6 +232,10 @@ public final class KingResourceRegistry {
             issues.add("INVALID_ARGUMENT");
             return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
         }
+        if (sourceId != null && sourceId.trim().isEmpty()) {
+            issues.add("SOURCE_ID_EMPTY");
+            return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
+        }
         if (sourceId != null && sourceId.getBytes(StandardCharsets.UTF_8).length > 4096) {
             issues.add("SOURCE_ID_TOO_LARGE");
             return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
