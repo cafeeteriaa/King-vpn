@@ -131,11 +131,18 @@ public final class KingSelectionOwnerCheck {
                 "invalid per-entry source metadata is rejected before registry mutation");
 
         String invalidCoreId = entry(wrap(vlessOut("bad-core", "bad-core.example")), "bad-core", "xray")
-                .replace("\\"coreId\\":\\"xray\\"}", "\\"coreId\\":7}");
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":7}");
         expectIae(() -> perSource.ingest("[" + providerEntry + "," + invalidCoreId + "]", "xray", NOW),
                 "non-string per-entry core id");
         check(perSource.registry().revision() == perSourceRevision,
                 "invalid core identity is rejected before registry mutation");
+
+        String blankSourceId = entry(wrap(vlessOut("blank-source", "blank-source.example")), "blank-source", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceId\":\"   \"}");
+        expectIae(() -> perSource.ingest("[" + providerEntry + "," + blankSourceId + "]", "xray", NOW),
+                "blank per-entry source id");
+        check(perSource.registry().revision() == perSourceRevision,
+                "blank source identity is rejected before registry mutation");
 
         KingSelectionOwner defaultPersonal = new KingSelectionOwner(false);
         KingSelectionOwner.IngestResult defaulted = defaultPersonal.ingest(
