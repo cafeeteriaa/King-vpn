@@ -89,6 +89,10 @@ public final class KingResourceRegistryCheck {
                 && r.view(xrayA).sources.contains("online:src1") && r.view(xrayA).sources.contains("online:x"),
                 "every distinct source recorded once");
         check(r.stats().total == 2 && r.stats().duplicates == 3, "stats total duplicates across both records");
+        long duplicateRevision = r.revision();
+        r.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "cursor-revision", NOW + 2);
+        check(r.revision() > duplicateRevision,
+                "duplicate provenance changes advance registry revision for cursor invalidation");
 
         // Transient failure never deletes; the resource stays and retries later.
         check(r.markVerified(xrayA, FULL, NOW), "verified with full evidence");

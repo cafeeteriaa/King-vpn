@@ -282,10 +282,13 @@ public final class KingResourceRegistry {
             String id = idOf(fp, core);
             Entry e = byId.get(id);
             if (e != null) {
-                e.duplicates++;
-                e.sources.add(sourceLabel(kind, sourceId));
-                e.kinds.add(kind.name());
+                if (e.duplicates < Integer.MAX_VALUE) e.duplicates++;
+                boolean changed = e.sources.add(sourceLabel(kind, sourceId));
+                changed |= e.kinds.add(kind.name());
                 e.event("duplicate-merged");
+                // Duplicate/provenance changes are visible in views and exports and must
+                // invalidate revision-bound cursors just like insertion or state changes.
+                revision++;
                 ids.add(id);
                 continue;
             }
@@ -343,7 +346,7 @@ public final class KingResourceRegistry {
         if (e == null) return false;
         KingCapabilityState.State s = e.cap.state();
         if (s == KingCapabilityState.State.TEMPORARILY_FAILED) {
-            e.failures++;
+            if (e.failures < Integer.MAX_VALUE) e.failures++;
             e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
             e.event("failure-repeated");
             revision++;
@@ -356,7 +359,7 @@ public final class KingResourceRegistry {
         }
         boolean ok = e.cap.markTransientFailure(reason);
         if (ok) {
-            e.failures++;
+            if (e.failures < Integer.MAX_VALUE) e.failures++;
             e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
         }
         if (ok) revision++;
@@ -877,7 +880,7 @@ public final class KingResourceRegistry {
         for (Entry incoming : other.byId.values()) {
             Entry existing = byId.get(incoming.id);
             if (existing != null) {
-                existing.duplicates++;
+                if (existing.duplicates < Integer.MAX_VALUE) existing.duplicates++;
                 existing.sources.addAll(incoming.sources);
                 existing.kinds.addAll(incoming.kinds);
                 for (String event : incoming.events) existing.event(event);
