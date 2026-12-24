@@ -232,7 +232,7 @@ public final class KingResourceRegistry {
             issues.add("INVALID_ARGUMENT");
             return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
         }
-        if (sourceId != null && sourceId.trim().isEmpty()) {
+        if (sourceId != null && isBlankSourceId(sourceId)) {
             issues.add("SOURCE_ID_EMPTY");
             return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
         }
@@ -784,6 +784,17 @@ public final class KingResourceRegistry {
         // Expired sources are never evicted: they stay until verified again or explicitly rejected.
         if (victim == null) return false;
         remove(victim.id);
+        return true;
+    }
+
+    /** Treat Unicode whitespace and separator characters as blank without altering valid source IDs. */
+    private static boolean isBlankSourceId(String value) {
+        if (value.isEmpty()) return true;
+        for (int offset = 0; offset < value.length();) {
+            int cp = value.codePointAt(offset);
+            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)) return false;
+            offset += Character.charCount(cp);
+        }
         return true;
     }
 
