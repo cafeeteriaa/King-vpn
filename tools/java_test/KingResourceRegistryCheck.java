@@ -57,6 +57,14 @@ public final class KingResourceRegistryCheck {
         check(KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "xray")), "id is stable");
         check(!KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "sing_box")), "id depends on core");
 
+        String badTimeId = r.add(vless("bad-time.example"), "xray",
+                KingResourceRegistry.Kind.ONLINE, "bad-time", NOW).resourceIds.get(0);
+        check(!r.markVerified(badTimeId, FULL, -1L)
+                        && !r.recordTransientFailure(badTimeId, "timeout", -1L)
+                        && !r.startRecovery(badTimeId, -1L)
+                        && !r.recovered(badTimeId, -1L),
+                "negative timestamps are rejected by verification and recovery transitions");
+
         // Invalid API arguments never create records or mutate registry metadata.
         long invalidArgumentRevision = r.revision();
         KingResourceRegistry.AddResult nullRaw = r.add(null, "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);

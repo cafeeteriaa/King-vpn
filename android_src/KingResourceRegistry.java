@@ -328,6 +328,7 @@ public final class KingResourceRegistry {
      * DISCOVERED resource starts verification first, so no path skips the evidence gate.
      */
     public synchronized boolean markVerified(String id, KingCapabilityState.Evidence ev, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         if (e == null) return false;
         if (ev == null || !ev.isComplete()) return false;
@@ -350,6 +351,7 @@ public final class KingResourceRegistry {
     }
 
     public synchronized boolean recordTransientFailure(String id, String reason, long nowMs) {
+        if (nowMs < 0L || reason == null || reason.trim().isEmpty()) return false;
         Entry e = byId.get(id);
         if (e == null) return false;
         KingCapabilityState.State s = e.cap.state();
@@ -381,20 +383,23 @@ public final class KingResourceRegistry {
      * so recovery has exactly one owner and the queue's retry budget cannot be bypassed.
      */
     public synchronized List<String> startDueRecoveries(long nowMs) {
+        if (nowMs < 0L) return new ArrayList<>();
         if (recoveryQueueAttached) {
             legacyScheduleRefusals++;
             return new ArrayList<>();
         }
         List<String> due = new ArrayList<>();
+        boolean changed = false;
         for (Entry e : byId.values()) {
             if (e.cap.state() == KingCapabilityState.State.TEMPORARILY_FAILED && e.nextRetryAt <= nowMs) {
                 if (e.cap.scheduleRecovery()) {
                     e.event("recovery-scheduled");
                     due.add(e.id);
-                    revision++;
+                    changed = true;
                 }
             }
         }
+        if (changed) revision++;
         Collections.sort(due);
         return due;
     }
@@ -414,6 +419,7 @@ public final class KingResourceRegistry {
      * which schedules each item on its own budget. Returns false for any other state or an item not yet due.
      */
     public synchronized boolean startRecovery(String id, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         if (e == null || e.cap.state() != KingCapabilityState.State.TEMPORARILY_FAILED || e.nextRetryAt > nowMs) {
             return false;
@@ -434,9 +440,10 @@ public final class KingResourceRegistry {
     }
 
     public synchronized boolean recoveryFailed(String id, String reason, long nowMs) {
+        if (nowMs < 0L || reason == null || reason.trim().isEmpty()) return false;
         Entry e = byId.get(id);
         if (e == null || !e.cap.recoveryRetryFailed(reason)) return false;
-        e.failures++;
+        if (e.failures < Integer.MAX_VALUE) e.failures++;
         e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
         e.event("recovery-failed");
         revision++;
@@ -448,6 +455,7 @@ public final class KingResourceRegistry {
      * RECOVERED makes a resource selectable. KingRecoveryQueue is the only caller that does this check.
      */
     public synchronized boolean recovered(String id, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         if (e == null || !e.cap.recoveredOk()) return false;
         e.lastValidatedAt = nowMs;
