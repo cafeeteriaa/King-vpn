@@ -98,7 +98,7 @@ public final class KingSelectionOwnerCheck {
         // 2a. Explicit source provenance survives ingestion; unknown source metadata is rejected atomically.
         KingSelectionOwner sourceAware = new KingSelectionOwner(false);
         String offlineEntry = entry(wrap(vlessOut("offline", "offline.example")), "offline", "xray")
-                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceKind\":\"OFFLINE\"}");
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceKind\":\"ONLINE\",\"sourceId\":\"feed:provider-a\"}");
         String personalEntry = entry(wrap(vlessOut("personal", "personal.example")), "personal", "xray")
                 .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceKind\":\"PERSONAL\"}");
         KingSelectionOwner.IngestResult sourced = sourceAware.ingest("[" + offlineEntry + "," + personalEntry + "]", "xray", NOW);
