@@ -52,6 +52,13 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
         self.assertIn('payload sourceId must not be empty', owner)
         self.assertIn('if (sourceText.trim().isEmpty())', owner)
 
+    def test_owner_preflights_unicode_blank_source_ids_atomically(self):
+        owner = read("KingSelectionOwner.java")
+        self.assertIn("isBlankSourceId(sourceText)", owner)
+        self.assertIn('payload sourceId must not be blank', owner)
+        self.assertIn("Character.isWhitespace(cp)", owner)
+        self.assertIn("Character.isSpaceChar(cp)", owner)
+
     def test_registry_rejects_unicode_blank_source_ids_and_counts_utf8_bytes(self):
         registry = read("KingResourceRegistry.java")
         self.assertIn("isBlankSourceId(sourceId)", registry)
