@@ -6,6 +6,8 @@ import java.io.IOException;
 /** Replaces a file with a fully written temp file. Shared by every store that persists data. */
 final class KingAtomicFile {
 
+    private static long archiveSequence = 0L;
+
     private KingAtomicFile() {}
 
     /**
@@ -16,6 +18,12 @@ final class KingAtomicFile {
     static synchronized void replace(File tmp, File target) throws IOException {
         if (tmp == null || target == null || tmp.equals(target)) {
             throw new IOException("invalid atomic replacement paths");
+        }
+        File sourceParent = tmp.getAbsoluteFile().getParentFile();
+        File targetParent = target.getAbsoluteFile().getParentFile();
+        if (sourceParent == null || targetParent == null
+                || !sourceParent.equals(targetParent) || !tmp.isFile()) {
+            throw new IOException("staged file must exist beside the replacement target");
         }
         recoverBackup(target);
         if (tmp.renameTo(target)) {
@@ -62,7 +70,7 @@ final class KingAtomicFile {
             return;
         }
         if (target.exists()) {
-            File archive = new File(target.getPath() + ".bak.recovered." + System.nanoTime());
+            File archive = nextArchive(target);
             if (!backup.renameTo(archive)) {
                 throw new IOException("cannot preserve stale replacement backup: " + backup.getName());
             }
@@ -71,5 +79,16 @@ final class KingAtomicFile {
         if (!backup.renameTo(target)) {
             throw new IOException("cannot restore replacement backup: " + backup.getName());
         }
+    }
+
+    /** Creates a collision-free archive name while holding this class' replacement lock. */
+    private static File nextArchive(File target) throws IOException {
+        for (int i = 0; i < 1024; i++) {
+            if (archiveSequence < Long.MAX_VALUE) archiveSequence++;
+            File candidate = new File(target.getPath() + ".bak.recovered."
+                    + System.currentTimeMillis() + "." + archiveSequence);
+            if (!candidate.exists()) return candidate;
+        }
+        throw new IOException("cannot allocate a unique replacement-backup archive name");
     }
 }

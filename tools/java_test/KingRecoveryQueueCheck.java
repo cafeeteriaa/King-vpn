@@ -482,6 +482,33 @@ public final class KingRecoveryQueueCheck {
                         && authenticatedBackupRestored.get(authenticatedBackupId) != null,
                 "authenticated backup is restored before strict HMAC checkpoint loading");
 
+        // ---- Atomic replacement rejects cross-directory and missing staging files before touching target ----
+        File protectedTarget = new File(dir, "protected.chk");
+        Files.write(protectedTarget.toPath(), "preserve-me".getBytes(StandardCharsets.UTF_8));
+        File absentStage = new File(dir, "does-not-exist.tmp");
+        boolean missingStageRejected = false;
+        try {
+            KingAtomicFile.replace(absentStage, protectedTarget);
+        } catch (java.io.IOException expected) {
+            missingStageRejected = true;
+        }
+        check(missingStageRejected, "missing staged file is rejected");
+        check("preserve-me".equals(new String(Files.readAllBytes(protectedTarget.toPath()), StandardCharsets.UTF_8)),
+                "missing staged file cannot move or damage the existing target");
+        File otherDir = new File(dir, "other");
+        check(otherDir.mkdir(), "create second staging directory");
+        File crossDirectoryStage = new File(otherDir, "cross.tmp");
+        Files.write(crossDirectoryStage.toPath(), "cross".getBytes(StandardCharsets.UTF_8));
+        boolean crossDirectoryRejected = false;
+        try {
+            KingAtomicFile.replace(crossDirectoryStage, protectedTarget);
+        } catch (java.io.IOException expected) {
+            crossDirectoryRejected = true;
+        }
+        check(crossDirectoryRejected, "cross-directory staging is rejected before replacement");
+        check("preserve-me".equals(new String(Files.readAllBytes(protectedTarget.toPath()), StandardCharsets.UTF_8)),
+                "cross-directory staging cannot damage the existing target");
+
         // ---- Atomic replacement uses independent staged files and preserves complete target contents ----
         File atomicTarget = new File(dir, "atomic-target.chk");
         File atomicStageA = File.createTempFile("king-", ".tmp", dir);
