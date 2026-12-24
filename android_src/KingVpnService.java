@@ -1657,9 +1657,15 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private void ingestSelectionPayload(String rawPayload, String defaultCoreId) {
+        ingestSelectionPayload(rawPayload, defaultCoreId, KingResourceRegistry.Kind.ONLINE);
+    }
+
+    private void ingestSelectionPayload(String rawPayload, String defaultCoreId,
+                                        KingResourceRegistry.Kind sourceKind) {
         if (rawPayload == null || rawPayload.isEmpty()) return;
         try {
-            selectionOwner.ingest(rawPayload, defaultCoreId, android.os.SystemClock.elapsedRealtime());
+            selectionOwner.ingest(rawPayload, defaultCoreId, sourceKind,
+                    android.os.SystemClock.elapsedRealtime());
         } catch (RuntimeException malformed) {
             Log.w(TAG, "selection resource ingestion refused malformed payload", malformed);
         }
@@ -1751,7 +1757,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             // preference must not leave a half-committed in-memory recovery state.
             int savedIndex = sp.getInt("idx", 0);
             boolean restoredNationalMode = sp.getBoolean("national", false);
-            ingestSelectionPayload(arr.toString(), "xray");
+            ingestSelectionPayload(arr.toString(), "xray", KingResourceRegistry.Kind.PERSONAL);
             servers.clear();
             servers.addAll(restored);
             currentIdx = Math.max(0, Math.min(savedIndex, servers.size() - 1));
