@@ -145,6 +145,15 @@ public final class KingSelectionOwnerCheck {
         check(perSource.registry().revision() == perSourceRevision,
                 "incompatible later core is rejected before the earlier valid entry mutates registry");
 
+        String unicodeBlankCoreEntry = entry(wrap(vlessOut("unicode-blank-core", "unicode-blank-core.example")),
+                "unicode-blank-core", "xray")
+                .replace("\\\"coreId\\\":\\\"xray\\\"}", "\\\"coreId\\\":\\\"  \\\"}");
+        KingSelectionOwner unicodeCoreOwner = new KingSelectionOwner(false);
+        KingSelectionOwner.IngestResult unicodeCoreResult = unicodeCoreOwner.ingest(
+                "[" + unicodeBlankCoreEntry + "]", "xray", NOW);
+        check(unicodeCoreResult.accepted == 1 && unicodeCoreResult.rejected == 0,
+                "Unicode whitespace-only core ID falls back to the supplied default core");
+
         String blankSourceId = entry(wrap(vlessOut("blank-source", "blank-source.example")), "blank-source", "xray")
                 .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceId\":\"   \"}");
         expectIae(() -> perSource.ingest("[" + providerEntry + "," + blankSourceId + "]", "xray", NOW),
