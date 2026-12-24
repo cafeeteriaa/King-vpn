@@ -114,6 +114,18 @@ public final class KingSelectionOwnerCheck {
         check(sourceAware.registry().revision() == sourceRevision,
                 "unknown source metadata is rejected before any registry mutation");
 
+        KingSelectionOwner defaultPersonal = new KingSelectionOwner(false);
+        KingSelectionOwner.IngestResult defaulted = defaultPersonal.ingest(
+                "[" + entry(wrap(vlessOut("default-personal", "default-personal.example")),
+                        "default-personal", "xray") + "]",
+                "xray", KingResourceRegistry.Kind.PERSONAL, NOW);
+        check(defaulted.accepted == 1, "explicit default source kind accepts legacy-shaped entries");
+        check(defaultPersonal.registry().stats().byKind.get("PERSONAL") == 1,
+                "caller-supplied default source kind is retained when payload omits sourceKind");
+
+        expectIae(() -> defaultPersonal.ingest("[]", "xray", (KingResourceRegistry.Kind) null, NOW),
+                "null default source kind");
+
         // 3. Gate is off by default: the legacy order is returned as the same instance, no budget charged.
         KingSelectionOwner o2 = new KingSelectionOwner(false);
         check(!o2.isEnabled(), "gate is off by default");
