@@ -108,7 +108,6 @@ public final class KingSelectionOwner {
             Object core = m.get("coreId");
             String coreText = core instanceof String && !((String) core).trim().isEmpty()
                     ? (String) core : defaultCore;
-            configs.add((String) cfg);
             Object sourceKind = m.get("sourceKind");
             KingResourceRegistry.Kind kind = defaultKind;
             if (sourceKind != null) {
