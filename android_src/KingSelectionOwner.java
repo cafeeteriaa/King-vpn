@@ -129,6 +129,9 @@ public final class KingSelectionOwner {
                 throw new IllegalArgumentException("payload sourceId must be a string");
             }
             String sourceText = sourceId == null ? "start-payload" : (String) sourceId;
+            if (sourceText.trim().isEmpty()) {
+                throw new IllegalArgumentException("payload sourceId must not be empty");
+            }
             if (sourceText.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 4096) {
                 throw new IllegalArgumentException("payload sourceId exceeds 4096 UTF-8 bytes");
             }
