@@ -107,6 +107,9 @@ public final class KingSelectionOwner {
                 throw new IllegalArgumentException("payload entry without config");
             }
             Object core = m.get("coreId");
+            if (core != null && !(core instanceof String)) {
+                throw new IllegalArgumentException("payload coreId must be a string");
+            }
             String coreText = core instanceof String && !((String) core).trim().isEmpty()
                     ? (String) core : defaultCore;
             Object sourceKind = m.get("sourceKind");
