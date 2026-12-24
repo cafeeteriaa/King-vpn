@@ -308,11 +308,18 @@ public final class KingRecoveryQueue {
                     status = "BUDGET_EXHAUSTED";
                     break;
                 }
-                if (step.kind == StepKind.PROBE && step.startRecovery
-                        && !registry.startRecovery(id, nowMs)) {
-                    budget.refund(KingStageBudget.Stage.RECOVERY, 1);
-                    skipped++;
-                    continue;
+                if (step.kind == StepKind.PROBE && step.startRecovery) {
+                    boolean started;
+                    try {
+                        started = registry.startRecovery(id, nowMs);
+                    } catch (RuntimeException ex) {
+                        started = false;
+                    }
+                    if (!started) {
+                        budget.refund(KingStageBudget.Stage.RECOVERY, 1);
+                        skipped++;
+                        continue;
+                    }
                 }
                 if (step.kind == StepKind.SKIP) {
                     skipped++;
@@ -338,7 +345,14 @@ public final class KingRecoveryQueue {
                     continue;
                 }
                 if (!reserve(id)) {
-                    // The attempt could not be recorded on disk, so it must not run: the budget has to survive a kill.
+                    // Undo the state transition as well: no durable reservation means no recovery attempt began.
+                    if (step.startRecovery) {
+                        try {
+                            registry.abortRecoveryStart(id);
+                        } catch (RuntimeException ignored) {
+                            // Keep the storage failure as the primary result; reconciliation runs on the next drain.
+                        }
+                    }
                     status = "STORAGE_FAILED";
                     break;
                 }

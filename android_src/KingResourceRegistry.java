@@ -386,6 +386,15 @@ public final class KingResourceRegistry {
         return true;
     }
 
+    /** Reverses a just-started recovery when its durable attempt reservation failed. */
+    public synchronized boolean abortRecoveryStart(String id) {
+        Entry e = byId.get(id);
+        if (e == null || !e.cap.recoveryRetryFailed("RECOVERY_RESERVATION_ABORTED")) return false;
+        e.event("recovery-start-aborted");
+        revision++;
+        return true;
+    }
+
     public synchronized boolean recoveryFailed(String id, String reason, long nowMs) {
         Entry e = byId.get(id);
         if (e == null || !e.cap.recoveryRetryFailed(reason)) return false;

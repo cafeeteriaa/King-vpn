@@ -215,6 +215,13 @@ public final class KingRecoveryQueueCheck {
                 "budget exhaustion never strands an unprobed resource in RECOVERY_PENDING");
         check(qb.get(k1).attempts + qb.get(k2).attempts == 1,
                 "only the resource that actually reached a probe consumes an attempt");
+        KingResourceRegistry abortRegistry = new KingResourceRegistry();
+        String abortId = tempFailed(abortRegistry, "abort-recovery");
+        check(abortRegistry.startRecovery(abortId, NOW + 100_000L),
+                "recovery reservation rollback fixture enters pending");
+        check(abortRegistry.abortRecoveryStart(abortId)
+                        && "TEMPORARILY_FAILED".equals(abortRegistry.view(abortId).state),
+                "aborting a non-durable recovery reservation restores retryable state");
 
         // ---- Reentrancy: a drain inside a probe is refused, and nothing deadlocks ----
         String m = tempFailed(r, "m");
