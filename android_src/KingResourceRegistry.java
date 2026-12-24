@@ -222,6 +222,14 @@ public final class KingResourceRegistry {
 
     public synchronized AddResult add(String rawConfig, String coreHint, Kind kind, String sourceId, long nowMs) {
         List<String> issues = new ArrayList<>();
+        if (rawConfig == null || kind == null || nowMs < 0L) {
+            issues.add("INVALID_ARGUMENT");
+            return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
+        }
+        if (sourceId != null && sourceId.getBytes(StandardCharsets.UTF_8).length > 4096) {
+            issues.add("SOURCE_ID_TOO_LARGE");
+            return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
+        }
         KingConfigIntelligence.Analysis a = KingConfigIntelligence.analyze(rawConfig);
         if (!a.valid()) {
             for (KingConfigIntelligence.Issue i : a.issues) issues.add(i.toString());

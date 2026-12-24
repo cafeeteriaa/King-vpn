@@ -57,6 +57,18 @@ public final class KingResourceRegistryCheck {
         check(KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "xray")), "id is stable");
         check(!KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "sing_box")), "id depends on core");
 
+        // Invalid API arguments never create records or mutate registry metadata.
+        long invalidArgumentRevision = r.revision();
+        KingResourceRegistry.AddResult nullRaw = r.add(null, "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);
+        KingResourceRegistry.AddResult nullKind = r.add(VLESS_A, "xray", null, "x", NOW);
+        KingResourceRegistry.AddResult negativeTime = r.add(VLESS_A, "xray",
+                KingResourceRegistry.Kind.ONLINE, "x", -1L);
+        check(nullRaw.status == KingResourceRegistry.AddStatus.INVALID
+                        && nullKind.status == KingResourceRegistry.AddStatus.INVALID
+                        && negativeTime.status == KingResourceRegistry.AddStatus.INVALID
+                        && r.revision() == invalidArgumentRevision,
+                "null config, null kind and negative time are rejected without mutation");
+
         // Add: one resource per compatible core; invalid input creates nothing.
         KingResourceRegistry r = new KingResourceRegistry();
         KingResourceRegistry.AddResult add = r.add(VLESS_A, null, KingResourceRegistry.Kind.ONLINE, "src1", NOW);
