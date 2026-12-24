@@ -139,7 +139,7 @@ public final class KingSelectionOwnerCheck {
 
         String incompatibleCoreEntry = entry(wrap(vlessOut("incompatible", "incompatible.example")),
                 "incompatible", "xray")
-                .replace("\\\"coreId\\\":\\\"xray\\\"}", "\\\"coreId\\\":\\\"wireguard\\\"}");
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"wireguard\"}");
         expectIae(() -> perSource.ingest("[" + providerEntry + "," + incompatibleCoreEntry + "]", "xray", NOW),
                 "incompatible later core id");
         check(perSource.registry().revision() == perSourceRevision,
