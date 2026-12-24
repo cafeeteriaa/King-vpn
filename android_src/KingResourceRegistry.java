@@ -949,8 +949,14 @@ public final class KingResourceRegistry {
                 if (merged) existing.duplicates++;
                 merged |= existing.sources.addAll(incoming.sources);
                 merged |= existing.kinds.addAll(incoming.kinds);
-                for (String event : incoming.events) merged |= existing.events.add(event);
-                merged |= existing.events.add("import-merged");
+                for (String event : incoming.events) {
+                    existing.events.addLast(event);
+                    while (existing.events.size() > MAX_EVENTS) existing.events.removeFirst();
+                    merged = true;
+                }
+                existing.events.addLast("import-merged");
+                while (existing.events.size() > MAX_EVENTS) existing.events.removeFirst();
+                merged = true;
                 changed |= merged;
             } else {
                 byId.put(incoming.id, incoming);
