@@ -417,6 +417,23 @@ public final class KingResourceRegistryCheck {
                         && importTarget.view(overlappingId).duplicates == beforeImportDuplicates
                         && importTarget.stats().byKind.get("OFFLINE") == null,
                 "capacity failure refuses entire import without partial provenance merge");
+
+        // A syntactically readable but partially corrupt export must not be silently half-imported.
+        File partialCorruptExport = new File(System.getProperty("java.io.tmpdir"),
+                "king_resources_partial_corrupt_" + System.nanoTime() + ".txt");
+        try (Writer partial = new FileWriter(partialCorruptExport)) {
+            partial.write(importSource.serialize());
+            partial.write("corrupt-record\\n");
+        }
+        KingResourceRegistry partialImportTarget = new KingResourceRegistry();
+        long partialRevision = partialImportTarget.revision();
+        boolean partialImportRefused = false;
+        try { partialImportTarget.importFrom(partialCorruptExport); }
+        catch (IOException expected) { partialImportRefused = true; }
+        check(partialImportRefused && partialImportTarget.stats().total == 0
+                        && partialImportTarget.revision() == partialRevision,
+                "partially corrupt import is rejected without adding valid prefix records");
+        partialCorruptExport.delete();
         atomicExport.delete();
         export.delete();
 
