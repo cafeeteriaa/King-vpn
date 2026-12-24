@@ -1686,15 +1686,26 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 active.put("addr", primary.addr);
                 active.put("port", primary.port);
                 active.put("coreId", primary.coreId);
+                active.put("sourceKind", "ONLINE");
+                active.put("sourceId", "active-session");
                 combined.put(active);
             }
             if (rawPayload != null && !rawPayload.isEmpty()) {
                 JSONArray backups = new JSONArray(rawPayload);
-                for (int i = 0; i < backups.length(); i++) combined.put(backups.get(i));
+                for (int i = 0; i < backups.length(); i++) {
+                    Object item = backups.get(i);
+                    if (item instanceof JSONObject) {
+                        JSONObject backup = (JSONObject) item;
+                        if (!backup.has("sourceId") || backup.isNull("sourceId")) {
+                            backup.put("sourceId", "backup-payload");
+                        }
+                    }
+                    combined.put(item);
+                }
             }
             if (combined.length() == 0) return;
             selectionOwner.ingest(combined.toString(), defaultCoreId,
-                    android.os.SystemClock.elapsedRealtime());
+                    KingResourceRegistry.Kind.ONLINE, android.os.SystemClock.elapsedRealtime());
         } catch (Exception malformed) {
             // Keep the legacy connection path untouched if inventory ingestion cannot complete.
             Log.w(TAG, "selection resource ingestion refused start inventory", malformed);
