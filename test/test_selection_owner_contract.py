@@ -47,6 +47,12 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
         self.assertIn("this.pipeline = new KingSelectionPipeline(registry, evidence);", owner)
         self.assertIn("this.gate = new KingSelectionGate(pipeline, evidence, enabled);", owner)
 
+    def test_owner_rejects_non_string_core_identity_before_mutation(self):
+        owner = read("KingSelectionOwner.java")
+        self.assertIn('payload coreId must be a string', owner)
+        self.assertIn('if (core != null && !(core instanceof String))', owner)
+        self.assertIn('sourceIds.add(sourceText);', owner)
+
     def test_owner_has_no_legacy_64_entry_or_64_kib_config_cap(self):
         owner = read("KingSelectionOwner.java")
         self.assertNotIn("MAX_PAYLOAD_ENTRIES", owner)
