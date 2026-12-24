@@ -47,6 +47,12 @@ public final class KingResourceRegistryCheck {
         return "vless://" + UUID + "@" + host + ":443?security=tls#n";
     }
 
+    private static String repeat(String value, int count) {
+        StringBuilder out = new StringBuilder(value.length() * count);
+        for (int i = 0; i < count; i++) out.append(value);
+        return out.toString();
+    }
+
     private static void verify(KingResourceRegistry r, String id, long now) {
         check(r.markVerified(id, new KingCapabilityState.Evidence(true, true, true, true, "t-" + id, now), now),
                 "verify with complete evidence");
@@ -100,6 +106,30 @@ public final class KingResourceRegistryCheck {
                 KingResourceRegistry.Kind.ONLINE, "revision", NOW);
         check(saturatedRevision.revision() == Long.MAX_VALUE,
                 "registry revision saturates instead of wrapping");
+
+        long sourceValidationRevision = timeRegistry.revision();
+        check(timeRegistry.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "\\u2003\\u00a0", NOW).status
+                        == KingResourceRegistry.AddStatus.INVALID
+                        && timeRegistry.revision() == sourceValidationRevision,
+                "Unicode whitespace-only source id is rejected without mutation");
+        String sourceId4096 = repeat("x", 4096);
+        String sourceId4097 = repeat("x", 4097);
+        check(timeRegistry.add(vless("source-4096.example"), "xray",
+                        KingResourceRegistry.Kind.ONLINE, sourceId4096, NOW).status
+                        == KingResourceRegistry.AddStatus.ADDED,
+                "4096-byte source id is accepted");
+        long beforeOversizedSource = timeRegistry.revision();
+        check(timeRegistry.add(vless("source-4097.example"), "xray",
+                        KingResourceRegistry.Kind.ONLINE, sourceId4097, NOW).status
+                        == KingResourceRegistry.AddStatus.INVALID
+                        && timeRegistry.revision() == beforeOversizedSource,
+                "4097-byte source id is rejected atomically");
+        String multibyteSourceId = repeat("\\u00e9", 2048);
+        check(multibyteSourceId.getBytes(StandardCharsets.UTF_8).length == 4096
+                        && timeRegistry.add(vless("source-unicode-boundary.example"), "xray",
+                                KingResourceRegistry.Kind.ONLINE, multibyteSourceId, NOW).status
+                                == KingResourceRegistry.AddStatus.ADDED,
+                "source id limit counts UTF-8 bytes rather than UTF-16 characters");
 
         // Add: one resource per compatible core; invalid input creates nothing.
         KingResourceRegistry r = new KingResourceRegistry();
