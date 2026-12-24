@@ -98,6 +98,7 @@ public final class KingSelectionOwner {
         List<String> configs = new ArrayList<>(items.size());
         List<String> cores = new ArrayList<>(items.size());
         List<KingResourceRegistry.Kind> kinds = new ArrayList<>(items.size());
+        List<String> sourceIds = new ArrayList<>(items.size());
         for (Object o : items) {
             if (!(o instanceof Map)) throw new IllegalArgumentException("payload entry must be an object");
             Map<?, ?> m = (Map<?, ?>) o;
@@ -120,9 +121,18 @@ public final class KingSelectionOwner {
                     throw new IllegalArgumentException("unsupported payload sourceKind: " + sourceKind);
                 }
             }
+            Object sourceId = m.get("sourceId");
+            if (sourceId != null && !(sourceId instanceof String)) {
+                throw new IllegalArgumentException("payload sourceId must be a string");
+            }
+            String sourceText = sourceId == null ? "start-payload" : (String) sourceId;
+            if (sourceText.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 4096) {
+                throw new IllegalArgumentException("payload sourceId exceeds 4096 UTF-8 bytes");
+            }
             configs.add((String) cfg);
             cores.add(coreText);
             kinds.add(kind);
+            sourceIds.add(sourceText);
         }
 
         int accepted = 0;
@@ -131,7 +141,7 @@ public final class KingSelectionOwner {
         List<String> reasons = new ArrayList<>();
         for (int i = 0; i < configs.size(); i++) {
             KingResourceRegistry.AddResult r =
-                    registry.add(configs.get(i), cores.get(i), kinds.get(i), "start-payload", nowMs);
+                    registry.add(configs.get(i), cores.get(i), kinds.get(i), sourceIds.get(i), nowMs);
             switch (r.status) {
                 case ADDED:
                     accepted++;
