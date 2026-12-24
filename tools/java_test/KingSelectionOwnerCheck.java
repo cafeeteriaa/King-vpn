@@ -95,6 +95,25 @@ public final class KingSelectionOwnerCheck {
         KingSelectionOwner.IngestResult again = o1.ingest(payload, "xray", NOW);
         check(again.merged == 2 && again.accepted == 0, "identical payload merges instead of duplicating");
 
+        // 2a. Explicit source provenance survives ingestion; unknown source metadata is rejected atomically.
+        KingSelectionOwner sourceAware = new KingSelectionOwner(false);
+        String offlineEntry = entry(wrap(vlessOut("offline", "offline.example")), "offline", "xray")
+                .replace("\\\"coreId\\\":\\\"xray\\\"}", "\\\"coreId\\\":\\\"xray\\\",\\\"sourceKind\\\":\\\"OFFLINE\\\"}");
+        String personalEntry = entry(wrap(vlessOut("personal", "personal.example")), "personal", "xray")
+                .replace("\\\"coreId\\\":\\\"xray\\\"}", "\\\"coreId\\\":\\\"xray\\\",\\\"sourceKind\\\":\\\"PERSONAL\\\"}");
+        KingSelectionOwner.IngestResult sourced = sourceAware.ingest("[" + offlineEntry + "," + personalEntry + "]", "xray", NOW);
+        check(sourced.accepted == 2, "explicit offline and personal sources are accepted");
+        check(sourceAware.registry().stats().byKind.get("OFFLINE") == 1
+                && sourceAware.registry().stats().byKind.get("PERSONAL") == 1,
+                "explicit source kinds are retained in registry accounting");
+        long sourceRevision = sourceAware.registry().revision();
+        String unknownSource = entry(wrap(vlessOut("unknown", "unknown.example")), "unknown", "xray")
+                .replace("\\\"coreId\\\":\\\"xray\\\"}", "\\\"coreId\\\":\\\"xray\\\",\\\"sourceKind\\\":\\\"REMOTE\\\"}");
+        expectIae(() -> sourceAware.ingest("[" + offlineEntry + "," + unknownSource + "]", "xray", NOW),
+                "unknown source kind");
+        check(sourceAware.registry().revision() == sourceRevision,
+                "unknown source metadata is rejected before any registry mutation");
+
         // 3. Gate is off by default: the legacy order is returned as the same instance, no budget charged.
         KingSelectionOwner o2 = new KingSelectionOwner(false);
         check(!o2.isEnabled(), "gate is off by default");
