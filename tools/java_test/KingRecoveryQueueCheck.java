@@ -452,8 +452,8 @@ public final class KingRecoveryQueueCheck {
         String backupId = tempFailed(backupRegistry, "backup-recovery");
         File backupTarget = new File(dir, "interrupted.chk");
         File backupFile = new File(backupTarget.getPath() + ".bak");
-        String backupBody = KingRecoveryQueue.HEADER + "\\n"
-                + backupId + "\\tQUEUED\\t0\\t" + backupRegistry.view(backupId).nextRetryAt + "\\t\\n";
+        String backupBody = KingRecoveryQueue.HEADER + "\n"
+                + backupId + "\tQUEUED\t0\t" + backupRegistry.view(backupId).nextRetryAt + "\t\n";
         Files.write(backupFile.toPath(), backupBody.getBytes(StandardCharsets.UTF_8));
         KingRecoveryQueue backupRestored = new KingRecoveryQueue(backupRegistry, backupTarget, 3);
         check(backupTarget.isFile() && !backupFile.exists()
