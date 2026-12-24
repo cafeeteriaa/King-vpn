@@ -1,6 +1,7 @@
 package com.kingvpn.king_vpn;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -8,6 +9,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
+import java.nio.ByteBuffer;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -666,20 +669,33 @@ public final class KingRecoveryQueue {
     private void load(File file) {
         String body;
         try {
-            // Refuse oversized input before allocating it. The record count and field widths are bounded,
-            // so a legitimate checkpoint is comfortably below this ceiling.
+            // Enforce the byte ceiling while reading, not only from the initial file length: the
+            // checkpoint may be replaced or grow between stat() and read().
             if (file.length() > MAX_CHECKPOINT_BYTES) {
                 checkpointRefused = true;
                 items.clear();
                 return;
             }
-            byte[] encoded = java.nio.file.Files.readAllBytes(file.toPath());
-            if (encoded.length > MAX_CHECKPOINT_BYTES) {
-                checkpointRefused = true;
-                items.clear();
-                return;
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream(Math.min(
+                    MAX_CHECKPOINT_BYTES, Math.max(32, (int) file.length())));
+            try (FileInputStream input = new FileInputStream(file)) {
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (bytes.size() > MAX_CHECKPOINT_BYTES - count) {
+                        checkpointRefused = true;
+                        items.clear();
+                        return;
+                    }
+                    bytes.write(buffer, 0, count);
+                }
             }
-            body = new String(encoded, StandardCharsets.UTF_8);
+            // Replacement decoding can turn corrupted bytes into apparently valid queue fields.
+            // A checkpoint is state, not user text: malformed UTF-8 must fail closed.
+            body = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes.toByteArray())).toString();
         } catch (IOException | RuntimeException ex) {
             checkpointRefused = true;
             items.clear();

@@ -370,6 +370,19 @@ public final class KingRecoveryQueueCheck {
                 "oversized checkpoint is refused before parsing");
 
 
+        // ---- Invalid UTF-8 is refused instead of replacement-decoded into checkpoint text ----
+        File invalidUtf8 = new File(dir, "invalid-utf8.chk");
+        byte[] invalidUtf8Bytes = (KingRecoveryQueue.HEADER + "\n").getBytes(StandardCharsets.UTF_8);
+        byte[] corruptUtf8 = new byte[invalidUtf8Bytes.length + 3];
+        System.arraycopy(invalidUtf8Bytes, 0, corruptUtf8, 0, invalidUtf8Bytes.length);
+        corruptUtf8[invalidUtf8Bytes.length] = (byte) 0xC3;
+        corruptUtf8[invalidUtf8Bytes.length + 1] = (byte) 0x28;
+        corruptUtf8[invalidUtf8Bytes.length + 2] = (byte) 0x0A;
+        Files.write(invalidUtf8.toPath(), corruptUtf8);
+        KingRecoveryQueue invalidUtf8Queue = new KingRecoveryQueue(r, invalidUtf8, 3);
+        check(invalidUtf8Queue.checkpointRefused() && invalidUtf8Queue.size() == 0,
+                "malformed UTF-8 checkpoint is refused without partial restoration");
+
         // ---- Invalid checkpoint rows cannot inject negative deadlines or replace an earlier identity ----
         File malformedRows = new File(dir, "malformed-rows.chk");
         String duplicateId = "r-aaaaaaaaaaaaaaaaaaaaaaaa";
