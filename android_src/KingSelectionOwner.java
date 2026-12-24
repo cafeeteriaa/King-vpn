@@ -110,7 +110,7 @@ public final class KingSelectionOwner {
             if (core != null && !(core instanceof String)) {
                 throw new IllegalArgumentException("payload coreId must be a string");
             }
-            String coreText = core instanceof String && !((String) core).trim().isEmpty()
+            String coreText = core instanceof String && !isBlankText((String) core)
                     ? (String) core : defaultCore;
             Object sourceKind = m.get("sourceKind");
             KingResourceRegistry.Kind kind = defaultKind;
@@ -129,7 +129,7 @@ public final class KingSelectionOwner {
                 throw new IllegalArgumentException("payload sourceId must be a string");
             }
             String sourceText = sourceId == null ? "start-payload" : (String) sourceId;
-            if (isBlankSourceId(sourceText)) {
+            if (isBlankText(sourceText)) {
                 throw new IllegalArgumentException("payload sourceId must not be blank");
             }
             if (sourceText.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 4096) {
@@ -178,7 +178,7 @@ public final class KingSelectionOwner {
         return new IngestResult(accepted, merged, rejected, reasons);
     }
 
-    private static boolean isBlankSourceId(String value) {
+    private static boolean isBlankText(String value) {
         if (value.isEmpty()) return true;
         for (int offset = 0; offset < value.length();) {
             int cp = value.codePointAt(offset);
