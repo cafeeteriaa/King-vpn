@@ -90,6 +90,16 @@ public final class KingResourceRegistryCheck {
                         && r.revision() == beforeBadPage,
                 "negative checked-pagination clock is rejected without mutation");
 
+        // Revision counters never wrap and accidentally make stale cursors look current.
+        KingResourceRegistry saturatedRevision = new KingResourceRegistry();
+        java.lang.reflect.Field revisionField = KingResourceRegistry.class.getDeclaredField("revision");
+        revisionField.setAccessible(true);
+        revisionField.setLong(saturatedRevision, Long.MAX_VALUE);
+        saturatedRevision.add(vless("revision-max.example"), "xray",
+                KingResourceRegistry.Kind.ONLINE, "revision", NOW);
+        check(saturatedRevision.revision() == Long.MAX_VALUE,
+                "registry revision saturates instead of wrapping");
+
         // Add: one resource per compatible core; invalid input creates nothing.
         KingResourceRegistry r = new KingResourceRegistry();
         KingResourceRegistry.AddResult add = r.add(VLESS_A, null, KingResourceRegistry.Kind.ONLINE, "src1", NOW);

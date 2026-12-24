@@ -192,6 +192,11 @@ public final class KingResourceRegistry {
         return revision;
     }
 
+    /** Revision is monotonic: saturation is safer than wrapping and reviving an old cursor snapshot. */
+    private void bumpRevision() {
+        if (revision < Long.MAX_VALUE) revision++;
+    }
+
     private static long rawBytes(Entry e) {
         return e.raw.getBytes(StandardCharsets.UTF_8).length;
     }
@@ -200,14 +205,14 @@ public final class KingResourceRegistry {
         Entry old = byId.put(e.id, e);
         if (old != null) totalRawBytes -= rawBytes(old);
         totalRawBytes += rawBytes(e);
-        revision++;
+        bumpRevision();
     }
 
     private void remove(String id) {
         Entry old = byId.remove(id);
         if (old != null) {
             totalRawBytes -= rawBytes(old);
-            revision++;
+            bumpRevision();
         }
     }
 
@@ -297,7 +302,7 @@ public final class KingResourceRegistry {
                 e.event("duplicate-merged");
                 // Duplicate/provenance changes are visible in views and exports and must
                 // invalidate revision-bound cursors just like insertion or state changes.
-                revision++;
+                bumpRevision();
                 ids.add(id);
                 continue;
             }
@@ -346,7 +351,7 @@ public final class KingResourceRegistry {
             e.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
             e.failures = 0;
             e.event("verified");
-            revision++;
+            bumpRevision();
         }
         return ok;
     }
@@ -360,7 +365,7 @@ public final class KingResourceRegistry {
             if (e.failures < Integer.MAX_VALUE) e.failures++;
             e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
             e.event("failure-repeated");
-            revision++;
+            bumpRevision();
             return true;
         }
         // Refuse illegal transitions before touching retry metadata. In particular, a REJECTED
@@ -373,7 +378,7 @@ public final class KingResourceRegistry {
             if (e.failures < Integer.MAX_VALUE) e.failures++;
             e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
         }
-        if (ok) revision++;
+        if (ok) bumpRevision();
         if (ok) e.event("transient-failure");
         return ok;
     }
@@ -400,7 +405,7 @@ public final class KingResourceRegistry {
                 }
             }
         }
-        if (changed) revision++;
+        if (changed) bumpRevision();
         Collections.sort(due);
         return due;
     }
@@ -427,7 +432,7 @@ public final class KingResourceRegistry {
         }
         if (!e.cap.scheduleRecovery()) return false;
         e.event("recovery-scheduled");
-        revision++;
+        bumpRevision();
         return true;
     }
 
@@ -436,7 +441,7 @@ public final class KingResourceRegistry {
         Entry e = byId.get(id);
         if (e == null || !e.cap.recoveryRetryFailed("RECOVERY_RESERVATION_ABORTED")) return false;
         e.event("recovery-start-aborted");
-        revision++;
+        bumpRevision();
         return true;
     }
 
@@ -447,7 +452,7 @@ public final class KingResourceRegistry {
         if (e.failures < Integer.MAX_VALUE) e.failures++;
         e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
         e.event("recovery-failed");
-        revision++;
+        bumpRevision();
         return true;
     }
 
@@ -465,7 +470,7 @@ public final class KingResourceRegistry {
         e.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
         e.failures = 0;
         e.event("recovered");
-        revision++;
+        bumpRevision();
         return true;
     }
 
@@ -474,7 +479,7 @@ public final class KingResourceRegistry {
         Entry e = byId.get(id);
         if (e == null || !e.cap.markInvalid(reason)) return false;
         e.event("invalid");
-        revision++;
+        bumpRevision();
         return true;
     }
 
@@ -507,7 +512,7 @@ public final class KingResourceRegistry {
         }
         // One atomic expiry sweep is one observable registry revision, regardless of how many
         // records changed or whether a record was both newly expired and degraded.
-        if (changed) revision++;
+        if (changed) bumpRevision();
         return n;
     }
 
@@ -543,7 +548,7 @@ public final class KingResourceRegistry {
         if (!e.cap.markDegraded("expired: evidence or resource TTL passed")) return false;
         e.expired = true;
         e.event("degraded-expired");
-        revision++;
+        bumpRevision();
         return true;
     }
 
@@ -565,7 +570,7 @@ public final class KingResourceRegistry {
         boolean ok = e.cap.startVerification();
         if (ok) {
             e.event("verification-started");
-            revision++;
+            bumpRevision();
         }
         return ok;
     }
@@ -938,7 +943,7 @@ public final class KingResourceRegistry {
                 changed = true;
             }
         }
-        if (changed) revision++;
+        if (changed) bumpRevision();
         return additions.size();
     }
 
