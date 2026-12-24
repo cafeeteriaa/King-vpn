@@ -367,6 +367,36 @@ public final class KingResourceRegistryCheck {
                         && target.stats().byKind.get("ONLINE") == 1,
                 "import merges source and kind provenance without overwriting existing resource");
 
+        // Import event merging is bounded exactly like live event recording.
+        File eventExport = new File(System.getProperty("java.io.tmpdir"),
+                "king_resources_event_export_" + System.nanoTime() + ".txt");
+        KingResourceRegistry eventSource = new KingResourceRegistry();
+        for (int i = 0; i < KingResourceRegistry.MAX_EVENTS + 7; i++) {
+            eventSource.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "event-source", NOW + i);
+        }
+        eventSource.save(eventExport);
+        KingResourceRegistry eventTarget = new KingResourceRegistry();
+        for (int i = 0; i < KingResourceRegistry.MAX_EVENTS + 5; i++) {
+            eventTarget.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "event-target", NOW + i);
+        }
+        eventTarget.importFrom(eventExport);
+        String eventResourceId = KingResourceRegistry.idOf(
+                KingConfigIntelligence.analyze(VLESS_A).model.fingerprint(), "xray");
+        check(eventTarget.view(eventResourceId).events.size() == KingResourceRegistry.MAX_EVENTS
+                        && "import-merged".equals(eventTarget.view(eventResourceId).events.get(
+                                KingResourceRegistry.MAX_EVENTS - 1)),
+                "import merges retain only the newest bounded event history");
+        File eventRoundTrip = new File(System.getProperty("java.io.tmpdir"),
+                "king_resources_event_roundtrip_" + System.nanoTime() + ".txt");
+        eventTarget.save(eventRoundTrip);
+        int[] eventSkipped = new int[1];
+        KingResourceRegistry eventRestored = KingResourceRegistry.load(eventRoundTrip, eventSkipped);
+        check(eventSkipped[0] == 0 && eventRestored.stats().total == 1
+                        && eventRestored.view(eventResourceId).events.size() == KingResourceRegistry.MAX_EVENTS,
+                "bounded imported event history remains persistable and reloadable");
+        eventExport.delete();
+        eventRoundTrip.delete();
+
         // Import capacity is preflighted: failure cannot partially merge provenance or add records.
         File atomicExport = new File(System.getProperty("java.io.tmpdir"), "king_resources_atomic_export_" + System.nanoTime() + ".txt");
         KingResourceRegistry importSource = new KingResourceRegistry();
