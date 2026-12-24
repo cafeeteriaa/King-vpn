@@ -84,6 +84,12 @@ public final class KingResourceRegistryCheck {
                         && r.revision() == invalidArgumentRevision,
                 "null config, null kind and negative time are rejected without mutation");
 
+        long beforeBadPage = r.revision();
+        check(r.pageChecked("xray", null, 5, -1L).status
+                        == KingResourceRegistry.PageStatus.CORRUPTED_CURSOR
+                        && r.revision() == beforeBadPage,
+                "negative checked-pagination clock is rejected without mutation");
+
         // Add: one resource per compatible core; invalid input creates nothing.
         KingResourceRegistry r = new KingResourceRegistry();
         KingResourceRegistry.AddResult add = r.add(VLESS_A, null, KingResourceRegistry.Kind.ONLINE, "src1", NOW);

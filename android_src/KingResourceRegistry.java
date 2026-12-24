@@ -212,7 +212,8 @@ public final class KingResourceRegistry {
     }
 
     private boolean wouldExceed(long extraBytes) {
-        return byId.size() >= MAX_RESOURCES || totalRawBytes + extraBytes > MAX_RAW_BYTES;
+        if (extraBytes < 0L || totalRawBytes < 0L || totalRawBytes > MAX_RAW_BYTES) return true;
+        return byId.size() >= MAX_RESOURCES || extraBytes > MAX_RAW_BYTES - totalRawBytes;
     }
 
     /** Stable id: the same config and core always produce the same id. */
@@ -385,7 +386,7 @@ public final class KingResourceRegistry {
     public synchronized List<String> startDueRecoveries(long nowMs) {
         if (nowMs < 0L) return new ArrayList<>();
         if (recoveryQueueAttached) {
-            legacyScheduleRefusals++;
+            if (legacyScheduleRefusals < Long.MAX_VALUE) legacyScheduleRefusals++;
             return new ArrayList<>();
         }
         List<String> due = new ArrayList<>();
@@ -597,6 +598,9 @@ public final class KingResourceRegistry {
      * A cursor that was issued before a change resumes after its anchor and reports snapshotChanged.
      */
     public synchronized CursorPage pageChecked(String core, String token, int limit, long nowMs) {
+        if (nowMs < 0L) {
+            return CursorPage.failed(PageStatus.CORRUPTED_CURSOR, "negative verification clock");
+        }
         if (limit < 1 || limit > MAX_PAGE) {
             return CursorPage.failed(PageStatus.INVALID_PAGE_SIZE, "limit must be 1..500");
         }
@@ -911,24 +915,31 @@ public final class KingResourceRegistry {
             requiredBytes += rawBytes(incoming);
         }
         if ((long) byId.size() + additions.size() > MAX_RESOURCES
-                || totalRawBytes + requiredBytes > MAX_RAW_BYTES) {
+                || requiredBytes < 0L || totalRawBytes < 0L || totalRawBytes > MAX_RAW_BYTES
+                || requiredBytes > MAX_RAW_BYTES - totalRawBytes) {
             throw new IOException("registry import exceeds available capacity; no records were imported");
         }
         // Capacity is checked for the complete import before either new records or provenance
-        // on existing records is changed. An import can therefore never leave a partial merge.
+        // on existing records is changed. Publish one revision for the entire import transaction.
+        boolean changed = false;
         for (Entry incoming : other.byId.values()) {
             Entry existing = byId.get(incoming.id);
             if (existing != null) {
-                if (existing.duplicates < Integer.MAX_VALUE) existing.duplicates++;
-                existing.sources.addAll(incoming.sources);
-                existing.kinds.addAll(incoming.kinds);
-                for (String event : incoming.events) existing.event(event);
-                existing.event("import-merged");
-                revision++;
+                boolean merged = existing.duplicates < Integer.MAX_VALUE;
+                if (merged) existing.duplicates++;
+                merged |= existing.sources.addAll(incoming.sources);
+                merged |= existing.kinds.addAll(incoming.kinds);
+                for (String event : incoming.events) merged |= existing.events.add(event);
+                merged |= existing.events.add("import-merged");
+                changed |= merged;
             } else {
-                put(incoming);
+                Entry copy = incoming.copy();
+                byId.put(copy.id, copy);
+                totalRawBytes += rawBytes(copy);
+                changed = true;
             }
         }
+        if (changed) revision++;
         return additions.size();
     }
 
