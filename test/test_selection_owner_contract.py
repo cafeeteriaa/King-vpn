@@ -77,8 +77,13 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
         self.assertIn("selectionOwner.ingest(rawPayload, defaultCoreId, sourceKind,", helper)
         self.assertIn("KingResourceRegistry.Kind.ONLINE", helper)
         self.assertIn("KingResourceRegistry.Kind.PERSONAL", helper)
+        self.assertIn('active.put("sourceKind", "ONLINE");', helper)
+        self.assertIn('active.put("sourceId", "active-session");', helper)
+        self.assertIn('backup.put("sourceId", "backup-payload");', helper)
+        self.assertIn('backup.has("sourceId")', helper)
         self.assertIn("combined.put(active);", helper)
-        self.assertIn("combined.put(backups.get(i));", helper)
+        self.assertIn("combined.put(item);", helper)
+        self.assertIn("KingResourceRegistry.Kind.ONLINE, android.os.SystemClock.elapsedRealtime()", helper)
         self.assertIn("Log.w(TAG, \"selection resource ingestion refused malformed payload\"", helper)
 
 
