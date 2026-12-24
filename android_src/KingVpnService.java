@@ -480,7 +480,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 orEmpty(intent.getStringExtra(EXTRA_PORT)),
                 orEmpty(intent.getStringExtra(EXTRA_CORE_ID)));
         String backupPayload = intent.getStringExtra(EXTRA_BACKUPS);
-        ingestSelectionPayload(backupPayload, first.coreId);
+        ingestSelectionPayload(backupPayload, first.coreId, first);
         List<Srv> backups = parseBackups(intent.getStringExtra(EXTRA_BACKUPS), first.coreId);
         List<Srv> rawBackups = new ArrayList<>(backups); // shadow only: the order before the live sort
         sortByScoreDesc(backups);
@@ -1662,6 +1662,36 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             selectionOwner.ingest(rawPayload, defaultCoreId, android.os.SystemClock.elapsedRealtime());
         } catch (RuntimeException malformed) {
             Log.w(TAG, "selection resource ingestion refused malformed payload", malformed);
+        }
+    }
+
+    /**
+     * Includes the active endpoint in the resource inventory as well as every backup. The active
+     * endpoint is a real selectable resource too; omitting it made the unified registry blind to
+     * the connection that the service was actually starting.
+     */
+    private void ingestSelectionPayload(String rawPayload, String defaultCoreId, Srv primary) {
+        try {
+            JSONArray combined = new JSONArray();
+            if (primary != null && primary.config != null && !primary.config.isEmpty()) {
+                JSONObject active = new JSONObject();
+                active.put("config", primary.config);
+                active.put("remark", primary.remark);
+                active.put("addr", primary.addr);
+                active.put("port", primary.port);
+                active.put("coreId", primary.coreId);
+                combined.put(active);
+            }
+            if (rawPayload != null && !rawPayload.isEmpty()) {
+                JSONArray backups = new JSONArray(rawPayload);
+                for (int i = 0; i < backups.length(); i++) combined.put(backups.get(i));
+            }
+            if (combined.length() == 0) return;
+            selectionOwner.ingest(combined.toString(), defaultCoreId,
+                    android.os.SystemClock.elapsedRealtime());
+        } catch (Exception malformed) {
+            // Keep the legacy connection path untouched if inventory ingestion cannot complete.
+            Log.w(TAG, "selection resource ingestion refused start inventory", malformed);
         }
     }
 
