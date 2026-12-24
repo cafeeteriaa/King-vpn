@@ -50,7 +50,8 @@ enum KingCamouflageStage { discovery, transformation, verificationRecovery }
 enum KingNetworkPhaseStatus { completed, partial, unavailable, skipped, failed }
 enum KingNetworkRunStatus { completed, partial, cancelled, failed }
 enum KingNetworkResourceState { discovered, pendingVerification, verified, degraded, temporarilyFailed, recoveryPending, recovered, rejected }
-enum KingNetworkResourceKind { vpnEndpoint, proxyEndpoint, dnsResolver, ipEndpoint, sniProfile, transportProfile, configurationProfile, routeObservation }
+enum KingNetworkResourceKind { vpnEndpoint, proxyEndpoint, dnsResolver, ipEndpoint, sniProfile, transportProfile, configurationProfile, routeObservation, unknown }
+enum KingNetworkResourceSourceKind { online, offline, personal, unknown }
 enum KingConnectionScope { vpn, proxy, protocol, provider, country, personalServer, onlineSource, offlineSource, customMode }
 
 extension KingNetworkPhaseMetadata on KingNetworkPhase {
@@ -158,10 +159,11 @@ class KingNetworkPolicyResolver {
 }
 
 class KingConnectionProfile {
-  const KingConnectionProfile({required this.id, required this.scope, this.protocolId, this.providerId, this.countryCode, this.sourceId, this.coreId});
+  const KingConnectionProfile({required this.id, required this.scope, this.protocolId, this.providerId, this.countryCode, this.sourceId, this.coreId, this.sourceKind = KingNetworkResourceSourceKind.unknown});
   final String id;
   final KingConnectionScope scope;
   final String? protocolId, providerId, countryCode, sourceId, coreId;
+  final KingNetworkResourceSourceKind sourceKind;
 }
 class KingNetworkRunRequest {
   const KingNetworkRunRequest({
@@ -192,6 +194,7 @@ class KingNetworkRunRequest {
       profile.countryCode ?? '',
       profile.sourceId ?? '',
       profile.coreId ?? '',
+      profile.sourceKind.name,
       phaseIdentity,
     ].join(':');
   }
@@ -694,6 +697,9 @@ class KingNetworkResourceRecord {
     required this.id, required this.kind, required this.state, required this.metrics,
     required this.lastTestAt, this.independentFailureEvidence = const <String>{},
     this.history = const <KingNetworkEvidence>[],
+    this.sourceKinds = const <KingNetworkResourceSourceKind>{
+      KingNetworkResourceSourceKind.unknown,
+    },
   });
   final String id;
   final KingNetworkResourceKind kind;
@@ -702,13 +708,15 @@ class KingNetworkResourceRecord {
   final DateTime lastTestAt;
   final Set<String> independentFailureEvidence;
   final List<KingNetworkEvidence> history;
+  final Set<KingNetworkResourceSourceKind> sourceKinds;
   KingNetworkResourceRecord copyWith({
     KingNetworkResourceState? state, KingNetworkResourceMetrics? metrics, DateTime? lastTestAt,
     Set<String>? independentFailureEvidence, List<KingNetworkEvidence>? history,
+    Set<KingNetworkResourceSourceKind>? sourceKinds,
   }) => KingNetworkResourceRecord(id:id, kind:kind, state:state??this.state,
     metrics:metrics??this.metrics, lastTestAt:lastTestAt??this.lastTestAt,
     independentFailureEvidence:independentFailureEvidence??this.independentFailureEvidence,
-    history:history??this.history);
+    history:history??this.history, sourceKinds:sourceKinds??this.sourceKinds);
 }
 class KingNetworkResourcePool {
   final Map<String, KingNetworkResourceRecord> _records = {};

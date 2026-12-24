@@ -95,6 +95,100 @@ public final class KingSelectionOwnerCheck {
         KingSelectionOwner.IngestResult again = o1.ingest(payload, "xray", NOW);
         check(again.merged == 2 && again.accepted == 0, "identical payload merges instead of duplicating");
 
+        // 2a. Explicit source provenance survives ingestion; unknown source metadata is rejected atomically.
+        KingSelectionOwner sourceAware = new KingSelectionOwner(false);
+        String offlineEntry = entry(wrap(vlessOut("offline", "offline.example")), "offline", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceKind\":\"ONLINE\",\"sourceId\":\"feed:provider-a\"}");
+        String personalEntry = entry(wrap(vlessOut("personal", "personal.example")), "personal", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceKind\":\"PERSONAL\"}");
+        KingSelectionOwner.IngestResult sourced = sourceAware.ingest("[" + offlineEntry + "," + personalEntry + "]", "xray", NOW);
+        check(sourced.accepted == 2, "explicit offline and personal sources are accepted");
+        check(sourceAware.registry().stats().byKind.get("OFFLINE") == 1
+                && sourceAware.registry().stats().byKind.get("PERSONAL") == 1,
+                "explicit source kinds are retained in registry accounting");
+        long sourceRevision = sourceAware.registry().revision();
+        String unknownSource = entry(wrap(vlessOut("unknown", "unknown.example")), "unknown", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceKind\":\"REMOTE\"}");
+        expectIae(() -> sourceAware.ingest("[" + offlineEntry + "," + unknownSource + "]", "xray", NOW),
+                "unknown source kind");
+        check(sourceAware.registry().revision() == sourceRevision,
+                "unknown source metadata is rejected before any registry mutation");
+
+        KingSelectionOwner perSource = new KingSelectionOwner(false);
+        String providerEntry = entry(wrap(vlessOut("provider", "provider.example")), "provider", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceKind\":\"ONLINE\",\"sourceId\":\"feed:provider-a\"}");
+        KingSelectionOwner.IngestResult providerResult = perSource.ingest("[" + providerEntry + "]", "xray", NOW);
+        check(providerResult.accepted == 1, "per-entry source id is accepted");
+        String providerId = perSource.registry().page("xray", null, 10).resourceIds.get(0);
+        check(perSource.registry().view(providerId).sources.contains("online:feed:provider-a"),
+                "per-entry source id is retained in resource provenance");
+        long perSourceRevision = perSource.registry().revision();
+        String invalidSourceId = entry(wrap(vlessOut("bad-source", "bad-source.example")), "bad-source", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceId\":7}");
+        expectIae(() -> perSource.ingest("[" + providerEntry + "," + invalidSourceId + "]", "xray", NOW),
+                "non-string per-entry source id");
+        check(perSource.registry().revision() == perSourceRevision,
+                "invalid per-entry source metadata is rejected before registry mutation");
+
+        String invalidCoreId = entry(wrap(vlessOut("bad-core", "bad-core.example")), "bad-core", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":7}");
+        expectIae(() -> perSource.ingest("[" + providerEntry + "," + invalidCoreId + "]", "xray", NOW),
+                "non-string per-entry core id");
+        check(perSource.registry().revision() == perSourceRevision,
+                "invalid core identity is rejected before registry mutation");
+
+        String incompatibleCoreEntry = entry(wrap(vlessOut("incompatible", "incompatible.example")),
+                "incompatible", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"wireguard\"}");
+        expectIae(() -> perSource.ingest("[" + providerEntry + "," + incompatibleCoreEntry + "]", "xray", NOW),
+                "incompatible later core id");
+        check(perSource.registry().revision() == perSourceRevision,
+                "incompatible later core is rejected before the earlier valid entry mutates registry");
+
+        String unicodeBlankCoreEntry = entry(wrap(vlessOut("unicode-blank-core", "unicode-blank-core.example")),
+                "unicode-blank-core", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"  \"}");
+        KingSelectionOwner unicodeCoreOwner = new KingSelectionOwner(false);
+        KingSelectionOwner.IngestResult unicodeCoreResult = unicodeCoreOwner.ingest(
+                "[" + unicodeBlankCoreEntry + "]", "xray", NOW);
+        check(unicodeCoreResult.accepted == 1 && unicodeCoreResult.rejected == 0,
+                "Unicode whitespace-only core ID falls back to the supplied default core");
+
+        String blankSourceId = entry(wrap(vlessOut("blank-source", "blank-source.example")), "blank-source", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceId\":\"   \"}");
+        expectIae(() -> perSource.ingest("[" + providerEntry + "," + blankSourceId + "]", "xray", NOW),
+                "blank per-entry source id");
+        check(perSource.registry().revision() == perSourceRevision,
+                "blank source identity is rejected before registry mutation");
+
+        String unicodeBlankSourceId = entry(wrap(vlessOut("unicode-blank-source", "unicode-blank-source.example")),
+                "unicode-blank-source", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceId\":\"  \"});
+        expectIae(() -> perSource.ingest("[" + providerEntry + "," + unicodeBlankSourceId + "]", "xray", NOW),
+                "Unicode whitespace-only per-entry source id");
+        check(perSource.registry().revision() == perSourceRevision,
+                "Unicode blank source identity is rejected before registry mutation");
+
+        KingSelectionOwner defaultPersonal = new KingSelectionOwner(false);
+        KingSelectionOwner.IngestResult defaulted = defaultPersonal.ingest(
+                "[" + entry(wrap(vlessOut("default-personal", "default-personal.example")),
+                        "default-personal", "xray") + "]",
+                "xray", KingResourceRegistry.Kind.PERSONAL, NOW);
+        check(defaulted.accepted == 1, "explicit default source kind accepts legacy-shaped entries");
+        check(defaultPersonal.registry().stats().byKind.get("PERSONAL") == 1,
+                "caller-supplied default source kind is retained when payload omits sourceKind");
+
+        KingSelectionOwner scannerSource = new KingSelectionOwner(false);
+        String scannerEntry = entry(wrap(vlessOut("scanner", "scanner.example")), "scanner", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceKind\":\" scanner \"}");
+        KingSelectionOwner.IngestResult scanned = scannerSource.ingest("[" + scannerEntry + "]", "xray", NOW);
+        check(scanned.accepted == 1
+                && scannerSource.registry().stats().byKind.get("SCANNER") == 1,
+                "scanner source kind is normalized without losing provenance");
+
+        expectIae(() -> defaultPersonal.ingest("[]", "xray", (KingResourceRegistry.Kind) null, NOW),
+                "null default source kind");
+
         // 3. Gate is off by default: the legacy order is returned as the same instance, no budget charged.
         KingSelectionOwner o2 = new KingSelectionOwner(false);
         check(!o2.isEnabled(), "gate is off by default");

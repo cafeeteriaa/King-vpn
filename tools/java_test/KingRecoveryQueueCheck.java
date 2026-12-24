@@ -321,18 +321,18 @@ public final class KingRecoveryQueueCheck {
         KingRecoveryQueue.DrainResult terminalResult = drain(terminalResume, Long.MAX_VALUE,
                 (id, now) -> { throw new AssertionError("terminal resource must not be probed"); }, budget());
         check(terminalResult.dropped == 1 && terminalResume.get(terminalId) == null,
-                "restart drops terminal rejected resource instead of reporting retry exhaustion");
+                "restart drops terminal rejected resource instead of reporting retry exhaustion (dropped="
+                        + terminalResult.dropped + ", item=" + terminalResume.get(terminalId)
+                        + ", registry=" + lastRegistry.view(terminalId).state + ")");
 
 
         // ---- Registry exceptions during failure settlement remain retryable ----
-        KingResourceRegistry flakyRegistry = new KingResourceRegistry() {
-            @Override
-            public synchronized boolean recoveryFailed(String id, String reason, long nowMs) {
+        KingResourceRegistry flakyRegistry = new KingResourceRegistry();
+        KingRecoveryQueue flakyQueue = new KingRecoveryQueue(flakyRegistry, null, 3, (KingCheckpointMac) null,
+                (id, reason, nowMs) -> {
                 throw new IllegalStateException("simulated registry storage fault");
-            }
-        };
+        });
         String flakyId = tempFailed(flakyRegistry, "flaky-registry");
-        KingRecoveryQueue flakyQueue = new KingRecoveryQueue(flakyRegistry, null, 3);
         check(flakyQueue.enqueue(flakyId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
                 "registry-fault fixture enqueued");
         KingRecoveryQueue.DrainResult flakyResult = drain(flakyQueue, flakyQueue.get(flakyId).nextAttemptAt,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:king_vpn/prefs_store.dart';
@@ -33,9 +34,18 @@ KingNetworkPhaseContext _context({
 
 void main() {
   group('KING unified runtime phase adapters', () {
-    test('resource pool persists evidence history and keeps verified records on rediscovery', () async {
+    test('resource pool persists source kind and evidence history on rediscovery', () async {
       SharedPreferences.setMockInitialValues({});
-      final request = _request();
+      final request = KingNetworkRunRequest(
+        profile: const KingConnectionProfile(
+          id: 'profile-hash',
+          scope: KingConnectionScope.personalServer,
+          coreId: 'xray',
+          protocolId: 'vless',
+        ),
+        policy: KingNetworkPolicy.globalInternet,
+        networkFingerprint: 'network-hash',
+      );
       final pool = KingNetworkResourcePool();
       final adapter = KingPersistentResourcePoolPhaseAdapter(pool: pool);
       final verified = KingNetworkPhaseResult(
@@ -57,20 +67,81 @@ void main() {
       ));
       expect(pool.all, hasLength(1));
       expect(pool.all.single.state, KingNetworkResourceState.verified);
+      expect(
+        pool.all.single.sourceKinds,
+        {KingNetworkResourceSourceKind.personal},
+      );
       expect(pool.all.single.history, hasLength(1));
 
+      final onlineRequest = KingNetworkRunRequest(
+        profile: const KingConnectionProfile(
+          id: 'profile-hash',
+          scope: KingConnectionScope.onlineSource,
+          coreId: 'xray',
+          protocolId: 'vless',
+        ),
+        policy: KingNetworkPolicy.globalInternet,
+        networkFingerprint: 'network-hash',
+      );
       final restoredPool = KingNetworkResourcePool();
       final restoredAdapter = KingPersistentResourcePoolPhaseAdapter(pool: restoredPool);
       await restoredAdapter.execute(_context(
-        request: request,
+        request: onlineRequest,
         phase: KingNetworkPhase.resourcePoolMaintenance,
         previous: {KingNetworkPhase.realTransportVerification: verified},
       ));
       expect(restoredPool.all, hasLength(1));
       expect(restoredPool.all.single.state, KingNetworkResourceState.verified);
+      expect(
+        restoredPool.all.single.sourceKinds,
+        {
+          KingNetworkResourceSourceKind.personal,
+          KingNetworkResourceSourceKind.online,
+        },
+      );
       expect(restoredPool.all.single.history, hasLength(2));
       expect(restoredPool.all.single.history.last.testReference, 'test-bidirectional-traffic');
       expect(restoredPool.all.single.history.last.metadata['upload_bytes'], 128);
+    });
+
+    test('legacy and unknown resource metadata remains explicitly unknown', () async {
+      SharedPreferences.setMockInitialValues({
+        'king_unified_resource_pool_v1': jsonEncode([
+          {'id': 'legacy', 'kind': 'removed-kind', 'state': 'discovered'},
+        ]),
+      });
+      final pool = KingNetworkResourcePool();
+      await KingPersistentResourcePoolPhaseAdapter(pool: pool).execute(
+        _context(
+          request: _request(),
+          phase: KingNetworkPhase.resourcePoolMaintenance,
+        ),
+      );
+      expect(pool['legacy']?.kind, KingNetworkResourceKind.unknown);
+      expect(
+        pool['legacy']?.sourceKinds,
+        {KingNetworkResourceSourceKind.unknown},
+      );
+    });
+
+    test('corrupt resource cache surfaces errors without partial pool restore', () async {
+      SharedPreferences.setMockInitialValues({
+        'king_unified_resource_pool_v1': jsonEncode([
+          {'id': 'valid-before-corruption', 'kind': 'vpnEndpoint'},
+          {'id': 'corrupt', 'failures': 'not-a-list'},
+        ]),
+      });
+      final pool = KingNetworkResourcePool();
+      final adapter = KingPersistentResourcePoolPhaseAdapter(pool: pool);
+
+      await expectLater(
+        adapter.execute(_context(
+          request: _request(),
+          phase: KingNetworkPhase.resourcePoolMaintenance,
+        )),
+        throwsA(isA<TypeError>()),
+      );
+      expect(pool.all, isEmpty);
     });
 
     test('parses a matching RFC5389 XOR-MAPPED-ADDRESS response', () {

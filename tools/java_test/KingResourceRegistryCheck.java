@@ -47,47 +47,54 @@ public final class KingResourceRegistryCheck {
         return "vless://" + UUID + "@" + host + ":443?security=tls#n";
     }
 
+    private static String repeat(String value, int count) {
+        StringBuilder out = new StringBuilder(value.length() * count);
+        for (int i = 0; i < count; i++) out.append(value);
+        return out.toString();
+    }
+
     private static void verify(KingResourceRegistry r, String id, long now) {
         check(r.markVerified(id, new KingCapabilityState.Evidence(true, true, true, true, "t-" + id, now), now),
                 "verify with complete evidence");
     }
 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws Exception {
+        KingResourceRegistry timeRegistry = new KingResourceRegistry();
         // Stable identity.
         check(KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "xray")), "id is stable");
         check(!KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "sing_box")), "id depends on core");
 
-        String badTimeId = r.add(vless("bad-time.example"), "xray",
+        String badTimeId = timeRegistry.add(vless("bad-time.example"), "xray",
                 KingResourceRegistry.Kind.ONLINE, "bad-time", NOW).resourceIds.get(0);
-        check(!r.markVerified(badTimeId, FULL, -1L)
-                        && !r.recordTransientFailure(badTimeId, "timeout", -1L)
-                        && !r.startRecovery(badTimeId, -1L)
-                        && !r.recovered(badTimeId, -1L),
+        check(!timeRegistry.markVerified(badTimeId, FULL, -1L)
+                        && !timeRegistry.recordTransientFailure(badTimeId, "timeout", -1L)
+                        && !timeRegistry.startRecovery(badTimeId, -1L)
+                        && !timeRegistry.recovered(badTimeId, -1L),
                 "negative timestamps are rejected by verification and recovery transitions");
 
-        String invalidTransitionId = r.add(vless("invalid-transition-time.example"), "xray",
+        String invalidTransitionId = timeRegistry.add(vless("invalid-transition-time.example"), "xray",
                 KingResourceRegistry.Kind.ONLINE, "time", NOW).resourceIds.get(0);
-        check(!r.beginVerification(invalidTransitionId, -1L)
-                        && !r.degradeExpired(invalidTransitionId, -1L)
-                        && !r.isSelectable(invalidTransitionId, -1L),
+        check(!timeRegistry.beginVerification(invalidTransitionId, -1L)
+                        && !timeRegistry.degradeExpired(invalidTransitionId, -1L)
+                        && !timeRegistry.isSelectable(invalidTransitionId, -1L),
                 "negative time is rejected by registry state and selection APIs");
 
         // Invalid API arguments never create records or mutate registry metadata.
-        long invalidArgumentRevision = r.revision();
-        KingResourceRegistry.AddResult nullRaw = r.add(null, "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);
-        KingResourceRegistry.AddResult nullKind = r.add(VLESS_A, "xray", null, "x", NOW);
-        KingResourceRegistry.AddResult negativeTime = r.add(VLESS_A, "xray",
+        long invalidArgumentRevision = timeRegistry.revision();
+        KingResourceRegistry.AddResult nullRaw = timeRegistry.add(null, "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);
+        KingResourceRegistry.AddResult nullKind = timeRegistry.add(VLESS_A, "xray", null, "x", NOW);
+        KingResourceRegistry.AddResult negativeTime = timeRegistry.add(VLESS_A, "xray",
                 KingResourceRegistry.Kind.ONLINE, "x", -1L);
         check(nullRaw.status == KingResourceRegistry.AddStatus.INVALID
                         && nullKind.status == KingResourceRegistry.AddStatus.INVALID
                         && negativeTime.status == KingResourceRegistry.AddStatus.INVALID
-                        && r.revision() == invalidArgumentRevision,
+                        && timeRegistry.revision() == invalidArgumentRevision,
                 "null config, null kind and negative time are rejected without mutation");
 
-        long beforeBadPage = r.revision();
-        check(r.pageChecked("xray", null, 5, -1L).status
+        long beforeBadPage = timeRegistry.revision();
+        check(timeRegistry.pageChecked("xray", null, 5, -1L).status
                         == KingResourceRegistry.PageStatus.CORRUPTED_CURSOR
-                        && r.revision() == beforeBadPage,
+                        && timeRegistry.revision() == beforeBadPage,
                 "negative checked-pagination clock is rejected without mutation");
 
         // Revision counters never wrap and accidentally make stale cursors look current.
@@ -99,6 +106,30 @@ public final class KingResourceRegistryCheck {
                 KingResourceRegistry.Kind.ONLINE, "revision", NOW);
         check(saturatedRevision.revision() == Long.MAX_VALUE,
                 "registry revision saturates instead of wrapping");
+
+        long sourceValidationRevision = timeRegistry.revision();
+        check(timeRegistry.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "\\u2003\\u00a0", NOW).status
+                        == KingResourceRegistry.AddStatus.INVALID
+                        && timeRegistry.revision() == sourceValidationRevision,
+                "Unicode whitespace-only source id is rejected without mutation");
+        String sourceId4096 = repeat("x", 4096);
+        String sourceId4097 = repeat("x", 4097);
+        check(timeRegistry.add(vless("source-4096.example"), "xray",
+                        KingResourceRegistry.Kind.ONLINE, sourceId4096, NOW).status
+                        == KingResourceRegistry.AddStatus.ADDED,
+                "4096-byte source id is accepted");
+        long beforeOversizedSource = timeRegistry.revision();
+        check(timeRegistry.add(vless("source-4097.example"), "xray",
+                        KingResourceRegistry.Kind.ONLINE, sourceId4097, NOW).status
+                        == KingResourceRegistry.AddStatus.INVALID
+                        && timeRegistry.revision() == beforeOversizedSource,
+                "4097-byte source id is rejected atomically");
+        String multibyteSourceId = repeat("\\u00e9", 2048);
+        check(multibyteSourceId.getBytes(StandardCharsets.UTF_8).length == 4096
+                        && timeRegistry.add(vless("source-unicode-boundary.example"), "xray",
+                                KingResourceRegistry.Kind.ONLINE, multibyteSourceId, NOW).status
+                                == KingResourceRegistry.AddStatus.ADDED,
+                "source id limit counts UTF-8 bytes rather than UTF-16 characters");
 
         // Add: one resource per compatible core; invalid input creates nothing.
         KingResourceRegistry r = new KingResourceRegistry();
@@ -245,6 +276,20 @@ public final class KingResourceRegistryCheck {
         check(orderA.serialize().equals(orderB.serialize()),
                 "registry serialization is stable across insertion order");
 
+        // Provenance identifiers are optional, but an explicitly blank identity is never meaningful.
+        KingResourceRegistry provenanceValidation = new KingResourceRegistry();
+        KingResourceRegistry.AddResult blankProvenance = provenanceValidation.add(
+                VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "   ", NOW);
+        check(blankProvenance.status == KingResourceRegistry.AddStatus.INVALID
+                        && blankProvenance.issues.contains("SOURCE_ID_EMPTY")
+                        && provenanceValidation.stats().total == 0,
+                "blank source identity is rejected without creating a resource");
+        KingResourceRegistry.AddResult absentProvenance = provenanceValidation.add(
+                VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, null, NOW);
+        check(absentProvenance.status == KingResourceRegistry.AddStatus.ADDED
+                        && provenanceValidation.view(absentProvenance.resourceIds.get(0)).sources.contains("online"),
+                "an absent source identity remains supported");
+
         // Persistence: round trip, restart downgrades VERIFIED, failures survive, corruption is counted.
         File file = new File(System.getProperty("java.io.tmpdir"), "king_resources_" + System.nanoTime() + ".txt");
         KingResourceRegistry persist = new KingResourceRegistry();
@@ -322,6 +367,36 @@ public final class KingResourceRegistryCheck {
                         && target.stats().byKind.get("ONLINE") == 1,
                 "import merges source and kind provenance without overwriting existing resource");
 
+        // Import event merging is bounded exactly like live event recording.
+        File eventExport = new File(System.getProperty("java.io.tmpdir"),
+                "king_resources_event_export_" + System.nanoTime() + ".txt");
+        KingResourceRegistry eventSource = new KingResourceRegistry();
+        for (int i = 0; i < KingResourceRegistry.MAX_EVENTS + 7; i++) {
+            eventSource.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "event-source", NOW + i);
+        }
+        eventSource.save(eventExport);
+        KingResourceRegistry eventTarget = new KingResourceRegistry();
+        for (int i = 0; i < KingResourceRegistry.MAX_EVENTS + 5; i++) {
+            eventTarget.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "event-target", NOW + i);
+        }
+        eventTarget.importFrom(eventExport);
+        String eventResourceId = KingResourceRegistry.idOf(
+                KingConfigIntelligence.analyze(VLESS_A).model.fingerprint(), "xray");
+        check(eventTarget.view(eventResourceId).events.size() == KingResourceRegistry.MAX_EVENTS
+                        && "import-merged".equals(eventTarget.view(eventResourceId).events.get(
+                                KingResourceRegistry.MAX_EVENTS - 1)),
+                "import merges retain only the newest bounded event history");
+        File eventRoundTrip = new File(System.getProperty("java.io.tmpdir"),
+                "king_resources_event_roundtrip_" + System.nanoTime() + ".txt");
+        eventTarget.save(eventRoundTrip);
+        int[] eventSkipped = new int[1];
+        KingResourceRegistry eventRestored = KingResourceRegistry.load(eventRoundTrip, eventSkipped);
+        check(eventSkipped[0] == 0 && eventRestored.stats().total == 1
+                        && eventRestored.view(eventResourceId).events.size() == KingResourceRegistry.MAX_EVENTS,
+                "bounded imported event history remains persistable and reloadable");
+        eventExport.delete();
+        eventRoundTrip.delete();
+
         // Import capacity is preflighted: failure cannot partially merge provenance or add records.
         File atomicExport = new File(System.getProperty("java.io.tmpdir"), "king_resources_atomic_export_" + System.nanoTime() + ".txt");
         KingResourceRegistry importSource = new KingResourceRegistry();
@@ -330,7 +405,7 @@ public final class KingResourceRegistryCheck {
         importSource.save(atomicExport);
         KingResourceRegistry importTarget = new KingResourceRegistry();
         importTarget.add(VLESS_B, "xray", KingResourceRegistry.Kind.ONLINE, "existing-feed", NOW);
-        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES - 2; i++) {
+        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES - 1; i++) {
             importTarget.add(vless("import-fill" + i + ".example"), "xray", KingResourceRegistry.Kind.ONLINE, "fill", NOW);
         }
         int[] beforeImportKinds = { importTarget.stats().byKind.get("ONLINE"), importTarget.stats().byKind.get("OFFLINE") == null ? 0 : importTarget.stats().byKind.get("OFFLINE") };
@@ -338,10 +413,44 @@ public final class KingResourceRegistryCheck {
         int beforeImportDuplicates = importTarget.view(overlappingId).duplicates;
         boolean importRefused = false;
         try { importTarget.importFrom(atomicExport); } catch (IOException expected) { importRefused = true; }
-        check(importRefused && importTarget.stats().total == KingResourceRegistry.MAX_RESOURCES - 1
+        check(importRefused && importTarget.stats().total == KingResourceRegistry.MAX_RESOURCES
                         && importTarget.view(overlappingId).duplicates == beforeImportDuplicates
                         && importTarget.stats().byKind.get("OFFLINE") == null,
                 "capacity failure refuses entire import without partial provenance merge");
+
+        // A syntactically readable but partially corrupt export must not be silently half-imported.
+        File partialCorruptExport = new File(System.getProperty("java.io.tmpdir"),
+                "king_resources_partial_corrupt_" + System.nanoTime() + ".txt");
+        try (Writer partial = new FileWriter(partialCorruptExport)) {
+            partial.write(importSource.serialize());
+            partial.write("corrupt-record\n");
+        }
+        KingResourceRegistry partialImportTarget = new KingResourceRegistry();
+        long partialRevision = partialImportTarget.revision();
+        boolean partialImportRefused = false;
+        try { partialImportTarget.importFrom(partialCorruptExport); }
+        catch (IOException expected) { partialImportRefused = true; }
+        check(partialImportRefused && partialImportTarget.stats().total == 0
+                        && partialImportTarget.revision() == partialRevision,
+                "partially corrupt import is rejected without adding valid prefix records");
+        partialCorruptExport.delete();
+
+        // Empty interior records are corruption too; only serialize()'s single final newline is valid.
+        File blankRecordExport = new File(System.getProperty("java.io.tmpdir"),
+                "king_resources_blank_record_" + System.nanoTime() + ".txt");
+        try (Writer blank = new FileWriter(blankRecordExport)) {
+            blank.write(importSource.serialize());
+            blank.write("\n");
+        }
+        KingResourceRegistry blankImportTarget = new KingResourceRegistry();
+        long blankRevision = blankImportTarget.revision();
+        boolean blankImportRefused = false;
+        try { blankImportTarget.importFrom(blankRecordExport); }
+        catch (IOException expected) { blankImportRefused = true; }
+        check(blankImportRefused && blankImportTarget.stats().total == 0
+                        && blankImportTarget.revision() == blankRevision,
+                "blank interior persistence record is rejected atomically");
+        blankRecordExport.delete();
         atomicExport.delete();
         export.delete();
 

@@ -145,6 +145,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final KingXrayCoreAdapter xrayCore = new KingXrayCoreAdapter(this, this);
     private final KingAmneziaWgCoreAdapter amneziaWgCore = new KingAmneziaWgCoreAdapter(this);
     private final KingLeafCoreAdapter leafCore = new KingLeafCoreAdapter(this);
+    /** Additive resource/selection chain; the gate remains legacy-preserving until explicitly enabled. */
+    private final KingSelectionOwner selectionOwner = new KingSelectionOwner(false);
     private final KingSingBoxCoreRuntime singBoxRuntime = new KingSingBoxCoreRuntime(this);
     private final KingSingBoxCoreAdapter singBoxCore = new KingSingBoxCoreAdapter("sing_box", singBoxRuntime);
     private final KingSingBoxCoreAdapter singBoxHyphenAliasCore = new KingSingBoxCoreAdapter("sing-box", singBoxRuntime);
@@ -356,6 +358,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         worker = Executors.newSingleThreadExecutor();
         instance = this; // جدید
         wireCoreOnce(); // جدید: was setUpListener() on every start
+        try {
+            SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+            selectionOwner.setEnabled(sp.getBoolean("king_selection_gate_enabled", false));
+        } catch (RuntimeException unavailable) {
+            selectionOwner.setEnabled(false);
+            Log.w(TAG, "selection gate preference unavailable; legacy order retained");
+        }
         registerNetworkCallback();
     }
 
@@ -470,6 +479,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 orEmpty(intent.getStringExtra(EXTRA_ADDR)),
                 orEmpty(intent.getStringExtra(EXTRA_PORT)),
                 orEmpty(intent.getStringExtra(EXTRA_CORE_ID)));
+        String backupPayload = intent.getStringExtra(EXTRA_BACKUPS);
+        ingestSelectionPayload(backupPayload, first.coreId, first);
         List<Srv> backups = parseBackups(intent.getStringExtra(EXTRA_BACKUPS), first.coreId);
         List<Srv> rawBackups = new ArrayList<>(backups); // shadow only: the order before the live sort
         sortByScoreDesc(backups);
@@ -1645,6 +1656,62 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         return true;
     }
 
+    private void ingestSelectionPayload(String rawPayload, String defaultCoreId) {
+        ingestSelectionPayload(rawPayload, defaultCoreId, KingResourceRegistry.Kind.ONLINE);
+    }
+
+    private void ingestSelectionPayload(String rawPayload, String defaultCoreId,
+                                        KingResourceRegistry.Kind sourceKind) {
+        if (rawPayload == null || rawPayload.isEmpty()) return;
+        try {
+            selectionOwner.ingest(rawPayload, defaultCoreId, sourceKind,
+                    android.os.SystemClock.elapsedRealtime());
+        } catch (RuntimeException malformed) {
+            Log.w(TAG, "selection resource ingestion refused malformed payload", malformed);
+        }
+    }
+
+    /**
+     * Includes the active endpoint in the resource inventory as well as every backup. The active
+     * endpoint is a real selectable resource too; omitting it made the unified registry blind to
+     * the connection that the service was actually starting.
+     */
+    private void ingestSelectionPayload(String rawPayload, String defaultCoreId, Srv primary) {
+        try {
+            JSONArray combined = new JSONArray();
+            if (primary != null && primary.config != null && !primary.config.isEmpty()) {
+                JSONObject active = new JSONObject();
+                active.put("config", primary.config);
+                active.put("remark", primary.remark);
+                active.put("addr", primary.addr);
+                active.put("port", primary.port);
+                active.put("coreId", primary.coreId);
+                active.put("sourceKind", "ONLINE");
+                active.put("sourceId", "active-session");
+                combined.put(active);
+            }
+            if (rawPayload != null && !rawPayload.isEmpty()) {
+                JSONArray backups = new JSONArray(rawPayload);
+                for (int i = 0; i < backups.length(); i++) {
+                    Object item = backups.get(i);
+                    if (item instanceof JSONObject) {
+                        JSONObject backup = (JSONObject) item;
+                        if (!backup.has("sourceId") || backup.isNull("sourceId")) {
+                            backup.put("sourceId", "backup-payload");
+                        }
+                    }
+                    combined.put(item);
+                }
+            }
+            if (combined.length() == 0) return;
+            selectionOwner.ingest(combined.toString(), defaultCoreId,
+                    KingResourceRegistry.Kind.ONLINE, android.os.SystemClock.elapsedRealtime());
+        } catch (Exception malformed) {
+            // Keep the legacy connection path untouched if inventory ingestion cannot complete.
+            Log.w(TAG, "selection resource ingestion refused start inventory", malformed);
+        }
+    }
+
     private void saveState() {
         try {
             JSONArray arr = new JSONArray();
@@ -1701,6 +1768,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             // preference must not leave a half-committed in-memory recovery state.
             int savedIndex = sp.getInt("idx", 0);
             boolean restoredNationalMode = sp.getBoolean("national", false);
+            ingestSelectionPayload(arr.toString(), "xray", KingResourceRegistry.Kind.PERSONAL);
             servers.clear();
             servers.addAll(restored);
             currentIdx = Math.max(0, Math.min(savedIndex, servers.size() - 1));

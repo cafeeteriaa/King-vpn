@@ -29,3 +29,22 @@ All changes are additive. No existing engine, protocol, configuration field, ada
 - Commit: `0419f89da993cc5d72bacd4f336861ade3c8e596`.
 - Exact-head Android CI, Xray Native Android Build and Xray Plugin Import Regression all passed. See Session 066 in `KING_CONTINUATION.md` for artifact IDs, checksums and test counts.
 - No production capability was removed, weakened or disabled. No main merge.
+
+## 2026-12-19 — Xray resource provenance and recovery regressions
+
+- Added online/offline/personal source-kind provenance to unified run identity and resource records, including multi-origin merging and legacy-cache recovery.
+- Staged resource-pool cache restoration before applying records, classified unrecognized resource kinds explicitly as `unknown`, and surfaced corrupt-cache errors instead of silently ignoring them.
+- Allowed explicitly invalid capability evidence to reject a temporarily failed resource without changing transient-failure behavior.
+- Reconciled persisted exhausted recovery entries only against registry terminal/selectable/unknown outcomes; exhausted entries are not retried or probed.
+- Divided the existing transport connect-time budget across resolved addresses to preserve fallback attempts under the same overall timeout.
+- Updated Java/Python regression fixtures and contract checks; no production engine, adapter, protocol, scanner, capability, or execution path was removed or disabled.
+- Local Flutter/Android/device/network validation and final package closure remain outstanding; see `KING_TEST_REPORT.md` and `KING_REMAINING_TASKS.md`.
+- Source commit `0df719b` was pushed to `fluffy-sniffle`; Draft PR #169 targets `dev/xray-completion-20261218`.
+
+## 2026-12-24 — Live Xray selection and concurrency fix
+
+- Wired `KingSelectionOwner` into `KingVpnService` additively. Start-payload and persisted backups are ingested into the resource registry; malformed payloads are refused without mutation.
+- Preserved the legacy live order: the selection gate remains opt-in/off and only changes behavior when explicitly enabled.
+- Added Android build-copy closure for the owner, registry, evidence, pipeline, gate, verifier and all transitive Java classes.
+- Fixed Xray start/stop serialization to wait for the complete start call, eliminating stop-before-start-return cancellation races.
+- Full suite passed: 554 tests, 0 failures, 3 skipped; all 28 Xray-focused tests passed.

@@ -432,6 +432,29 @@ void main() {
       expect(KingNetworkResourcePool.score(stable,KingNetworkPolicy.netMelli),
         greaterThan(KingNetworkResourcePool.score(fast,KingNetworkPolicy.netMelli)));
     });
+    test('source kind separates otherwise identical run identities', () {
+      const online = KingConnectionProfile(
+        id: 'profile',
+        scope: KingConnectionScope.vpn,
+        sourceKind: KingNetworkResourceSourceKind.online,
+      );
+      const offline = KingConnectionProfile(
+        id: 'profile',
+        scope: KingConnectionScope.vpn,
+        sourceKind: KingNetworkResourceSourceKind.offline,
+      );
+      final onlineRequest = KingNetworkRunRequest(
+        profile: online,
+        policy: KingNetworkPolicy.globalInternet,
+        networkFingerprint: 'same-network',
+      );
+      final offlineRequest = KingNetworkRunRequest(
+        profile: offline,
+        policy: KingNetworkPolicy.globalInternet,
+        networkFingerprint: 'same-network',
+      );
+      expect(onlineRequest.identity, isNot(offlineRequest.identity));
+    });
     test('retains transient failures until three independent confirmations', () {
       final pool=KingNetworkResourcePool()..upsert(KingNetworkResourceRecord(id:'endpoint',
         kind:KingNetworkResourceKind.vpnEndpoint,state:KingNetworkResourceState.verified,

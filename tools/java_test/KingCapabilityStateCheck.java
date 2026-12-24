@@ -58,8 +58,15 @@ public final class KingCapabilityStateCheck {
         expect(t.state() == State.TEMPORARILY_FAILED, "TEMPORARILY_FAILED");
         expect(t.transientFailures() == 1, "transient failure counted");
         expect(t.state() != State.REJECTED, "transient failure does not reject");
+        expect(t.markInvalid("owner-confirmed invalidity"),
+                "explicit invalidity can reject a temporarily failed resource");
+        expect(t.state() == State.REJECTED,
+                "explicitly invalid temporarily failed resource is terminal");
 
         // Recovery cycle: TEMPORARILY_FAILED -> RECOVERY_PENDING -> RECOVERED -> VERIFIED.
+        t = new KingCapabilityState();
+        t.startVerification();
+        t.markTransientFailure("timeout");
         expect(t.scheduleRecovery(), "schedule recovery");
         expect(t.recoveryRetryFailed("still down"), "retry failed returns to TEMPORARILY_FAILED");
         expect(t.state() == State.TEMPORARILY_FAILED, "back to TEMPORARILY_FAILED");

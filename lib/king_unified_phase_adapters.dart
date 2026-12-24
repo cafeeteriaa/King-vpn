@@ -818,75 +818,96 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
       final raw = prefs.getString(preferenceKey);
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
-        if (decoded is List) {
-          for (final value in decoded.whereType<Map>()) {
-            final item = Map<String, dynamic>.from(value);
-            final id = item['id']?.toString() ?? '';
-            if (id.isEmpty) continue;
-            final metrics = item['metrics'] is Map
-                ? Map<String, dynamic>.from(item['metrics'] as Map)
-                : <String, dynamic>{};
-            final failures = (item['failures'] as List? ?? const <Object?>[])
-                .whereType<String>().toSet();
-            pool.upsert(KingNetworkResourceRecord(
-              id: id,
-              kind: KingNetworkResourceKind.values.firstWhere(
-                (v) => v.name == item['kind'],
-                orElse: () => KingNetworkResourceKind.vpnEndpoint,
-              ),
-              state: KingNetworkResourceState.values.firstWhere(
-                (v) => v.name == item['state'],
-                orElse: () => KingNetworkResourceState.pendingVerification,
-              ),
-              metrics: KingNetworkResourceMetrics(
-                availabilityRatio: (metrics['availability'] as num?)?.toDouble() ?? 0,
-                throughputMbps: (metrics['throughput'] as num?)?.toDouble() ?? 0,
-                downloadMbps: (metrics['download'] as num?)?.toDouble() ?? 0,
-                uploadMbps: (metrics['upload'] as num?)?.toDouble() ?? 0,
-                latencyMs: (metrics['latency'] as num?)?.toDouble() ?? 0,
-                packetLossRatio: (metrics['loss'] as num?)?.toDouble() ?? 1,
-                stabilityRatio: (metrics['stability'] as num?)?.toDouble() ?? 0,
-                dnsHealthRatio: (metrics['dns'] as num?)?.toDouble() ?? 0,
-                ipv4Available: metrics['ipv4'] == true,
-                ipv6Available: metrics['ipv6'] == true,
-                transportReliability: (metrics['transport'] as num?)?.toDouble() ?? 0,
-              ),
-              lastTestAt: DateTime.tryParse(item['last_test']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0),
-              independentFailureEvidence: Set<String>.unmodifiable(failures),
-              history: (item['history'] as List? ?? const <Object?>[])
-                  .whereType<Map>()
-                  .map((rawEvidence) {
-                final saved = Map<String, dynamic>.from(rawEvidence);
-                final metadata = saved['metadata'] is Map
-                    ? Map<String, Object?>.from(saved['metadata'] as Map)
-                    : const <String, Object?>{};
-                return KingNetworkEvidence(
-                  observedAt: DateTime.tryParse(saved['observed_at']?.toString() ?? ''),
-                  networkType: saved['network_type']?.toString(),
-                  latencyMs: (saved['latency_ms'] as num?)?.toDouble(),
-                  packetLossRatio: (saved['packet_loss_ratio'] as num?)?.toDouble(),
-                  downloadMbps: (saved['download_mbps'] as num?)?.toDouble(),
-                  uploadMbps: (saved['upload_mbps'] as num?)?.toDouble(),
-                  throughputMbps: (saved['throughput_mbps'] as num?)?.toDouble(),
-                  stabilityRatio: (saved['stability_ratio'] as num?)?.toDouble(),
-                  ipv4Available: saved['ipv4_available'] as bool?,
-                  ipv6Available: saved['ipv6_available'] as bool?,
-                  dnsHealthy: saved['dns_healthy'] as bool?,
-                  realTrafficVerified: saved['real_traffic_verified'] == true,
-                  confidence: (saved['confidence'] as num?)?.toDouble() ?? 0,
-                  failureCode: saved['failure_code']?.toString(),
-                  testReference: saved['test_reference']?.toString(),
-                  metadata: metadata,
-                );
-              }).toList(growable: false),
-            ));
+        if (decoded is! List) {
+          throw const FormatException('Resource pool checkpoint must be a list');
+        }
+        final restored = <KingNetworkResourceRecord>[];
+        for (final value in decoded.whereType<Map>()) {
+          final item = Map<String, dynamic>.from(value);
+          final id = item['id']?.toString() ?? '';
+          if (id.isEmpty) continue;
+          final metrics = item['metrics'] is Map
+              ? Map<String, dynamic>.from(item['metrics'] as Map)
+              : <String, dynamic>{};
+          final failures = (item['failures'] as List? ?? const <Object?>[])
+              .whereType<String>().toSet();
+          final sourceValues = item['source_kinds'] is List
+              ? (item['source_kinds'] as List).whereType<String>()
+              : <String>[
+                  if (item['source_kind'] is String)
+                    item['source_kind'] as String,
+                ];
+          final sourceKinds = sourceValues
+              .map((name) => KingNetworkResourceSourceKind.values.firstWhere(
+                    (kind) => kind.name == name,
+                    orElse: () => KingNetworkResourceSourceKind.unknown,
+                  ))
+              .toSet();
+          if (sourceKinds.isEmpty) {
+            sourceKinds.add(KingNetworkResourceSourceKind.unknown);
           }
+          restored.add(KingNetworkResourceRecord(
+            id: id,
+            kind: KingNetworkResourceKind.values.firstWhere(
+              (v) => v.name == item['kind'],
+              orElse: () => KingNetworkResourceKind.unknown,
+            ),
+            state: KingNetworkResourceState.values.firstWhere(
+              (v) => v.name == item['state'],
+              orElse: () => KingNetworkResourceState.pendingVerification,
+            ),
+            sourceKinds: Set<KingNetworkResourceSourceKind>.unmodifiable(
+              sourceKinds,
+            ),
+            metrics: KingNetworkResourceMetrics(
+              availabilityRatio: (metrics['availability'] as num?)?.toDouble() ?? 0,
+              throughputMbps: (metrics['throughput'] as num?)?.toDouble() ?? 0,
+              downloadMbps: (metrics['download'] as num?)?.toDouble() ?? 0,
+              uploadMbps: (metrics['upload'] as num?)?.toDouble() ?? 0,
+              latencyMs: (metrics['latency'] as num?)?.toDouble() ?? 0,
+              packetLossRatio: (metrics['loss'] as num?)?.toDouble() ?? 1,
+              stabilityRatio: (metrics['stability'] as num?)?.toDouble() ?? 0,
+              dnsHealthRatio: (metrics['dns'] as num?)?.toDouble() ?? 0,
+              ipv4Available: metrics['ipv4'] == true,
+              ipv6Available: metrics['ipv6'] == true,
+              transportReliability: (metrics['transport'] as num?)?.toDouble() ?? 0,
+            ),
+            lastTestAt: DateTime.tryParse(item['last_test']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0),
+            independentFailureEvidence: Set<String>.unmodifiable(failures),
+            history: (item['history'] as List? ?? const <Object?>[])
+                .whereType<Map>()
+                .map((rawEvidence) {
+              final saved = Map<String, dynamic>.from(rawEvidence);
+              final metadata = saved['metadata'] is Map
+                  ? Map<String, Object?>.from(saved['metadata'] as Map)
+                  : const <String, Object?>{};
+              return KingNetworkEvidence(
+                observedAt: DateTime.tryParse(saved['observed_at']?.toString() ?? ''),
+                networkType: saved['network_type']?.toString(),
+                latencyMs: (saved['latency_ms'] as num?)?.toDouble(),
+                packetLossRatio: (saved['packet_loss_ratio'] as num?)?.toDouble(),
+                downloadMbps: (saved['download_mbps'] as num?)?.toDouble(),
+                uploadMbps: (saved['upload_mbps'] as num?)?.toDouble(),
+                throughputMbps: (saved['throughput_mbps'] as num?)?.toDouble(),
+                stabilityRatio: (saved['stability_ratio'] as num?)?.toDouble(),
+                ipv4Available: saved['ipv4_available'] as bool?,
+                ipv6Available: saved['ipv6_available'] as bool?,
+                dnsHealthy: saved['dns_healthy'] as bool?,
+                realTrafficVerified: saved['real_traffic_verified'] == true,
+                confidence: (saved['confidence'] as num?)?.toDouble() ?? 0,
+                failureCode: saved['failure_code']?.toString(),
+                testReference: saved['test_reference']?.toString(),
+                metadata: metadata,
+              );
+            }).toList(growable: false),
+          ));
+        }
+        for (final record in restored) {
+          pool.upsert(record);
         }
       }
-    } catch (_) {
-      // A corrupt cache is ignored; source inventories and transient failures remain untouched.
-    } finally {
       _loaded = true;
+    } finally {
       _loadFlight = null;
     }
   }
@@ -895,6 +916,9 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
     final prefs = await SharedPreferences.getInstance();
     final records = pool.all.map((record) => <String, Object?>{
       'id': record.id, 'kind': record.kind.name, 'state': record.state.name,
+      'source_kinds': record.sourceKinds
+          .map((kind) => kind.name)
+          .toList(growable: false),
       'last_test': record.lastTestAt.toIso8601String(),
       'failures': record.independentFailureEvidence.toList(growable: false),
       'history': record.history.map(_encodeEvidence).toList(growable: false),
@@ -937,12 +961,25 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
   String _resourceId(String kind, String value) =>
       sha256.convert(utf8.encode(kind + ':' + value)).toString();
 
+  KingNetworkResourceSourceKind _sourceKind(KingConnectionProfile profile) {
+    if (profile.sourceKind != KingNetworkResourceSourceKind.unknown) {
+      return profile.sourceKind;
+    }
+    return switch (profile.scope) {
+      KingConnectionScope.onlineSource => KingNetworkResourceSourceKind.online,
+      KingConnectionScope.offlineSource => KingNetworkResourceSourceKind.offline,
+      KingConnectionScope.personalServer => KingNetworkResourceSourceKind.personal,
+      _ => KingNetworkResourceSourceKind.unknown,
+    };
+  }
+
   void _addEvidence({
     required String kind,
     required String value,
     required KingNetworkResourceKind resourceKind,
     required KingNetworkResourceState state,
     required KingNetworkEvidence evidence,
+    required KingNetworkResourceSourceKind sourceKind,
   }) {
     if (value.isEmpty) return;
     final id = _resourceId(kind, value);
@@ -953,6 +990,17 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
     final effectiveState = state == KingNetworkResourceState.verified
         ? KingNetworkResourceState.verified
         : old?.state ?? state;
+    final effectiveSourceKinds = <KingNetworkResourceSourceKind>{
+      ...?old?.sourceKinds,
+    };
+    if (sourceKind != KingNetworkResourceSourceKind.unknown) {
+      effectiveSourceKinds
+        ..remove(KingNetworkResourceSourceKind.unknown)
+        ..add(sourceKind);
+    }
+    if (effectiveSourceKinds.isEmpty) {
+      effectiveSourceKinds.add(KingNetworkResourceSourceKind.unknown);
+    }
     final failures = state == KingNetworkResourceState.verified
         ? const <String>{}
         : old?.independentFailureEvidence ?? const <String>{};
@@ -960,6 +1008,9 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
       id: id,
       kind: resourceKind,
       state: effectiveState,
+      sourceKinds: Set<KingNetworkResourceSourceKind>.unmodifiable(
+        effectiveSourceKinds,
+      ),
       metrics: KingNetworkResourceMetrics(
         availabilityRatio: effectiveState == KingNetworkResourceState.verified ? 1 : 0,
         latencyMs: evidence.latencyMs ?? 0,
@@ -993,6 +1044,7 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
             kind: 'ip', value: value['address']?.toString() ?? '',
             resourceKind: KingNetworkResourceKind.ipEndpoint,
             state: KingNetworkResourceState.pendingVerification, evidence: evidence,
+            sourceKind: _sourceKind(context.request.profile),
           );
         }
       }
@@ -1003,6 +1055,7 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
             kind: 'dns', value: value['resolver']?.toString() ?? '',
             resourceKind: KingNetworkResourceKind.dnsResolver,
             state: KingNetworkResourceState.pendingVerification, evidence: evidence,
+            sourceKind: _sourceKind(context.request.profile),
           );
         }
       }
@@ -1013,6 +1066,7 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
             kind: 'sni', value: value['sni']?.toString() ?? '',
             resourceKind: KingNetworkResourceKind.sniProfile,
             state: KingNetworkResourceState.pendingVerification, evidence: evidence,
+            sourceKind: _sourceKind(context.request.profile),
           );
         }
       }
@@ -1023,6 +1077,7 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
             kind: 'cdn', value: value.toString(),
             resourceKind: KingNetworkResourceKind.configurationProfile,
             state: KingNetworkResourceState.pendingVerification, evidence: evidence,
+            sourceKind: _sourceKind(context.request.profile),
           );
         }
       }
@@ -1034,6 +1089,7 @@ class KingPersistentResourcePoolPhaseAdapter implements KingNetworkPhaseAdapter 
         resourceKind: context.request.profile.scope == KingConnectionScope.proxy
             ? KingNetworkResourceKind.proxyEndpoint : KingNetworkResourceKind.vpnEndpoint,
         state: KingNetworkResourceState.verified, evidence: verified!.evidence,
+        sourceKind: _sourceKind(context.request.profile),
       );
     }
     await _save();

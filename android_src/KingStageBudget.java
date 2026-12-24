@@ -16,9 +16,8 @@ public final class KingStageBudget {
      * Suggested defaults. SCAN and CANDIDATE equal the pipeline's own limits (KingSelectionPipeline). RECOVERY is a
      * suggested per-drain work budget; drain() takes the budget as a parameter and does not apply this default. EVIDENCE
      * is charged once per planned candidate by KingSelectionPipeline.run when a budget is passed; exhaustion yields
-     * BUDGET_EXHAUSTED and is never cached.
+     * BUDGET_EXHAUSTED and is never cached. The hard ceiling applies to any single stage limit.
      */
-    /** Hard ceiling for any single stage limit. */
     public static final int MAX_LIMIT = 100_000;
     public static final int DEFAULT_SCAN = KingResourceRegistry.MAX_RESOURCES;
     public static final int DEFAULT_CANDIDATE = MAX_LIMIT;

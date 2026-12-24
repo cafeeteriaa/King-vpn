@@ -187,18 +187,22 @@ public final class KingRecoveryCentralCheck {
         check(shortRejected, "short checkpoint key is rejected");
     }
 
-    private static void storageFailure() {
-        File unwritable = new File(new File(System.getProperty("java.io.tmpdir"), "king-missing-" + System.nanoTime()),
-                "q.chk");
+    private static void storageFailure() throws IOException {
+        File parent = Files.createTempDirectory("king-recovery-storage-").toFile();
+        File checkpoint = new File(parent, "q.chk");
         KingResourceRegistry r = new KingResourceRegistry();
         String id = tempFailed(r, "storage");
-        KingRecoveryQueue q = new KingRecoveryQueue(r, unwritable, 3, freshKey());
-        q.enqueue(id, NOW);
+        KingRecoveryQueue q = new KingRecoveryQueue(r, checkpoint, 3, freshKey());
+        check(q.enqueue(id, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "storage failure fixture enqueued durably");
+        check(checkpoint.delete() && parent.delete() && parent.createNewFile(),
+                "storage failure fixture removes checkpoint directory");
         int[] probes = new int[1];
         KingRecoveryQueue.DrainResult d = q.drain(q.get(id).nextAttemptAt, null,
                 (i, n) -> { probes[0]++; return KingRecoveryQueue.Attempt.recovered(FULL); }, new KingStageBudget());
         check("STORAGE_FAILED".equals(d.status) && probes[0] == 0, "keyed storage failure runs no probe");
         check(!"RECOVERED".equals(r.view(id).state), "no recovery without a durable attempt");
+        check(parent.delete(), "storage failure fixture cleanup");
     }
 
     private static void concurrency(File dir) throws Exception {

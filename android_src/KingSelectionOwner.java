@@ -78,6 +78,17 @@ public final class KingSelectionOwner {
      * and leaves the registry untouched. Entries the registry itself rejects are counted, not silently dropped.
      */
     public synchronized IngestResult ingest(String payloadJson, String defaultCore, long nowMs) {
+        return ingest(payloadJson, defaultCore, KingResourceRegistry.Kind.ONLINE, nowMs);
+    }
+
+    /**
+     * Source-aware ingestion. Existing callers retain ONLINE as their default; payload entries may explicitly
+     * declare sourceKind (ONLINE, OFFLINE, PERSONAL or SCANNER). All source metadata is validated before the
+     * first registry mutation, so a malformed later entry cannot partially ingest an earlier one.
+     */
+    public synchronized IngestResult ingest(String payloadJson, String defaultCore,
+                                            KingResourceRegistry.Kind defaultKind, long nowMs) {
+        if (defaultKind == null) throw new IllegalArgumentException("default source kind is required");
         if (payloadJson == null || payloadJson.isEmpty()) {
             return new IngestResult(0, 0, 0, new ArrayList<String>());
         }
@@ -86,6 +97,8 @@ public final class KingSelectionOwner {
         List<?> items = (List<?>) parsed;
         List<String> configs = new ArrayList<>(items.size());
         List<String> cores = new ArrayList<>(items.size());
+        List<KingResourceRegistry.Kind> kinds = new ArrayList<>(items.size());
+        List<String> sourceIds = new ArrayList<>(items.size());
         for (Object o : items) {
             if (!(o instanceof Map)) throw new IllegalArgumentException("payload entry must be an object");
             Map<?, ?> m = (Map<?, ?>) o;
@@ -94,10 +107,52 @@ public final class KingSelectionOwner {
                 throw new IllegalArgumentException("payload entry without config");
             }
             Object core = m.get("coreId");
-            String coreText = core instanceof String && !((String) core).trim().isEmpty()
+            if (core != null && !(core instanceof String)) {
+                throw new IllegalArgumentException("payload coreId must be a string");
+            }
+            String coreText = core instanceof String && !isBlankText((String) core)
                     ? (String) core : defaultCore;
+            Object sourceKind = m.get("sourceKind");
+            KingResourceRegistry.Kind kind = defaultKind;
+            if (sourceKind != null) {
+                if (!(sourceKind instanceof String) || ((String) sourceKind).trim().isEmpty()) {
+                    throw new IllegalArgumentException("payload sourceKind must be a non-empty string");
+                }
+                try {
+                    kind = KingResourceRegistry.Kind.valueOf(((String) sourceKind).trim().toUpperCase(java.util.Locale.ROOT));
+                } catch (IllegalArgumentException unknownKind) {
+                    throw new IllegalArgumentException("unsupported payload sourceKind: " + sourceKind);
+                }
+            }
+            Object sourceId = m.get("sourceId");
+            if (sourceId != null && !(sourceId instanceof String)) {
+                throw new IllegalArgumentException("payload sourceId must be a string");
+            }
+            String sourceText = sourceId == null ? "start-payload" : (String) sourceId;
+            if (isBlankText(sourceText)) {
+                throw new IllegalArgumentException("payload sourceId must not be blank");
+            }
+            if (sourceText.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 4096) {
+                throw new IllegalArgumentException("payload sourceId exceeds 4096 UTF-8 bytes");
+            }
             configs.add((String) cfg);
             cores.add(coreText);
+            kinds.add(kind);
+            sourceIds.add(sourceText);
+        }
+
+        // Preflight semantic core compatibility for the entire batch. Registry.add() reports
+        // ordinary malformed configs as per-entry rejections, but an incompatible explicit
+        // core is a payload-level error: allowing it to be discovered after earlier adds would
+        // leave a partially ingested start payload.
+        for (int i = 0; i < configs.size(); i++) {
+            KingConfigIntelligence.Analysis analysis = KingConfigIntelligence.analyze(configs.get(i));
+            if (!analysis.valid() || cores.get(i) == null) continue;
+            String wantedCore = KingCoreIds.normalize(cores.get(i));
+            if (!KingConfigIntelligence.compatibleCores(analysis.model.protocol).contains(wantedCore)) {
+                throw new IllegalArgumentException("payload coreId " + wantedCore
+                        + " is incompatible with config protocol " + analysis.model.protocol.name());
+            }
         }
 
         int accepted = 0;
@@ -106,7 +161,7 @@ public final class KingSelectionOwner {
         List<String> reasons = new ArrayList<>();
         for (int i = 0; i < configs.size(); i++) {
             KingResourceRegistry.AddResult r =
-                    registry.add(configs.get(i), cores.get(i), KingResourceRegistry.Kind.ONLINE, "start-payload", nowMs);
+                    registry.add(configs.get(i), cores.get(i), kinds.get(i), sourceIds.get(i), nowMs);
             switch (r.status) {
                 case ADDED:
                     accepted++;
@@ -121,6 +176,16 @@ public final class KingSelectionOwner {
             }
         }
         return new IngestResult(accepted, merged, rejected, reasons);
+    }
+
+    private static boolean isBlankText(String value) {
+        if (value.isEmpty()) return true;
+        for (int offset = 0; offset < value.length();) {
+            int cp = value.codePointAt(offset);
+            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)) return false;
+            offset += Character.charCount(cp);
+        }
+        return true;
     }
 
     /**

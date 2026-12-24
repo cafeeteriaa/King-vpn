@@ -218,7 +218,7 @@ class Session19Mutations(unittest.TestCase):
     def test_removing_the_evidence_gate_is_caught(self):
         self._mutant_fails(
             "KingRecoveryQueue.java",
-            "if (a.outcome == Outcome.RECOVERED && (a.evidence == null || !a.evidence.isComplete())) {",
+            "if (a.evidence == null || !a.evidence.isComplete()) {",
             "if (false) {",
             "KingRecoveryQueueCheck")
 
@@ -233,8 +233,8 @@ class Session19Mutations(unittest.TestCase):
     def test_removing_the_retry_budget_is_caught(self):
         self._mutant_fails(
             "KingRecoveryQueue.java",
-            "if (e.attempts >= maxAttempts) {",
-            "if (e.attempts >= maxAttempts + 1000) {",
+            "if (queued != null && queued.attempts >= maxAttempts) {",
+            "if (queued != null && queued.attempts >= maxAttempts + 1000) {",
             "KingRecoveryQueueCheck")
 
     def test_gate_ignoring_the_flag_is_caught(self):

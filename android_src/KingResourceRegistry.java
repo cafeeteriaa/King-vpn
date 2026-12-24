@@ -232,6 +232,10 @@ public final class KingResourceRegistry {
             issues.add("INVALID_ARGUMENT");
             return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
         }
+        if (sourceId != null && isBlankSourceId(sourceId)) {
+            issues.add("SOURCE_ID_EMPTY");
+            return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
+        }
         if (sourceId != null && sourceId.getBytes(StandardCharsets.UTF_8).length > 4096) {
             issues.add("SOURCE_ID_TOO_LARGE");
             return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
@@ -783,6 +787,17 @@ public final class KingResourceRegistry {
         return true;
     }
 
+    /** Treat Unicode whitespace and separator characters as blank without altering valid source IDs. */
+    private static boolean isBlankSourceId(String value) {
+        if (value.isEmpty()) return true;
+        for (int offset = 0; offset < value.length();) {
+            int cp = value.codePointAt(offset);
+            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)) return false;
+            offset += Character.charCount(cp);
+        }
+        return true;
+    }
+
     private static String sourceLabel(Kind kind, String sourceId) {
         return kind.name().toLowerCase(Locale.ROOT) + ":" + (sourceId == null ? "" : sourceId);
     }
@@ -871,7 +886,12 @@ public final class KingResourceRegistry {
         String[] lines = text.split("\n", -1);
         for (int i = 1; i < lines.length; i++) {
             String line = lines[i];
-            if (line.isEmpty()) continue;
+            if (line.isEmpty()) {
+                // serialize() emits exactly one terminal newline. Any other empty record is
+                // malformed input and must be counted, so imports cannot silently accept gaps.
+                if (i != lines.length - 1 || !text.endsWith("\n")) skipped++;
+                continue;
+            }
             try {
                 Entry decoded = decode(line);
                 if (reg.byId.containsKey(decoded.id)
@@ -912,6 +932,10 @@ public final class KingResourceRegistry {
     public synchronized int importFrom(File file) throws IOException {
         int[] skipped = new int[1];
         KingResourceRegistry other = load(file, skipped);
+        if (skipped[0] != 0) {
+            throw new IOException("registry import contains " + skipped[0]
+                    + " invalid record(s); no records were imported");
+        }
         List<Entry> additions = new ArrayList<>();
         long requiredBytes = 0L;
         for (Entry incoming : other.byId.values()) {
@@ -934,8 +958,14 @@ public final class KingResourceRegistry {
                 if (merged) existing.duplicates++;
                 merged |= existing.sources.addAll(incoming.sources);
                 merged |= existing.kinds.addAll(incoming.kinds);
-                for (String event : incoming.events) merged |= existing.events.add(event);
-                merged |= existing.events.add("import-merged");
+                for (String event : incoming.events) {
+                    existing.events.addLast(event);
+                    while (existing.events.size() > MAX_EVENTS) existing.events.removeFirst();
+                    merged = true;
+                }
+                existing.events.addLast("import-merged");
+                while (existing.events.size() > MAX_EVENTS) existing.events.removeFirst();
+                merged = true;
                 changed |= merged;
             } else {
                 byId.put(incoming.id, incoming);

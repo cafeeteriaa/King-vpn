@@ -48,3 +48,23 @@ Do not start sing-box until Xray has completed all seven packages and its CORE A
 - Device and network validation remains NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST.
 - Packages 1–3 still need complete package audits; Package 5 automated checks passed but full package closure is pending; Packages 6–7 and CORE AUDIT are PENDING.
 - Do not start sing-box after Xray alone: complete all shared engines, adapters and capabilities and the end-to-end VPN path first.
+
+## Latest isolated continuation — `fluffy-sniffle` (2026-12-19)
+
+- Implemented source-kind provenance and persistence compatibility, explicit corrupt-cache errors with staged restore, terminal-only recovery reconciliation for exhausted entries, explicit-invalidity state transition coverage, and fair resolved-address connection fallback.
+- Exact diff review covered all source/test changes in 18 files (initial review `+320/-115`, plus a later malformed-cache regression); no existing function, class, API, capability, file, protocol, engine, scanner, or execution path was removed or disabled. Line removals are localized refactoring and test-fixture/harness corrections.
+- Targeted test groups passed; the complete Python suite passed **552 tests, 0 failures, 3 skipped** on this worktree. Package 5 still needs the unavailable Flutter/Android/device/network coverage listed below.
+- Exact-diff static security review found no concrete vulnerabilities or security-relevant correctness issues. Build/device/network coverage was not part of that review.
+- This work does not close Packages 1–3, complete production resource/selection-owner wiring in Package 4, or complete Packages 5–7/core audit. Keep Xray marked NOT CORE COMPLETE and do not start sing-box.
+- Flutter/Dart, Gradle/Android SDK and ADB are unavailable locally. Live VPN/TUN, lifecycle, leak, Wi-Fi/cellular, and network failover tests remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- The request to add the target branch to the automatic Xray workflow trigger was denied by the permission gate; no workflow file was changed.
+- Source changes are committed and pushed on `fluffy-sniffle`; Draft PR #169 targets `dev/xray-completion-20261218`. Patch/checksum files are handoff artifacts. Remaining package, build, and device/network gaps above are still open.
+
+## 2026-12-24 — Resumed implementation status
+
+- Implemented live `KingSelectionOwner` wiring in `KingVpnService` and the full Android source-copy closure. Backup start and restored state now feed the resource registry additively, while malformed payloads leave the legacy path untouched.
+- Fixed Xray start/stop concurrency ownership so stop waits for the complete start call and cannot interleave native teardown.
+- Full suite is green at 554 tests, 0 failures, 3 skipped; all 28 Xray-focused tests pass.
+- Package 5 source/JVM regression closure is substantially complete, but Flutter/Android build and live device/network checks remain unavailable.
+- Packages 1–4 still require exact-device/runtime evidence and live evidence wiring where applicable; Packages 6–7 remain final audit delivery items.
+- The documented outstanding checks remain `NEEDS_DEVICE_TEST`, `NEEDS_NETWORK_TEST`, and unavailable-SDK build checks.
