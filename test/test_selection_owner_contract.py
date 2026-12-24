@@ -67,13 +67,18 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
         self.assertIn("private final KingSelectionOwner selectionOwner = new KingSelectionOwner(false);", service)
         self.assertIn('sp.getBoolean("king_selection_gate_enabled", false)', service)
         self.assertIn("ingestSelectionPayload(backupPayload, first.coreId);", service)
-        self.assertIn("ingestSelectionPayload(arr.toString(), \"xray\");", service)
+        self.assertIn('ingestSelectionPayload(arr.toString(), "xray", KingResourceRegistry.Kind.PERSONAL);', service)
+        self.assertIn("ingestSelectionPayload(backupPayload, first.coreId, first);", service)
 
     def test_selection_ingestion_refuses_malformed_payload_without_latching(self):
         service = read("KingVpnService.java")
         helper = service[service.index("private void ingestSelectionPayload"):
                          service.index("private void saveState()", service.index("private void ingestSelectionPayload"))]
-        self.assertIn("selectionOwner.ingest(rawPayload, defaultCoreId, android.os.SystemClock.elapsedRealtime());", helper)
+        self.assertIn("selectionOwner.ingest(rawPayload, defaultCoreId, sourceKind,", helper)
+        self.assertIn("KingResourceRegistry.Kind.ONLINE", helper)
+        self.assertIn("KingResourceRegistry.Kind.PERSONAL", helper)
+        self.assertIn("combined.put(active);", helper)
+        self.assertIn("combined.put(backups.get(i));", helper)
         self.assertIn("Log.w(TAG, \"selection resource ingestion refused malformed payload\"", helper)
 
 
