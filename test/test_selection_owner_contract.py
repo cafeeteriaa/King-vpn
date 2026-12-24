@@ -50,11 +50,11 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
     def test_owner_rejects_blank_source_identity_before_mutation(self):
         owner = read("KingSelectionOwner.java")
         self.assertIn('payload sourceId must not be blank', owner)
-        self.assertIn('if (isBlankSourceId(sourceText))', owner)
+        self.assertIn('if (isBlankText(sourceText))', owner)
 
     def test_owner_preflights_unicode_blank_source_ids_atomically(self):
         owner = read("KingSelectionOwner.java")
-        self.assertIn("isBlankSourceId(sourceText)", owner)
+        self.assertIn("isBlankText(sourceText)", owner)
         self.assertIn('payload sourceId must not be blank', owner)
         self.assertIn("Character.isWhitespace(cp)", owner)
         self.assertIn("Character.isSpaceChar(cp)", owner)
@@ -71,6 +71,13 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
         self.assertIn('payload coreId must be a string', owner)
         self.assertIn('if (core != null && !(core instanceof String))', owner)
         self.assertIn('sourceIds.add(sourceText);', owner)
+
+    def test_owner_uses_unicode_blank_detection_for_core_and_source_ids(self):
+        owner = read("KingSelectionOwner.java")
+        self.assertIn("isBlankText((String) core)", owner)
+        self.assertIn("isBlankText(sourceText)", owner)
+        self.assertIn("Character.isWhitespace(cp)", owner)
+        self.assertIn("Character.isSpaceChar(cp)", owner)
 
     def test_owner_preflights_semantic_core_compatibility_for_entire_batch(self):
         owner = read("KingSelectionOwner.java")
