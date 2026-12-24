@@ -807,7 +807,14 @@ public final class KingResourceRegistry {
             String line = lines[i];
             if (line.isEmpty()) continue;
             try {
-                reg.put(decode(line));
+                Entry decoded = decode(line);
+                if (reg.byId.containsKey(decoded.id)
+                        || reg.byId.size() >= MAX_RESOURCES
+                        || reg.totalRawBytes + rawBytes(decoded) > MAX_RAW_BYTES) {
+                    skipped++;
+                    continue;
+                }
+                reg.put(decoded);
             } catch (RuntimeException ex) {
                 skipped++;
             }
@@ -833,22 +840,33 @@ public final class KingResourceRegistry {
     public synchronized int importFrom(File file) throws IOException {
         int[] skipped = new int[1];
         KingResourceRegistry other = load(file, skipped);
-        int added = 0;
-        for (Entry e : other.byId.values()) {
-            if (byId.containsKey(e.id)) {
-                Entry existing = byId.get(e.id);
+        List<Entry> additions = new ArrayList<>();
+        long requiredBytes = 0L;
+        for (Entry incoming : other.byId.values()) {
+            if (byId.containsKey(incoming.id)) continue;
+            additions.add(incoming);
+            requiredBytes += rawBytes(incoming);
+        }
+        if ((long) byId.size() + additions.size() > MAX_RESOURCES
+                || totalRawBytes + requiredBytes > MAX_RAW_BYTES) {
+            throw new IOException("registry import exceeds available capacity; no records were imported");
+        }
+        // Capacity is checked for the complete import before either new records or provenance
+        // on existing records is changed. An import can therefore never leave a partial merge.
+        for (Entry incoming : other.byId.values()) {
+            Entry existing = byId.get(incoming.id);
+            if (existing != null) {
                 existing.duplicates++;
-                existing.sources.addAll(e.sources);
-                existing.kinds.addAll(e.kinds);
-                for (String event : e.events) existing.event(event);
+                existing.sources.addAll(incoming.sources);
+                existing.kinds.addAll(incoming.kinds);
+                for (String event : incoming.events) existing.event(event);
                 existing.event("import-merged");
                 revision++;
-            } else if (!wouldExceed(rawBytes(e))) {
-                put(e);
-                added++;
+            } else {
+                put(incoming);
             }
         }
-        return added;
+        return additions.size();
     }
 
     private String encode(Entry e) {

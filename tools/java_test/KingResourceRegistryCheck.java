@@ -251,6 +251,28 @@ public final class KingResourceRegistryCheck {
                         && target.stats().byKind.get("OFFLINE") == 2
                         && target.stats().byKind.get("ONLINE") == 1,
                 "import merges source and kind provenance without overwriting existing resource");
+
+        // Import capacity is preflighted: failure cannot partially merge provenance or add records.
+        File atomicExport = new File(System.getProperty("java.io.tmpdir"), "king_resources_atomic_export_" + System.nanoTime() + ".txt");
+        KingResourceRegistry importSource = new KingResourceRegistry();
+        importSource.add(VLESS_B, "xray", KingResourceRegistry.Kind.OFFLINE, "atomic-usb", NOW);
+        importSource.add(vless("atomic-import-new.example"), "xray", KingResourceRegistry.Kind.OFFLINE, "atomic-usb", NOW);
+        importSource.save(atomicExport);
+        KingResourceRegistry importTarget = new KingResourceRegistry();
+        importTarget.add(VLESS_B, "xray", KingResourceRegistry.Kind.ONLINE, "existing-feed", NOW);
+        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES / 2 - 1; i++) {
+            importTarget.add(vless("import-fill" + i + ".example"), "xray", KingResourceRegistry.Kind.ONLINE, "fill", NOW);
+        }
+        int[] beforeImportKinds = { importTarget.stats().byKind.get("ONLINE"), importTarget.stats().byKind.get("OFFLINE") == null ? 0 : importTarget.stats().byKind.get("OFFLINE") };
+        String overlappingId = KingResourceRegistry.idOf(KingConfigIntelligence.analyze(VLESS_B).model.fingerprint(), "xray");
+        int beforeImportDuplicates = importTarget.view(overlappingId).duplicates;
+        boolean importRefused = false;
+        try { importTarget.importFrom(atomicExport); } catch (IOException expected) { importRefused = true; }
+        check(importRefused && importTarget.stats().total == KingResourceRegistry.MAX_RESOURCES / 2
+                        && importTarget.view(overlappingId).duplicates == beforeImportDuplicates
+                        && importTarget.stats().byKind.get("OFFLINE") == null,
+                "capacity failure refuses entire import without partial provenance merge");
+        atomicExport.delete();
         export.delete();
 
         // Memory limit: full registry refuses; a rejected record makes room.
