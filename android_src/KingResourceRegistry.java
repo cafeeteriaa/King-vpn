@@ -823,7 +823,13 @@ public final class KingResourceRegistry {
         int added = 0;
         for (Entry e : other.byId.values()) {
             if (byId.containsKey(e.id)) {
-                byId.get(e.id).duplicates++;
+                Entry existing = byId.get(e.id);
+                existing.duplicates++;
+                existing.sources.addAll(e.sources);
+                existing.kinds.addAll(e.kinds);
+                for (String event : e.events) existing.event(event);
+                existing.event("import-merged");
+                revision++;
             } else if (!wouldExceed(rawBytes(e))) {
                 put(e);
                 added++;

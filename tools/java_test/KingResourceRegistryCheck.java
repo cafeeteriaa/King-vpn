@@ -232,6 +232,11 @@ public final class KingResourceRegistryCheck {
         check(added == 1 && target.stats().total == 2, "import adds only the one new record");
         check(target.view(vb = KingResourceRegistry.idOf(KingConfigIntelligence.analyze(VLESS_B).model.fingerprint(), "xray")).duplicates == 1,
                 "overlap counted as duplicate on import");
+        check(target.view(vb).sources.contains("offline:usb")
+                        && target.view(vb).sources.contains("online:feed")
+                        && target.stats().byKind.get("OFFLINE") == 1
+                        && target.stats().byKind.get("ONLINE") == 2,
+                "import merges source and kind provenance without overwriting existing resource");
         export.delete();
 
         // Memory limit: full registry refuses; a rejected record makes room.
