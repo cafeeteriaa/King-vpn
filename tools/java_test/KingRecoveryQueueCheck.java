@@ -375,9 +375,9 @@ public final class KingRecoveryQueueCheck {
         java.util.Arrays.fill(authKey, (byte) 0x5A);
         File authenticatedMalformed = new File(dir, "authenticated-malformed.chk");
         String authenticatedBody = KingRecoveryQueue.HEADER_AUTH + "\n"
-                + "r-aaaaaaaaaaaaaaaaaaaaaaaa\\tQUEUED\\t1\\t12345\\tNET\n"
-                + "r-bbbbbbbbbbbbbbbbbbbbbbbb\\tQUEUED\\t-1\\t23456\\tNET\n";
-        String authenticatedFile = authenticatedBody + "MAC\\t"
+                + "r-aaaaaaaaaaaaaaaaaaaaaaaa\tQUEUED\t1\t12345\tNET\n"
+                + "r-bbbbbbbbbbbbbbbbbbbbbbbb\tQUEUED\t-1\t23456\tNET\n";
+        String authenticatedFile = authenticatedBody + "MAC\t"
                 + KingRecoveryQueue.mac(authKey, authenticatedBody) + "\n";
         Files.write(authenticatedMalformed.toPath(), authenticatedFile.getBytes(StandardCharsets.UTF_8));
         KingRecoveryQueue authenticatedRefused =
