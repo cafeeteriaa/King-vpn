@@ -137,6 +137,14 @@ public final class KingSelectionOwnerCheck {
         check(perSource.registry().revision() == perSourceRevision,
                 "invalid core identity is rejected before registry mutation");
 
+        String incompatibleCoreEntry = entry(wrap(vlessOut("incompatible", "incompatible.example")),
+                "incompatible", "xray")
+                .replace("\\\"coreId\\\":\\\"xray\\\"}", "\\\"coreId\\\":\\\"wireguard\\\"}");
+        expectIae(() -> perSource.ingest("[" + providerEntry + "," + incompatibleCoreEntry + "]", "xray", NOW),
+                "incompatible later core id");
+        check(perSource.registry().revision() == perSourceRevision,
+                "incompatible later core is rejected before the earlier valid entry mutates registry");
+
         String blankSourceId = entry(wrap(vlessOut("blank-source", "blank-source.example")), "blank-source", "xray")
                 .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceId\":\"   \"}");
         expectIae(() -> perSource.ingest("[" + providerEntry + "," + blankSourceId + "]", "xray", NOW),
