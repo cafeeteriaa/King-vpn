@@ -927,6 +927,10 @@ public final class KingResourceRegistry {
     public synchronized int importFrom(File file) throws IOException {
         int[] skipped = new int[1];
         KingResourceRegistry other = load(file, skipped);
+        if (skipped[0] != 0) {
+            throw new IOException("registry import contains " + skipped[0]
+                    + " invalid record(s); no records were imported");
+        }
         List<Entry> additions = new ArrayList<>();
         long requiredBytes = 0L;
         for (Entry incoming : other.byId.values()) {
