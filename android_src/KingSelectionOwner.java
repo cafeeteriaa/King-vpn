@@ -78,6 +78,17 @@ public final class KingSelectionOwner {
      * and leaves the registry untouched. Entries the registry itself rejects are counted, not silently dropped.
      */
     public synchronized IngestResult ingest(String payloadJson, String defaultCore, long nowMs) {
+        return ingest(payloadJson, defaultCore, KingResourceRegistry.Kind.ONLINE, nowMs);
+    }
+
+    /**
+     * Source-aware ingestion. Existing callers retain ONLINE as their default; payload entries may explicitly
+     * declare sourceKind (ONLINE, OFFLINE, PERSONAL or SCANNER). All source metadata is validated before the
+     * first registry mutation, so a malformed later entry cannot partially ingest an earlier one.
+     */
+    public synchronized IngestResult ingest(String payloadJson, String defaultCore,
+                                            KingResourceRegistry.Kind defaultKind, long nowMs) {
+        if (defaultKind == null) throw new IllegalArgumentException("default source kind is required");
         if (payloadJson == null || payloadJson.isEmpty()) {
             return new IngestResult(0, 0, 0, new ArrayList<String>());
         }
@@ -86,6 +97,7 @@ public final class KingSelectionOwner {
         List<?> items = (List<?>) parsed;
         List<String> configs = new ArrayList<>(items.size());
         List<String> cores = new ArrayList<>(items.size());
+        List<KingResourceRegistry.Kind> kinds = new ArrayList<>(items.size());
         for (Object o : items) {
             if (!(o instanceof Map)) throw new IllegalArgumentException("payload entry must be an object");
             Map<?, ?> m = (Map<?, ?>) o;
@@ -97,7 +109,21 @@ public final class KingSelectionOwner {
             String coreText = core instanceof String && !((String) core).trim().isEmpty()
                     ? (String) core : defaultCore;
             configs.add((String) cfg);
+            Object sourceKind = m.get("sourceKind");
+            KingResourceRegistry.Kind kind = defaultKind;
+            if (sourceKind != null) {
+                if (!(sourceKind instanceof String) || ((String) sourceKind).trim().isEmpty()) {
+                    throw new IllegalArgumentException("payload sourceKind must be a non-empty string");
+                }
+                try {
+                    kind = KingResourceRegistry.Kind.valueOf(((String) sourceKind).trim().toUpperCase(java.util.Locale.ROOT));
+                } catch (IllegalArgumentException unknownKind) {
+                    throw new IllegalArgumentException("unsupported payload sourceKind: " + sourceKind);
+                }
+            }
+            configs.add((String) cfg);
             cores.add(coreText);
+            kinds.add(kind);
         }
 
         int accepted = 0;
@@ -106,7 +132,7 @@ public final class KingSelectionOwner {
         List<String> reasons = new ArrayList<>();
         for (int i = 0; i < configs.size(); i++) {
             KingResourceRegistry.AddResult r =
-                    registry.add(configs.get(i), cores.get(i), KingResourceRegistry.Kind.ONLINE, "start-payload", nowMs);
+                    registry.add(configs.get(i), cores.get(i), kinds.get(i), "start-payload", nowMs);
             switch (r.status) {
                 case ADDED:
                     accepted++;
