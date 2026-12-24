@@ -123,6 +123,14 @@ public final class KingSelectionOwnerCheck {
         check(defaultPersonal.registry().stats().byKind.get("PERSONAL") == 1,
                 "caller-supplied default source kind is retained when payload omits sourceKind");
 
+        KingSelectionOwner scannerSource = new KingSelectionOwner(false);
+        String scannerEntry = entry(wrap(vlessOut("scanner", "scanner.example")), "scanner", "xray")
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceKind\":\" scanner \"}");
+        KingSelectionOwner.IngestResult scanned = scannerSource.ingest("[" + scannerEntry + "]", "xray", NOW);
+        check(scanned.accepted == 1
+                && scannerSource.registry().stats().byKind.get("SCANNER") == 1,
+                "scanner source kind is normalized without losing provenance");
+
         expectIae(() -> defaultPersonal.ingest("[]", "xray", (KingResourceRegistry.Kind) null, NOW),
                 "null default source kind");
 
