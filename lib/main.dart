@@ -898,6 +898,7 @@ Future<KingNetworkScanResult> runKingUnifiedNetworkScan({
   String? providerId,
   String? countryCode,
   String? sourceId,
+  KingNetworkResourceSourceKind sourceKind = KingNetworkResourceSourceKind.unknown,
   int priority = 50,
 }) {
   if (_kingLastNetworkFingerprint != null &&
@@ -916,6 +917,7 @@ Future<KingNetworkScanResult> runKingUnifiedNetworkScan({
         providerId: providerId,
         countryCode: countryCode,
         sourceId: sourceId,
+        sourceKind: sourceKind,
       ),
       policy: policy,
       networkFingerprint: networkFingerprint,
@@ -938,6 +940,7 @@ Future<KingNetworkScanResult> runKingUnifiedNetworkAudit({
   String? providerId,
   String? countryCode,
   String? sourceId,
+  KingNetworkResourceSourceKind sourceKind = KingNetworkResourceSourceKind.unknown,
   int priority = 50,
 }) => runKingUnifiedNetworkScan(
   profileId: profileId,
@@ -950,6 +953,7 @@ Future<KingNetworkScanResult> runKingUnifiedNetworkAudit({
   providerId: providerId,
   countryCode: countryCode,
   sourceId: sourceId,
+  sourceKind: sourceKind,
   priority: priority,
 );
 

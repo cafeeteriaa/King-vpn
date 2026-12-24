@@ -85,6 +85,10 @@ public final class KingTransportProbe {
             // Bound the complete address fallback to one connect-timeout budget;
             // trying extra DNS answers must not multiply the caller's latency budget.
             long deadlineNanos = System.nanoTime() + (long) o.connectTimeoutMs * 1_000_000L;
+            int candidatesRemaining = 0;
+            for (InetAddress address : addrs) {
+                if (address != null) candidatesRemaining++;
+            }
             for (InetAddress candidate : addrs) {
                 if (candidate == null) continue;
                 long remainingNanos = deadlineNanos - System.nanoTime();
@@ -92,7 +96,10 @@ public final class KingTransportProbe {
                     sampleFailure = KingTransportMeasurement.Failure.TIMEOUT;
                     break;
                 }
-                int remainingMs = (int) Math.max(1L, (remainingNanos + 999_999L) / 1_000_000L);
+                long candidateBudgetNanos = Math.max(1L, remainingNanos / candidatesRemaining);
+                candidatesRemaining--;
+                int remainingMs = (int) Math.max(1L,
+                        Math.min(Integer.MAX_VALUE, (candidateBudgetNanos + 999_999L) / 1_000_000L));
                 long t0 = System.nanoTime();
                 try (Socket s = new Socket()) {
                     s.connect(new InetSocketAddress(candidate, port), remainingMs);

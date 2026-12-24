@@ -13,7 +13,8 @@ BASE = [ANDROID / n for n in ("KingCoreIds.java", "KingCapabilityState.java", "K
                               "KingCapabilityRanking.java", "KingFailoverPlanner.java", "KingFailoverSelection.java")]
 CONFIG = [ANDROID / n for n in ("KingJsonNumber.java", "KingJsonParser.java", "KingJsonWriter.java",
                                 "KingConfigModel.java", "KingConfigIntelligence.java")]
-RESOURCE = [ANDROID / "KingResourceRegistry.java", ANDROID / "KingCursorCodec.java", ANDROID / "KingAtomicFile.java"]
+RESOURCE = [ANDROID / "KingResourceRegistry.java", ANDROID / "KingCursorCodec.java",
+            ANDROID / "KingAtomicFile.java", ANDROID / "KingDeadlineMath.java"]
 EVIDENCE = [ANDROID / n for n in ("KingEvidencePolicy.java", "KingTransportMeasurement.java",
                                   "KingTransportAnalyzers.java", "KingEvidenceRepository.java",
                                   "KingEvidenceEvaluator.java")]

@@ -505,3 +505,17 @@ Branch / Commit / PR: BLOCKED (ZIP تاریخچهٔ Git ندارد و دسترس
 
 ### Next execution target
 Continue Xray Package 4 production-path audit and implementation, especially resource/selection-owner wiring and failure/recovery behavior. Keep the existing single TUN owner and shared scheduler/resource ownership. Add deterministic positive/negative/concurrency tests for every production change and rerun exact-head Xray regression plus Android CI. Do not advance to sing-box until Xray CORE AUDIT is complete; after that, finish the shared engines/adapters/capabilities and end-to-end VPN integration gate before sing-box.
+
+## Session 067 — Xray resource provenance and recovery regression continuation (2026-12-19)
+
+- Worktree/branch: `cafeeteriaa/King-vpn`, `fluffy-sniffle`; no branch switch or `main` change.
+- Reviewed all source/test changes in 18 files; the initial review diff was `+320/-115`, followed by an additional malformed-cache regression test. No file, function, class, public API, capability, scanner, protocol, engine, or execution path was removed or disabled. Removed lines are refactoring/fixture updates: staged cache restoration replaces one-pass mutation; source metadata is retained through cache migration; recovery tests now use the failure-recorder seam; existing test-harness compile inputs and mutation anchors were corrected.
+- Added source-kind provenance (`online`, `offline`, `personal`, `unknown`) to profiles and resource records, retained multiple discovery origins, kept legacy cache compatibility, and classified unknown persisted resource kinds as `unknown`.
+- Resource-cache parsing errors now surface rather than being silently swallowed; cache records are staged before applying them so malformed data does not partially mutate the resource pool.
+- Recovery reconciles persisted exhausted entries only against terminal/selectable/unknown registry outcomes and never retries or probes an exhausted entry. Explicit invalidity may reject a temporarily failed capability; transient failures still do not reject it.
+- The transport probe divides its existing total connect-time budget among resolved addresses so an unresponsive earlier address does not consume all fallback time.
+- Targeted regressions for Xray, TUN wiring, Session 19 contracts/build/mutations, recovery central/queue, capability-state, transport evidence, config/resource and storage contracts passed. Full Python regression suite on this worktree: **552 passed, 0 failed, 3 skipped**.
+- Flutter/Dart, Gradle/Android SDK, ADB, and live device/network validation are unavailable in this worktree. Keep device-dependent outcomes `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`; Xray package closure is not claimed.
+- Security review of this exact diff found no concrete vulnerabilities or security-relevant correctness issues. Review was static; no environment variables, credentials, or tokens were accessed.
+- An automatic workflow-trigger adjustment was denied by the permission gate and was not applied; existing workflow configuration remains unchanged.
+- Commit, push, PR, patch artifact and checksums remain pending. A final audit report is included as `KING_FINAL_AUDIT.md`.

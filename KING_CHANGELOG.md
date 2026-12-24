@@ -29,3 +29,13 @@ All changes are additive. No existing engine, protocol, configuration field, ada
 - Commit: `0419f89da993cc5d72bacd4f336861ade3c8e596`.
 - Exact-head Android CI, Xray Native Android Build and Xray Plugin Import Regression all passed. See Session 066 in `KING_CONTINUATION.md` for artifact IDs, checksums and test counts.
 - No production capability was removed, weakened or disabled. No main merge.
+
+## 2026-12-19 — Xray resource provenance and recovery regressions
+
+- Added online/offline/personal source-kind provenance to unified run identity and resource records, including multi-origin merging and legacy-cache recovery.
+- Staged resource-pool cache restoration before applying records, classified unrecognized resource kinds explicitly as `unknown`, and surfaced corrupt-cache errors instead of silently ignoring them.
+- Allowed explicitly invalid capability evidence to reject a temporarily failed resource without changing transient-failure behavior.
+- Reconciled persisted exhausted recovery entries only against registry terminal/selectable/unknown outcomes; exhausted entries are not retried or probed.
+- Divided the existing transport connect-time budget across resolved addresses to preserve fallback attempts under the same overall timeout.
+- Updated Java/Python regression fixtures and contract checks; no production engine, adapter, protocol, scanner, capability, or execution path was removed or disabled.
+- Local Flutter/Android/device/network validation and final package closure remain outstanding; see `KING_TEST_REPORT.md` and `KING_REMAINING_TASKS.md`.

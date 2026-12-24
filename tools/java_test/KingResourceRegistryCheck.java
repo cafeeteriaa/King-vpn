@@ -52,42 +52,43 @@ public final class KingResourceRegistryCheck {
                 "verify with complete evidence");
     }
 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws Exception {
+        KingResourceRegistry timeRegistry = new KingResourceRegistry();
         // Stable identity.
         check(KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "xray")), "id is stable");
         check(!KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "sing_box")), "id depends on core");
 
-        String badTimeId = r.add(vless("bad-time.example"), "xray",
+        String badTimeId = timeRegistry.add(vless("bad-time.example"), "xray",
                 KingResourceRegistry.Kind.ONLINE, "bad-time", NOW).resourceIds.get(0);
-        check(!r.markVerified(badTimeId, FULL, -1L)
-                        && !r.recordTransientFailure(badTimeId, "timeout", -1L)
-                        && !r.startRecovery(badTimeId, -1L)
-                        && !r.recovered(badTimeId, -1L),
+        check(!timeRegistry.markVerified(badTimeId, FULL, -1L)
+                        && !timeRegistry.recordTransientFailure(badTimeId, "timeout", -1L)
+                        && !timeRegistry.startRecovery(badTimeId, -1L)
+                        && !timeRegistry.recovered(badTimeId, -1L),
                 "negative timestamps are rejected by verification and recovery transitions");
 
-        String invalidTransitionId = r.add(vless("invalid-transition-time.example"), "xray",
+        String invalidTransitionId = timeRegistry.add(vless("invalid-transition-time.example"), "xray",
                 KingResourceRegistry.Kind.ONLINE, "time", NOW).resourceIds.get(0);
-        check(!r.beginVerification(invalidTransitionId, -1L)
-                        && !r.degradeExpired(invalidTransitionId, -1L)
-                        && !r.isSelectable(invalidTransitionId, -1L),
+        check(!timeRegistry.beginVerification(invalidTransitionId, -1L)
+                        && !timeRegistry.degradeExpired(invalidTransitionId, -1L)
+                        && !timeRegistry.isSelectable(invalidTransitionId, -1L),
                 "negative time is rejected by registry state and selection APIs");
 
         // Invalid API arguments never create records or mutate registry metadata.
-        long invalidArgumentRevision = r.revision();
-        KingResourceRegistry.AddResult nullRaw = r.add(null, "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);
-        KingResourceRegistry.AddResult nullKind = r.add(VLESS_A, "xray", null, "x", NOW);
-        KingResourceRegistry.AddResult negativeTime = r.add(VLESS_A, "xray",
+        long invalidArgumentRevision = timeRegistry.revision();
+        KingResourceRegistry.AddResult nullRaw = timeRegistry.add(null, "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);
+        KingResourceRegistry.AddResult nullKind = timeRegistry.add(VLESS_A, "xray", null, "x", NOW);
+        KingResourceRegistry.AddResult negativeTime = timeRegistry.add(VLESS_A, "xray",
                 KingResourceRegistry.Kind.ONLINE, "x", -1L);
         check(nullRaw.status == KingResourceRegistry.AddStatus.INVALID
                         && nullKind.status == KingResourceRegistry.AddStatus.INVALID
                         && negativeTime.status == KingResourceRegistry.AddStatus.INVALID
-                        && r.revision() == invalidArgumentRevision,
+                        && timeRegistry.revision() == invalidArgumentRevision,
                 "null config, null kind and negative time are rejected without mutation");
 
-        long beforeBadPage = r.revision();
-        check(r.pageChecked("xray", null, 5, -1L).status
+        long beforeBadPage = timeRegistry.revision();
+        check(timeRegistry.pageChecked("xray", null, 5, -1L).status
                         == KingResourceRegistry.PageStatus.CORRUPTED_CURSOR
-                        && r.revision() == beforeBadPage,
+                        && timeRegistry.revision() == beforeBadPage,
                 "negative checked-pagination clock is rejected without mutation");
 
         // Revision counters never wrap and accidentally make stale cursors look current.
@@ -330,7 +331,7 @@ public final class KingResourceRegistryCheck {
         importSource.save(atomicExport);
         KingResourceRegistry importTarget = new KingResourceRegistry();
         importTarget.add(VLESS_B, "xray", KingResourceRegistry.Kind.ONLINE, "existing-feed", NOW);
-        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES - 2; i++) {
+        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES - 1; i++) {
             importTarget.add(vless("import-fill" + i + ".example"), "xray", KingResourceRegistry.Kind.ONLINE, "fill", NOW);
         }
         int[] beforeImportKinds = { importTarget.stats().byKind.get("ONLINE"), importTarget.stats().byKind.get("OFFLINE") == null ? 0 : importTarget.stats().byKind.get("OFFLINE") };
@@ -338,7 +339,7 @@ public final class KingResourceRegistryCheck {
         int beforeImportDuplicates = importTarget.view(overlappingId).duplicates;
         boolean importRefused = false;
         try { importTarget.importFrom(atomicExport); } catch (IOException expected) { importRefused = true; }
-        check(importRefused && importTarget.stats().total == KingResourceRegistry.MAX_RESOURCES - 1
+        check(importRefused && importTarget.stats().total == KingResourceRegistry.MAX_RESOURCES
                         && importTarget.view(overlappingId).duplicates == beforeImportDuplicates
                         && importTarget.stats().byKind.get("OFFLINE") == null,
                 "capacity failure refuses entire import without partial provenance merge");

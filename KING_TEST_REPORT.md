@@ -49,3 +49,17 @@ A successful source/JVM test or AAR build is not evidence of live Android-device
 - Xray Native Android Build [50525722928](https://github.com/cafeeteriaa/King-vpn/actions/runs/50525722928): SUCCESS; AAR package/ABI/JNI verification passed; 4 required relocated JNI exports present, 0 legacy class collisions. AAR SHA-256: `fd6c58b90a2a237bb5f96a2c552f95d5bdf3196b1f16588b29339b96b085b75d`.
 - Xray Plugin Import Regression [50525723056](https://github.com/cafeeteriaa/King-vpn/actions/runs/50525723056): SUCCESS; 532 Python regression tests passed, 0 failed, 3 skipped.
 - The Android CI APK is a debug-key-signed CI artifact, not a production-signed release and not device-verified. Device/network tests remain outstanding.
+
+
+## 2026-12-19 — `fluffy-sniffle` resource provenance/recovery continuation
+
+- Repository: `cafeeteriaa/King-vpn`; branch: `fluffy-sniffle`.
+- Base commit and target branch `dev/xray-completion-20261218` both resolved to `0e4be982a86f06981d51da3595cae8302bbe09a2` before this continuation. No checkout or `main` modification occurred.
+- Full local Python regression command: `python3 -m unittest discover -s test -p 'test_*.py' -v`.
+- Result: **552 tests, 0 failures, 3 skipped**, completed in 347.255 seconds.
+- Previously run targeted groups passed: Xray (28), TUN generation wiring (18), Session 19 contracts/build/mutations (16), capability-state (2), transport evidence (4), config/resource (5), data-integrity/storage (7), plus recovery queue and recovery central checks.
+- `git diff --check` passed. A local scan of the current diff found no common hard-coded token/private-key patterns. Repository-relative automated secret-scanning and coordinated validation tools were unavailable.
+- Exact-diff static security review found no concrete vulnerabilities or security-relevant correctness issues. It did not include builds or runtime checks.
+- Flutter/Dart, Gradle/Android SDK, ADB, and NDK build tooling are unavailable in this worktree; the new Dart regression tests therefore remain unexecuted locally. No Android app/AAR build was performed here.
+- Device/network results remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`: real VPN/TUN lifecycle, crash recovery, DNS/IP leak, Wi-Fi/cellular transitions, failover and live traffic.
+- This continuation does not close the seven-package mission or claim Xray CORE COMPLETE. Exact package status and preservation audit are in `KING_FINAL_AUDIT.md`.

@@ -38,7 +38,7 @@ public final class KingCapabilityState {
         ALLOWED.put(State.PENDING_VERIFICATION, EnumSet.of(State.VERIFIED, State.TEMPORARILY_FAILED, State.REJECTED));
         ALLOWED.put(State.VERIFIED, EnumSet.of(State.DEGRADED, State.TEMPORARILY_FAILED));
         ALLOWED.put(State.DEGRADED, EnumSet.of(State.VERIFIED, State.TEMPORARILY_FAILED));
-        ALLOWED.put(State.TEMPORARILY_FAILED, EnumSet.of(State.RECOVERY_PENDING));
+        ALLOWED.put(State.TEMPORARILY_FAILED, EnumSet.of(State.RECOVERY_PENDING, State.REJECTED));
         ALLOWED.put(State.RECOVERY_PENDING, EnumSet.of(State.RECOVERED, State.TEMPORARILY_FAILED, State.REJECTED));
         ALLOWED.put(State.RECOVERED, EnumSet.of(State.VERIFIED, State.DEGRADED, State.TEMPORARILY_FAILED));
         ALLOWED.put(State.REJECTED, Collections.<State>emptySet());
