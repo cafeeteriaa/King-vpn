@@ -247,6 +247,26 @@ public final class KingResourceRegistryCheck {
         check(room.status == KingResourceRegistry.AddStatus.ADDED && big.view(victim) == null,
                 "rejected record makes room and is evicted");
 
+        // Multi-core add is atomic when only one rejected slot can be reclaimed.
+        KingResourceRegistry atomic = new KingResourceRegistry();
+        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES / 2; i++) {
+            atomic.add(vless("atomic" + i + ".example"), null, KingResourceRegistry.Kind.ONLINE, "bulk", NOW);
+        }
+        String rejectedAtomic = atomic.add(vless("atomic0.example"), "xray",
+                KingResourceRegistry.Kind.ONLINE, "bulk", NOW).resourceIds.get(0);
+        check(atomic.markInvalid(rejectedAtomic, "replaceable"), "atomic test marks one record rejected");
+        KingResourceRegistry.AddResult refusedPair = atomic.add(vless("atomic-extra.example"), null,
+                KingResourceRegistry.Kind.ONLINE, "new", NOW);
+        check(refusedPair.status == KingResourceRegistry.AddStatus.FULL
+                        && refusedPair.resourceIds.isEmpty() && atomic.stats().total == KingResourceRegistry.MAX_RESOURCES - 1,
+                "multi-core add refuses atomically when capacity exists for only one core");
+        check(atomic.view(rejectedAtomic) == null
+                        && atomic.view(KingResourceRegistry.idOf(
+                                KingConfigIntelligence.analyze(vless("atomic-extra.example")).model.fingerprint(), "xray")) == null
+                        && atomic.view(KingResourceRegistry.idOf(
+                                KingConfigIntelligence.analyze(vless("atomic-extra.example")).model.fingerprint(), "sing_box")) == null,
+                "atomic refusal does not evict or partially add records");
+
         // Concurrency: many threads, one configuration, exact counts.
         final KingResourceRegistry shared = new KingResourceRegistry();
         List<Thread> threads = new ArrayList<>();

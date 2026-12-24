@@ -239,9 +239,45 @@ public final class KingResourceRegistry {
             targets = Collections.singletonList(wanted);
         }
         String fp = model.fingerprint();
+        // Plan the complete multi-core insertion before mutating anything. A VLESS/Trojan/
+        // VMess import must never leave only a subset of its compatible core records because
+        // the registry ran out of capacity halfway through the operation.
         List<String> ids = new ArrayList<>();
+        List<String> missingCores = new ArrayList<>();
+        int duplicateCount = 0;
+        for (String core : targets) {
+            String id = idOf(fp, core);
+            if (byId.containsKey(id)) duplicateCount++;
+            else missingCores.add(core);
+        }
+        long requiredBytes = rawLen * (long) missingCores.size();
+        int requiredSlots = missingCores.size();
+        List<String> evictionIds = new ArrayList<>();
+        int reclaimSlots = 0;
+        long reclaimBytes = 0L;
+        if (requiredSlots > 0) {
+            List<Entry> rejected = new ArrayList<>();
+            for (Entry candidate : byId.values()) {
+                if (candidate.cap.state() == KingCapabilityState.State.REJECTED) rejected.add(candidate);
+            }
+            Collections.sort(rejected, new Comparator<Entry>() {
+                @Override public int compare(Entry a, Entry b) { return a.id.compareTo(b.id); }
+            });
+            for (Entry candidate : rejected) {
+                if (byId.size() - reclaimSlots + requiredSlots <= MAX_RESOURCES
+                        && totalRawBytes - reclaimBytes + requiredBytes <= MAX_RAW_BYTES) break;
+                evictionIds.add(candidate.id);
+                reclaimSlots++;
+                reclaimBytes += rawBytes(candidate);
+            }
+            if (byId.size() - reclaimSlots + requiredSlots > MAX_RESOURCES
+                    || totalRawBytes - reclaimBytes + requiredBytes > MAX_RAW_BYTES) {
+                issues.add("REGISTRY_FULL");
+                return new AddResult(AddStatus.FULL, ids, issues);
+            }
+        }
+        for (String victimId : evictionIds) remove(victimId);
         boolean anyNew = false;
-        boolean anyMerged = false;
         for (String core : targets) {
             String id = idOf(fp, core);
             Entry e = byId.get(id);
@@ -250,16 +286,8 @@ public final class KingResourceRegistry {
                 e.sources.add(sourceLabel(kind, sourceId));
                 e.kinds.add(kind.name());
                 e.event("duplicate-merged");
-                anyMerged = true;
                 ids.add(id);
                 continue;
-            }
-            while (wouldExceed(rawLen) && evictOne()) {
-                continue;
-            }
-            if (wouldExceed(rawLen)) {
-                issues.add("REGISTRY_FULL");
-                return new AddResult(anyNew || anyMerged ? AddStatus.ADDED : AddStatus.FULL, ids, issues);
             }
             Entry n = new Entry();
             n.id = id;
@@ -274,7 +302,6 @@ public final class KingResourceRegistry {
             n.createdAt = nowMs;
             n.lastValidatedAt = 0L;
             n.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
-            // A newly discovered resource starts DISCOVERED. Verification begins only through beginVerification.
             n.cap = new KingCapabilityState();
             n.event("added");
             put(n);
