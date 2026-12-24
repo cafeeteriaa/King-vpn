@@ -434,6 +434,23 @@ public final class KingResourceRegistryCheck {
                         && partialImportTarget.revision() == partialRevision,
                 "partially corrupt import is rejected without adding valid prefix records");
         partialCorruptExport.delete();
+
+        // Empty interior records are corruption too; only serialize()'s single final newline is valid.
+        File blankRecordExport = new File(System.getProperty("java.io.tmpdir"),
+                "king_resources_blank_record_" + System.nanoTime() + ".txt");
+        try (Writer blank = new FileWriter(blankRecordExport)) {
+            blank.write(importSource.serialize());
+            blank.write("\n");
+        }
+        KingResourceRegistry blankImportTarget = new KingResourceRegistry();
+        long blankRevision = blankImportTarget.revision();
+        boolean blankImportRefused = false;
+        try { blankImportTarget.importFrom(blankRecordExport); }
+        catch (IOException expected) { blankImportRefused = true; }
+        check(blankImportRefused && blankImportTarget.stats().total == 0
+                        && blankImportTarget.revision() == blankRevision,
+                "blank interior persistence record is rejected atomically");
+        blankRecordExport.delete();
         atomicExport.delete();
         export.delete();
 
