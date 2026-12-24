@@ -146,7 +146,7 @@ public final class KingSelectionOwnerCheck {
 
         String unicodeBlankSourceId = entry(wrap(vlessOut("unicode-blank-source", "unicode-blank-source.example")),
                 "unicode-blank-source", "xray")
-                .replace("\\\"coreId\\\":\\\"xray\\\"}", "\\\"coreId\\\":\\\"xray\\\",\\\"sourceId\\\":\\\"\\u2003\\u00a0\\\"}");
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceId\":\"  \"});
         expectIae(() -> perSource.ingest("[" + providerEntry + "," + unicodeBlankSourceId + "]", "xray", NOW),
                 "Unicode whitespace-only per-entry source id");
         check(perSource.registry().revision() == perSourceRevision,
