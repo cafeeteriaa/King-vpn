@@ -260,7 +260,7 @@ public final class KingResourceRegistryCheck {
         importSource.save(atomicExport);
         KingResourceRegistry importTarget = new KingResourceRegistry();
         importTarget.add(VLESS_B, "xray", KingResourceRegistry.Kind.ONLINE, "existing-feed", NOW);
-        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES / 2 - 1; i++) {
+        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES - 2; i++) {
             importTarget.add(vless("import-fill" + i + ".example"), "xray", KingResourceRegistry.Kind.ONLINE, "fill", NOW);
         }
         int[] beforeImportKinds = { importTarget.stats().byKind.get("ONLINE"), importTarget.stats().byKind.get("OFFLINE") == null ? 0 : importTarget.stats().byKind.get("OFFLINE") };
@@ -268,7 +268,7 @@ public final class KingResourceRegistryCheck {
         int beforeImportDuplicates = importTarget.view(overlappingId).duplicates;
         boolean importRefused = false;
         try { importTarget.importFrom(atomicExport); } catch (IOException expected) { importRefused = true; }
-        check(importRefused && importTarget.stats().total == KingResourceRegistry.MAX_RESOURCES / 2
+        check(importRefused && importTarget.stats().total == KingResourceRegistry.MAX_RESOURCES - 1
                         && importTarget.view(overlappingId).duplicates == beforeImportDuplicates
                         && importTarget.stats().byKind.get("OFFLINE") == null,
                 "capacity failure refuses entire import without partial provenance merge");
