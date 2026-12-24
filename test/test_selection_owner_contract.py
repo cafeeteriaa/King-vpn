@@ -72,6 +72,12 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
         self.assertIn('if (core != null && !(core instanceof String))', owner)
         self.assertIn('sourceIds.add(sourceText);', owner)
 
+    def test_owner_preflights_semantic_core_compatibility_for_entire_batch(self):
+        owner = read("KingSelectionOwner.java")
+        self.assertIn("Preflight semantic core compatibility for the entire batch", owner)
+        self.assertIn("KingConfigIntelligence.compatibleCores(analysis.model.protocol)", owner)
+        self.assertIn("throw new IllegalArgumentException", owner)
+
     def test_owner_has_no_legacy_64_entry_or_64_kib_config_cap(self):
         owner = read("KingSelectionOwner.java")
         self.assertNotIn("MAX_PAYLOAD_ENTRIES", owner)
