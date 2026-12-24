@@ -141,6 +141,20 @@ public final class KingSelectionOwner {
             sourceIds.add(sourceText);
         }
 
+        // Preflight semantic core compatibility for the entire batch. Registry.add() reports
+        // ordinary malformed configs as per-entry rejections, but an incompatible explicit
+        // core is a payload-level error: allowing it to be discovered after earlier adds would
+        // leave a partially ingested start payload.
+        for (int i = 0; i < configs.size(); i++) {
+            KingConfigIntelligence.Analysis analysis = KingConfigIntelligence.analyze(configs.get(i));
+            if (!analysis.valid() || cores.get(i) == null) continue;
+            String wantedCore = KingCoreIds.normalize(cores.get(i));
+            if (!KingConfigIntelligence.compatibleCores(analysis.model.protocol).contains(wantedCore)) {
+                throw new IllegalArgumentException("payload coreId " + wantedCore
+                        + " is incompatible with config protocol " + analysis.model.protocol.name());
+            }
+        }
+
         int accepted = 0;
         int merged = 0;
         int rejected = 0;
