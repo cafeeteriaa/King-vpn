@@ -933,9 +933,8 @@ public final class KingResourceRegistry {
                 merged |= existing.events.add("import-merged");
                 changed |= merged;
             } else {
-                Entry copy = incoming.copy();
-                byId.put(copy.id, copy);
-                totalRawBytes += rawBytes(copy);
+                byId.put(incoming.id, incoming);
+                totalRawBytes += rawBytes(incoming);
                 changed = true;
             }
         }
