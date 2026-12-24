@@ -461,6 +461,27 @@ public final class KingRecoveryQueueCheck {
                         && backupRestored.get(backupId).attempts == 0,
                 "restart restores the old checkpoint when replacement crashed after backup rename");
 
+        // ---- Authenticated checkpoint backup is restored before HMAC verification ----
+        KingResourceRegistry authenticatedBackupRegistry = new KingResourceRegistry();
+        String authenticatedBackupId = tempFailed(authenticatedBackupRegistry, "authenticated-backup-recovery");
+        File authenticatedBackupTarget = new File(dir, "authenticated-interrupted.chk");
+        File authenticatedBackupFile = new File(authenticatedBackupTarget.getPath() + ".bak");
+        byte[] authenticatedBackupKey = new byte[32];
+        java.util.Arrays.fill(authenticatedBackupKey, (byte) 0x37);
+        String authenticatedBackupBody = KingRecoveryQueue.HEADER_AUTH + "\\n"
+                + authenticatedBackupId + "\\tQUEUED\\t0\\t"
+                + authenticatedBackupRegistry.view(authenticatedBackupId).nextRetryAt + "\\t\\n";
+        String authenticatedBackupCheckpoint = authenticatedBackupBody + "MAC\\t"
+                + KingRecoveryQueue.mac(authenticatedBackupKey, authenticatedBackupBody) + "\\n";
+        Files.write(authenticatedBackupFile.toPath(),
+                authenticatedBackupCheckpoint.getBytes(StandardCharsets.UTF_8));
+        KingRecoveryQueue authenticatedBackupRestored = new KingRecoveryQueue(
+                authenticatedBackupRegistry, authenticatedBackupTarget, 3, authenticatedBackupKey);
+        check(authenticatedBackupTarget.isFile() && !authenticatedBackupFile.exists()
+                        && !authenticatedBackupRestored.checkpointRefused()
+                        && authenticatedBackupRestored.get(authenticatedBackupId) != null,
+                "authenticated backup is restored before strict HMAC checkpoint loading");
+
         // ---- Retry deadlines saturate at the maximum timestamp instead of wrapping ----
         String edgeId = tempFailed(r, "edge");
         KingRecoveryQueue edgeQueue = new KingRecoveryQueue(r, null, 3);
