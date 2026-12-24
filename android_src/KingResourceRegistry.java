@@ -468,23 +468,29 @@ public final class KingResourceRegistry {
      * resources newly flagged expired.
      */
     public synchronized int expire(long nowMs) {
+        if (nowMs < 0L) throw new IllegalArgumentException("negative expiry time");
         int n = 0;
+        boolean changed = false;
         for (Entry e : byId.values()) {
-            KingCapabilityState.State s = e.cap.state();
-            boolean verified = s == KingCapabilityState.State.VERIFIED || s == KingCapabilityState.State.RECOVERED;
+            KingCapabilityState.State state = e.cap.state();
+            boolean verified = state == KingCapabilityState.State.VERIFIED
+                    || state == KingCapabilityState.State.RECOVERED;
             boolean ttlPassed = e.expiresAt <= nowMs;
             boolean evidenceStale = verified && isEvidenceStale(e, nowMs);
             if (!e.expired && (ttlPassed || evidenceStale)) {
                 e.expired = true;
                 e.event("expired");
                 n++;
+                changed = true;
             }
             if (e.expired && verified && e.cap.markDegraded("expired: evidence or resource TTL passed")) {
                 e.event("degraded-expired");
-                revision++;
+                changed = true;
             }
         }
-        if (n > 0) revision++;
+        // One atomic expiry sweep is one observable registry revision, regardless of how many
+        // records changed or whether a record was both newly expired and degraded.
+        if (changed) revision++;
         return n;
     }
 
@@ -515,8 +521,8 @@ public final class KingResourceRegistry {
         KingCapabilityState.State s = e.cap.state();
         boolean verified = s == KingCapabilityState.State.VERIFIED || s == KingCapabilityState.State.RECOVERED;
         if (!verified || selectableAt(e, nowMs)) return false;
-        e.expired = true;
         if (!e.cap.markDegraded("expired: evidence or resource TTL passed")) return false;
+        e.expired = true;
         e.event("degraded-expired");
         revision++;
         return true;

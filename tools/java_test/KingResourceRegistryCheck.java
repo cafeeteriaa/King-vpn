@@ -114,7 +114,11 @@ public final class KingResourceRegistryCheck {
 
         // Expiry flags only; state kept; not selectable.
         long afterTtl = NOW + KingResourceRegistry.RESOURCE_TTL_MS + 1;
+        long beforeExpiryRevision = r.revision();
         check(r.expire(afterTtl) == 2, "both core records expire");
+        check(r.revision() == beforeExpiryRevision + 1,
+                "one expiry sweep advances revision exactly once for cursor consistency");
+        expectIae(() -> r.expire(-1L), "negative expiry time rejected");
         check(r.view(xrayA).expired && r.view(xrayA).state.equals("DEGRADED"), "expired VERIFIED resource degrades to DEGRADED, kept");
         check(r.candidates("xray", 10, afterTtl).isEmpty(), "expired resource is not a candidate");
         check(r.stats().expired == 2, "stats count expired");
