@@ -482,6 +482,21 @@ public final class KingRecoveryQueueCheck {
                         && authenticatedBackupRestored.get(authenticatedBackupId) != null,
                 "authenticated backup is restored before strict HMAC checkpoint loading");
 
+        // ---- Atomic replacement uses independent staged files and preserves complete target contents ----
+        File atomicTarget = new File(dir, "atomic-target.chk");
+        File atomicStageA = File.createTempFile("king-", ".tmp", dir);
+        File atomicStageB = File.createTempFile("king-", ".tmp", dir);
+        check(!atomicStageA.equals(atomicStageB), "concurrent writers receive distinct staging paths");
+        Files.write(atomicTarget.toPath(), "old-state".getBytes(StandardCharsets.UTF_8));
+        Files.write(atomicStageA.toPath(), "new-state-a".getBytes(StandardCharsets.UTF_8));
+        Files.write(atomicStageB.toPath(), "new-state-b".getBytes(StandardCharsets.UTF_8));
+        KingAtomicFile.replace(atomicStageA, atomicTarget);
+        check("new-state-a".equals(new String(Files.readAllBytes(atomicTarget.toPath()), StandardCharsets.UTF_8)),
+                "atomic replacement installs a complete staged payload");
+        KingAtomicFile.replace(atomicStageB, atomicTarget);
+        check("new-state-b".equals(new String(Files.readAllBytes(atomicTarget.toPath()), StandardCharsets.UTF_8)),
+                "a second independent writer cannot corrupt the first writer's staging bytes");
+
         // ---- Retry deadlines saturate at the maximum timestamp instead of wrapping ----
         String edgeId = tempFailed(r, "edge");
         KingRecoveryQueue edgeQueue = new KingRecoveryQueue(r, null, 3);

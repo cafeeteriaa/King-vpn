@@ -656,8 +656,11 @@ public final class KingRecoveryQueue {
             checkpointFailed = true;
             return false;
         }
-        File tmp = new File(parent, absolute.getName() + ".tmp");
+        File tmp = null;
         try {
+            // A fixed sibling name lets two queue instances overwrite each other's staged bytes.
+            // Use an exclusively-created sibling so every writer owns an isolated staging file.
+            tmp = File.createTempFile("king-", ".tmp", parent);
             StringBuilder sb = new StringBuilder(mac == null ? HEADER : HEADER_AUTH).append('\n');
             for (Entry e : items.values()) {
                 sb.append(e.id).append('\t').append(e.status.name()).append('\t').append(e.attempts).append('\t')
@@ -679,7 +682,7 @@ public final class KingRecoveryQueue {
             return true;
         } catch (IOException | KingStorageException | RuntimeException ex) {
             checkpointFailed = true;
-            tmp.delete();
+            if (tmp != null) tmp.delete();
             return false;
         }
     }
