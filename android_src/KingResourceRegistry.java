@@ -886,7 +886,12 @@ public final class KingResourceRegistry {
         String[] lines = text.split("\n", -1);
         for (int i = 1; i < lines.length; i++) {
             String line = lines[i];
-            if (line.isEmpty()) continue;
+            if (line.isEmpty()) {
+                // serialize() emits exactly one terminal newline. Any other empty record is
+                // malformed input and must be counted, so imports cannot silently accept gaps.
+                if (i != lines.length - 1 || !text.endsWith("\n")) skipped++;
+                continue;
+            }
             try {
                 Entry decoded = decode(line);
                 if (reg.byId.containsKey(decoded.id)
