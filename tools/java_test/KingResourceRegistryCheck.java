@@ -246,6 +246,20 @@ public final class KingResourceRegistryCheck {
         check(orderA.serialize().equals(orderB.serialize()),
                 "registry serialization is stable across insertion order");
 
+        // Provenance identifiers are optional, but an explicitly blank identity is never meaningful.
+        KingResourceRegistry provenanceValidation = new KingResourceRegistry();
+        KingResourceRegistry.AddResult blankProvenance = provenanceValidation.add(
+                VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "   ", NOW);
+        check(blankProvenance.status == KingResourceRegistry.AddStatus.INVALID
+                        && blankProvenance.issues.contains("SOURCE_ID_EMPTY")
+                        && provenanceValidation.stats().total == 0,
+                "blank source identity is rejected without creating a resource");
+        KingResourceRegistry.AddResult absentProvenance = provenanceValidation.add(
+                VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, null, NOW);
+        check(absentProvenance.status == KingResourceRegistry.AddStatus.ADDED
+                        && provenanceValidation.view(absentProvenance.resourceIds.get(0)).sources.contains("online"),
+                "an absent source identity remains supported");
+
         // Persistence: round trip, restart downgrades VERIFIED, failures survive, corruption is counted.
         File file = new File(System.getProperty("java.io.tmpdir"), "king_resources_" + System.nanoTime() + ".txt");
         KingResourceRegistry persist = new KingResourceRegistry();
