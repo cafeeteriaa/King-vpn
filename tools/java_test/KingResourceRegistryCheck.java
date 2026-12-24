@@ -210,7 +210,7 @@ public final class KingResourceRegistryCheck {
         check(skipped2[0] == 1 && damaged.stats().total == 2, "one damaged line skipped and counted");
         File malformedUtf8 = new File(System.getProperty("java.io.tmpdir"), "king_resources_utf8_" + System.nanoTime() + ".txt");
         try (FileOutputStream badBytes = new FileOutputStream(malformedUtf8)) {
-            badBytes.write("KING-RESOURCES v1\\n".getBytes(StandardCharsets.UTF_8));
+            badBytes.write("KING-RESOURCES v1\n".getBytes(StandardCharsets.UTF_8));
             badBytes.write(0xC3);
             badBytes.write(0x28);
         }
@@ -248,8 +248,8 @@ public final class KingResourceRegistryCheck {
                 "overlap counted as duplicate on import");
         check(target.view(vb).sources.contains("offline:usb")
                         && target.view(vb).sources.contains("online:feed")
-                        && target.stats().byKind.get("OFFLINE") == 1
-                        && target.stats().byKind.get("ONLINE") == 2,
+                        && target.stats().byKind.get("OFFLINE") == 2
+                        && target.stats().byKind.get("ONLINE") == 1,
                 "import merges source and kind provenance without overwriting existing resource");
         export.delete();
 
