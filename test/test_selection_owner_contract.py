@@ -49,8 +49,8 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
 
     def test_owner_rejects_blank_source_identity_before_mutation(self):
         owner = read("KingSelectionOwner.java")
-        self.assertIn('payload sourceId must not be empty', owner)
-        self.assertIn('if (sourceText.trim().isEmpty())', owner)
+        self.assertIn('payload sourceId must not be blank', owner)
+        self.assertIn('if (isBlankSourceId(sourceText))', owner)
 
     def test_owner_preflights_unicode_blank_source_ids_atomically(self):
         owner = read("KingSelectionOwner.java")
