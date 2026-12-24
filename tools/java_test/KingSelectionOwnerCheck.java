@@ -116,7 +116,7 @@ public final class KingSelectionOwnerCheck {
 
         KingSelectionOwner perSource = new KingSelectionOwner(false);
         String providerEntry = entry(wrap(vlessOut("provider", "provider.example")), "provider", "xray")
-                .replace("\\"coreId\\":\\"xray\\"}", "\\"coreId\\":\\"xray\\",\\"sourceKind\\":\\"ONLINE\\",\\"sourceId\\":\\"feed:provider-a\\"}");
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceKind\":\"ONLINE\",\"sourceId\":\"feed:provider-a\"}");
         KingSelectionOwner.IngestResult providerResult = perSource.ingest("[" + providerEntry + "]", "xray", NOW);
         check(providerResult.accepted == 1, "per-entry source id is accepted");
         String providerId = perSource.registry().page("xray", null, 10).resourceIds.get(0);
@@ -124,7 +124,7 @@ public final class KingSelectionOwnerCheck {
                 "per-entry source id is retained in resource provenance");
         long perSourceRevision = perSource.registry().revision();
         String invalidSourceId = entry(wrap(vlessOut("bad-source", "bad-source.example")), "bad-source", "xray")
-                .replace("\\"coreId\\":\\"xray\\"}", "\\"coreId\\":\\"xray\\",\\"sourceId\\":7}");
+                .replace("\"coreId\":\"xray\"}", "\"coreId\":\"xray\",\"sourceId\":7}");
         expectIae(() -> perSource.ingest("[" + providerEntry + "," + invalidSourceId + "]", "xray", NOW),
                 "non-string per-entry source id");
         check(perSource.registry().revision() == perSourceRevision,
