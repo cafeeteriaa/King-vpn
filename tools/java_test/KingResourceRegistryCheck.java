@@ -423,7 +423,7 @@ public final class KingResourceRegistryCheck {
                 "king_resources_partial_corrupt_" + System.nanoTime() + ".txt");
         try (Writer partial = new FileWriter(partialCorruptExport)) {
             partial.write(importSource.serialize());
-            partial.write("corrupt-record\\n");
+            partial.write("corrupt-record\n");
         }
         KingResourceRegistry partialImportTarget = new KingResourceRegistry();
         long partialRevision = partialImportTarget.revision();
