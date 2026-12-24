@@ -843,16 +843,21 @@ public final class KingResourceRegistry {
             if (ev.length() > 0) ev.append(',');
             ev.append(hex(s));
         }
+        StringBuilder kinds = new StringBuilder();
+        for (String kind : e.kinds) {
+            if (kinds.length() > 0) kinds.append(',');
+            kinds.append(kind);
+        }
         return String.join("\t", hex(e.id), hex(e.fingerprint), e.core, e.protocol, hex(e.host),
                 Integer.toString(e.port), hex(e.raw), src.toString(), ev.toString(),
                 Long.toString(e.createdAt), Long.toString(e.lastValidatedAt), Long.toString(e.expiresAt),
                 Long.toString(e.nextRetryAt), Integer.toString(e.failures), Integer.toString(e.duplicates),
-                e.expired ? "1" : "0", e.cap.state().name());
+                e.expired ? "1" : "0", e.cap.state().name(), kinds.toString());
     }
 
     private static Entry decode(String line) {
         String[] f = line.split("\t", -1);
-        if (f.length != 17) throw new IllegalArgumentException("field count");
+        if (f.length != 17 && f.length != 18) throw new IllegalArgumentException("field count");
         Entry e = new Entry();
         e.id = unhex(f[0]);
         e.fingerprint = unhex(f[1]);
@@ -870,6 +875,25 @@ public final class KingResourceRegistry {
         e.failures = Integer.parseInt(f[13]);
         e.duplicates = Integer.parseInt(f[14]);
         e.expired = "1".equals(f[15]);
+        if (f.length == 18 && !f[17].isEmpty()) {
+            for (String kind : f[17].split(",", -1)) {
+                Kind.valueOf(kind);
+                if (!e.kinds.add(kind)) throw new IllegalArgumentException("duplicate kind");
+            }
+        }
+        if (e.id.isEmpty() || e.fingerprint.isEmpty() || e.host.isEmpty() || e.raw.isEmpty()
+                || e.port < 1 || e.port > 65535 || e.createdAt < 0L || e.lastValidatedAt < 0L
+                || e.expiresAt < 0L || e.nextRetryAt < 0L || e.failures < 0 || e.duplicates < 0
+                || !("0".equals(f[15]) || "1".equals(f[15]))) {
+            throw new IllegalArgumentException("invalid resource metadata");
+        }
+        KingConfigIntelligence.Analysis analysis = KingConfigIntelligence.analyze(e.raw);
+        if (!analysis.valid() || !e.fingerprint.equals(analysis.model.fingerprint())
+                || !e.protocol.equals(analysis.model.protocol.name()) || !e.host.equals(analysis.model.host)
+                || e.port != analysis.model.port
+                || !KingConfigIntelligence.compatibleCores(analysis.model.protocol).contains(e.core)) {
+            throw new IllegalArgumentException("resource config mismatch");
+        }
         e.cap = restore(KingCapabilityState.State.valueOf(f[16]), e);
         if (!e.id.equals(idOf(e.fingerprint, e.core))) throw new IllegalArgumentException("id does not match fingerprint");
         return e;

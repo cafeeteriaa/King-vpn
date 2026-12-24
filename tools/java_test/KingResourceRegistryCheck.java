@@ -193,6 +193,8 @@ public final class KingResourceRegistryCheck {
         check(back.view(vb).state.equals("TEMPORARILY_FAILED") && back.view(vb).failures == 1, "temporary failure restored");
         check(back.view(va).sources.contains("personal:me") && back.view(vb).sources.contains("online:feed"),
                 "sources restored");
+        check(back.stats().byKind.get("PERSONAL") == 1 && back.stats().byKind.get("ONLINE") == 1,
+                "resource kinds survive persistence round trip");
         check(back.candidates("xray", 10, NOW).isEmpty(), "restored resources are not selectable until revalidated");
         check(back.add(VLESS_A, "xray", KingResourceRegistry.Kind.PERSONAL, "me", NOW).status == KingResourceRegistry.AddStatus.DUPLICATE_MERGED,
                 "restored registry still deduplicates");
