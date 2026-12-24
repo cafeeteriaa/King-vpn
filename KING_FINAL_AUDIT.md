@@ -56,3 +56,20 @@ The scanner ranges and DPI-related chains were not modified by this diff. Python
 ## Delivery state
 
 The source changes were committed as `0df719b` on `fluffy-sniffle`, pushed, and opened as Draft PR #169 targeting `dev/xray-completion-20261218`. The complete Git patch and checksum are provided as handoff artifacts outside the repository. The request to adjust the Xray regression workflow's branch trigger was denied by the permission gate; no retry or alternate workflow change was made.
+
+## 2026-12-24 implementation audit
+
+The following production gaps are now addressed additively:
+
+- `KingVpnService` owns exactly one `KingSelectionOwner` and feeds it start-payload backups and restored saved backups. Malformed payload ingestion is fail-open to legacy behavior and does not mutate the service list.
+- The selection gate remains disabled unless explicitly enabled through the private preference `king_selection_gate_enabled`. Existing failover order remains unchanged in the default state.
+- `prepare_android.py` includes every Java source in the service-to-selection-owner transitive closure, preventing an Android compile failure after live wiring.
+- `KingXrayCoreAdapter` tracks complete start calls in addition to native tasks. Stop waits for both native and outer-call completion, closing the in-flight start/stop race found by the concurrency harness.
+
+Validation:
+
+- Definitive Python/Java source suite: 554 tests, 0 failures, 3 skipped.
+- Xray-focused suite: 28 tests, 0 failures.
+- Selection-owner, Android copy-closure, core identity, monotonic service deadline and Xray concurrency regressions passed.
+- No existing feature path was removed or disabled. The gate default and legacy order are preserved.
+- Flutter/Dart/Gradle/ADB/NDK remain unavailable locally; live build, TUN, device lifecycle, leak and network checks remain NEEDS_BUILD_TEST / NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST.

@@ -64,3 +64,13 @@ A successful source/JVM test or AAR build is not evidence of live Android-device
 - Device/network results remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`: real VPN/TUN lifecycle, crash recovery, DNS/IP leak, Wi-Fi/cellular transitions, failover and live traffic.
 - This continuation does not close the seven-package mission or claim Xray CORE COMPLETE. Exact package status and preservation audit are in `KING_FINAL_AUDIT.md`.
 - Source commit `0df719b` was pushed to `fluffy-sniffle`; Draft PR #169 targets `dev/xray-completion-20261218`.
+
+## 2026-12-24 — Live selection owner and Xray concurrency fixes
+
+- Definitive full Python suite: **554 tests, 0 failures, 3 skipped**, completed in 317.533 seconds.
+- Xray-focused suite: **28 tests, 0 failures**.
+- Passed: `test_selection_owner_contract.py` (8 tests), `test_build_copy_closure_contract.py` (3 tests), `test_core_runtime_identity_guard.py` (6 tests), `test_session31_run_wiring_contract.py` (10 tests), Xray core adapter lifecycle/concurrency (1 test).
+- Fixed and rerun Xray concurrency: stop now waits for the complete public start call rather than only the native task.
+- Wired `KingSelectionOwner` into `KingVpnService` additively; the selection gate stays off by default. Android build source closure now includes the owner chain.
+- `git diff --check` passes for the implementation diff.
+- Flutter/Dart/Gradle/ADB/NDK remain unavailable. APK/AAR/device/network outcomes remain NEEDS_BUILD_TEST / NEEDS_DEVICE_TEST / NEEDS_NETWORK_TEST as applicable.

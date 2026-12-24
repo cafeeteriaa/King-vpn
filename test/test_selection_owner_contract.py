@@ -62,6 +62,20 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
     def test_gate_default_stays_off(self):
         self.assertIn("public static final boolean DEFAULT_ENABLED = false;", read("KingSelectionGate.java"))
 
+    def test_live_service_owns_and_feeds_selection_owner(self):
+        service = read("KingVpnService.java")
+        self.assertIn("private final KingSelectionOwner selectionOwner = new KingSelectionOwner(false);", service)
+        self.assertIn('sp.getBoolean("king_selection_gate_enabled", false)', service)
+        self.assertIn("ingestSelectionPayload(backupPayload, first.coreId);", service)
+        self.assertIn("ingestSelectionPayload(arr.toString(), \"xray\");", service)
+
+    def test_selection_ingestion_refuses_malformed_payload_without_latching(self):
+        service = read("KingVpnService.java")
+        helper = service[service.index("private void ingestSelectionPayload"):
+                         service.index("private void saveState()", service.index("private void ingestSelectionPayload"))]
+        self.assertIn("selectionOwner.ingest(rawPayload, defaultCoreId, android.os.SystemClock.elapsedRealtime());", helper)
+        self.assertIn("Log.w(TAG, \"selection resource ingestion refused malformed payload\"", helper)
+
 
 @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "JDK not available")
 class SelectionOwnerJavaTest(unittest.TestCase):

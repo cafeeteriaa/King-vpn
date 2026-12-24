@@ -72,6 +72,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final ReentrantLock publishLock = new ReentrantLock();
     private final Object queryLock = new Object();
     private final AtomicInteger pendingNative = new AtomicInteger();
+    /** Counts the complete public start() call, including its pre/post native work. */
+    private final AtomicInteger startCallsInFlight = new AtomicInteger();
     private final AtomicInteger workersStarted = new AtomicInteger();
     private final Clock clock;
     private final WorkerStarter workerStarter;
@@ -321,9 +323,11 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             lastDiagnostic = "Xray start refused: another start is already in progress";
             return false;
         }
+        startCallsInFlight.incrementAndGet();
         try {
             return startUnderLock(session, tunFd);
         } finally {
+            startCallsInFlight.decrementAndGet();
             startLock.unlock();
         }
     }
@@ -473,7 +477,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
 
     /** Polls until the blocker is done and no native call is pending, or until the deadline. */
     private boolean awaitIdle(FutureTask<Boolean> blocker, long untilNanos) throws InterruptedException {
-        while ((blocker != null && !blocker.isDone()) || pendingNative.get() > 0) {
+        while ((blocker != null && !blocker.isDone()) || pendingNative.get() > 0
+                || startCallsInFlight.get() > 0) {
             long remaining = remainingMs(untilNanos);
             if (remaining <= 0L) return false;
             Thread.sleep(Math.min(5L, remaining));
@@ -501,6 +506,11 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                         blocker = s;
                     } else if (p != null && !p.isDone()) {
                         blocker = p;
+                    } else if (startCallsInFlight.get() > 0) {
+                        // Wait for the complete start call, not only its native task. The
+                        // start thread performs cancellation/post-result bookkeeping that
+                        // must finish before native teardown is published.
+                        blocker = null;
                     } else if (pendingNative.get() == 0 && ("STOPPED".equals(now) || "FAILED".equals(now) || "IDLE".equals(now))) {
                         // Already verified stopped (or never started): no second native stop is issued.
                         lastDiagnostic = "";

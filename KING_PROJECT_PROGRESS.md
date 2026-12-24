@@ -519,3 +519,16 @@ Continue Xray Package 4 production-path audit and implementation, especially res
 - Security review of this exact diff found no concrete vulnerabilities or security-relevant correctness issues. Review was static; no environment variables, credentials, or tokens were accessed.
 - An automatic workflow-trigger adjustment was denied by the permission gate and was not applied; existing workflow configuration remains unchanged.
 - Source changes committed as `0df719b` on `fluffy-sniffle`, pushed, and opened as Draft PR #169 targeting `dev/xray-completion-20261218`. Patch and checksum artifacts are generated for the final handoff.
+
+## Session 068 — Live Xray selection and concurrency continuation (2026-12-24)
+
+- Wired `KingSelectionOwner` into `KingVpnService` as the single live owner for the resource registry, evidence repository, selection pipeline, gate and verifier.
+- The service now ingests start-payload backups and saved backup state, with malformed payloads logged and refused without changing the legacy list.
+- Kept the selection gate off by default and opt-in through `king_selection_gate_enabled`; when off, the existing legacy order remains unchanged.
+- Added the complete transitive Java source-copy closure to `prepare_android.py`, covering the selection owner and every Java class reachable from `KingVpnService`.
+- Fixed Xray start/stop cancellation serialization: `KingXrayCoreAdapter` now tracks the complete public start call, not only the native task, so stop cannot return while start call post-processing is still active.
+- Restored and verified the exact legacy `parseBackups(...)` service call so existing runtime-ID guards remain compatible.
+- Added selection-owner live-wiring and malformed-ingestion regressions.
+- Definitive full suite: **554 tests passed, 0 failed, 3 skipped**, completed in 317.533 seconds.
+- All 28 Xray-focused tests passed. Focused selection-owner, Android copy-closure, core runtime identity, monotonic deadline and Xray adapter/concurrency contracts passed.
+- Remaining validation is device/network/build-specific: Flutter/Dart/Gradle/ADB/NDK are unavailable locally, and live TUN, crash, leak and failover behavior remains `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.

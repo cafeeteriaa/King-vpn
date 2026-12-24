@@ -40,3 +40,11 @@ All changes are additive. No existing engine, protocol, configuration field, ada
 - Updated Java/Python regression fixtures and contract checks; no production engine, adapter, protocol, scanner, capability, or execution path was removed or disabled.
 - Local Flutter/Android/device/network validation and final package closure remain outstanding; see `KING_TEST_REPORT.md` and `KING_REMAINING_TASKS.md`.
 - Source commit `0df719b` was pushed to `fluffy-sniffle`; Draft PR #169 targets `dev/xray-completion-20261218`.
+
+## 2026-12-24 — Live Xray selection and concurrency fix
+
+- Wired `KingSelectionOwner` into `KingVpnService` additively. Start-payload and persisted backups are ingested into the resource registry; malformed payloads are refused without mutation.
+- Preserved the legacy live order: the selection gate remains opt-in/off and only changes behavior when explicitly enabled.
+- Added Android build-copy closure for the owner, registry, evidence, pipeline, gate, verifier and all transitive Java classes.
+- Fixed Xray start/stop serialization to wait for the complete start call, eliminating stop-before-start-return cancellation races.
+- Full suite passed: 554 tests, 0 failures, 3 skipped; all 28 Xray-focused tests passed.
