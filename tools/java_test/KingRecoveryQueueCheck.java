@@ -370,6 +370,21 @@ public final class KingRecoveryQueueCheck {
                 "oversized checkpoint is refused before parsing");
 
 
+        // ---- Authenticated checkpoints are all-or-nothing after MAC verification ----
+        byte[] authKey = new byte[32];
+        java.util.Arrays.fill(authKey, (byte) 0x5A);
+        File authenticatedMalformed = new File(dir, "authenticated-malformed.chk");
+        String authenticatedBody = KingRecoveryQueue.HEADER_AUTH + "\n"
+                + "r-aaaaaaaaaaaaaaaaaaaaaaaa\\tQUEUED\\t1\\t12345\\tNET\n"
+                + "r-bbbbbbbbbbbbbbbbbbbbbbbb\\tQUEUED\\t-1\\t23456\\tNET\n";
+        String authenticatedFile = authenticatedBody + "MAC\\t"
+                + KingRecoveryQueue.mac(authKey, authenticatedBody) + "\n";
+        Files.write(authenticatedMalformed.toPath(), authenticatedFile.getBytes(StandardCharsets.UTF_8));
+        KingRecoveryQueue authenticatedRefused =
+                new KingRecoveryQueue(r, authenticatedMalformed, 3, authKey);
+        check(authenticatedRefused.checkpointRefused() && authenticatedRefused.size() == 0,
+                "authenticated checkpoint with an invalid row is refused atomically");
+
         // ---- Invalid UTF-8 is refused instead of replacement-decoded into checkpoint text ----
         File invalidUtf8 = new File(dir, "invalid-utf8.chk");
         byte[] invalidUtf8Bytes = (KingRecoveryQueue.HEADER + "\n").getBytes(StandardCharsets.UTF_8);

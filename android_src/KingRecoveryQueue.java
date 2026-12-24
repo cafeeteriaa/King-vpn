@@ -721,6 +721,11 @@ public final class KingRecoveryQueue {
             while ((line = r.readLine()) != null) {
                 String[] f = line.split("\t", -1);
                 if (f.length != 5 || !ID.matcher(f[0]).matches()) {
+                    if (mac != null) {
+                        checkpointRefused = true;
+                        items.clear();
+                        return;
+                    }
                     skippedOnLoad++;
                     continue;
                 }
@@ -732,13 +737,24 @@ public final class KingRecoveryQueue {
                     attempts = Integer.parseInt(f[2]);
                     due = Long.parseLong(f[3]);
                 } catch (IllegalArgumentException ex) {
+                    if (mac != null) {
+                        checkpointRefused = true;
+                        items.clear();
+                        return;
+                    }
                     skippedOnLoad++;
                     continue;
                 }
                 if (attempts < 0 || attempts > maxAttempts || due < 0 || items.size() >= MAX_ITEMS
                         || st == Status.DONE || st == Status.DROPPED || items.containsKey(f[0])) {
-                    // Reject impossible deadlines and duplicate identities instead of allowing a later
-                    // checkpoint row to silently replace the first durable retry record.
+                    // An authenticated checkpoint is produced only by this queue and must be internally
+                    // consistent. Partial restoration could silently discard retry budget, so fail closed.
+                    if (mac != null) {
+                        checkpointRefused = true;
+                        items.clear();
+                        return;
+                    }
+                    // Legacy v1 checkpoints retain their tolerant row-by-row recovery behaviour.
                     skippedOnLoad++;
                     continue;
                 }
