@@ -765,12 +765,25 @@ public final class KingResourceRegistry {
             return new KingResourceRegistry();
         }
         String text;
-        try (InputStreamReader in = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
-            StringBuilder sb = new StringBuilder();
-            char[] buf = new char[8192];
+        final long maxPersistedBytes = MAX_RAW_BYTES + (long) MAX_RESOURCES * 4096L + 1024L;
+        try (FileInputStream in = new FileInputStream(file);
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            long total = 0L;
             int n;
-            while ((n = in.read(buf)) > 0) sb.append(buf, 0, n);
-            text = sb.toString();
+            while ((n = in.read(buf)) != -1) {
+                total += n;
+                if (total > maxPersistedBytes) throw new IOException("registry file exceeds size limit");
+                out.write(buf, 0, n);
+            }
+            try {
+                text = StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                        .decode(java.nio.ByteBuffer.wrap(out.toByteArray())).toString();
+            } catch (java.nio.charset.CharacterCodingException ex) {
+                throw new IOException("registry file is not valid UTF-8", ex);
+            }
         }
         if (!text.startsWith(HEADER + "\n") && !text.equals(HEADER)) {
             File aside = new File(file.getPath() + ".corrupt");
@@ -872,8 +885,19 @@ public final class KingResourceRegistry {
         e.host = unhex(f[4]);
         e.port = Integer.parseInt(f[5]);
         e.raw = unhex(f[6]);
-        if (!f[7].isEmpty()) for (String s : f[7].split(",")) e.sources.add(unhex(s));
-        if (!f[8].isEmpty()) for (String s : f[8].split(",")) e.events.addLast(unhex(s));
+        if (!f[7].isEmpty()) {
+            for (String encoded : f[7].split(",", -1)) {
+                String source = unhex(encoded);
+                if (source.isEmpty() || !e.sources.add(source)) throw new IllegalArgumentException("invalid or duplicate source");
+            }
+        }
+        if (!f[8].isEmpty()) {
+            for (String encoded : f[8].split(",", -1)) {
+                String event = unhex(encoded);
+                if (event.isEmpty() || e.events.size() >= MAX_EVENTS) throw new IllegalArgumentException("invalid event history");
+                e.events.addLast(event);
+            }
+        }
         e.createdAt = Long.parseLong(f[9]);
         e.lastValidatedAt = Long.parseLong(f[10]);
         e.expiresAt = Long.parseLong(f[11]);
@@ -959,6 +983,13 @@ public final class KingResourceRegistry {
             if (hi < 0 || lo < 0) throw new IllegalArgumentException("bad hex");
             b[i] = (byte) ((hi << 4) | lo);
         }
-        return new String(b, StandardCharsets.UTF_8);
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(b)).toString();
+        } catch (java.nio.charset.CharacterCodingException ex) {
+            throw new IllegalArgumentException("invalid UTF-8 in hex field", ex);
+        }
     }
 }

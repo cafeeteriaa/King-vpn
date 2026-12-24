@@ -2,6 +2,8 @@ package com.kingvpn.king_vpn;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayList;
@@ -206,6 +208,18 @@ public final class KingResourceRegistryCheck {
         int[] skipped2 = new int[1];
         KingResourceRegistry damaged = KingResourceRegistry.load(file, skipped2);
         check(skipped2[0] == 1 && damaged.stats().total == 2, "one damaged line skipped and counted");
+        File malformedUtf8 = new File(System.getProperty("java.io.tmpdir"), "king_resources_utf8_" + System.nanoTime() + ".txt");
+        try (FileOutputStream badBytes = new FileOutputStream(malformedUtf8)) {
+            badBytes.write("KING-RESOURCES v1\\n".getBytes(StandardCharsets.UTF_8));
+            badBytes.write(0xC3);
+            badBytes.write(0x28);
+        }
+        int[] utf8Skipped = new int[1];
+        boolean malformedRejected = false;
+        try { KingResourceRegistry.load(malformedUtf8, utf8Skipped); }
+        catch (IOException expected) { malformedRejected = true; }
+        check(malformedRejected, "malformed UTF-8 registry is rejected instead of replacement-decoded");
+        malformedUtf8.delete();
 
         File notRegistry = new File(System.getProperty("java.io.tmpdir"), "king_resources_bad_" + System.nanoTime() + ".txt");
         try (Writer nw = new FileWriter(notRegistry)) {
