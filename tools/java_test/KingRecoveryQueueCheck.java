@@ -468,11 +468,11 @@ public final class KingRecoveryQueueCheck {
         File authenticatedBackupFile = new File(authenticatedBackupTarget.getPath() + ".bak");
         byte[] authenticatedBackupKey = new byte[32];
         java.util.Arrays.fill(authenticatedBackupKey, (byte) 0x37);
-        String authenticatedBackupBody = KingRecoveryQueue.HEADER_AUTH + "\\n"
-                + authenticatedBackupId + "\\tQUEUED\\t0\\t"
-                + authenticatedBackupRegistry.view(authenticatedBackupId).nextRetryAt + "\\t\\n";
-        String authenticatedBackupCheckpoint = authenticatedBackupBody + "MAC\\t"
-                + KingRecoveryQueue.mac(authenticatedBackupKey, authenticatedBackupBody) + "\\n";
+        String authenticatedBackupBody = KingRecoveryQueue.HEADER_AUTH + "\n"
+                + authenticatedBackupId + "\tQUEUED\t0\t"
+                + authenticatedBackupRegistry.view(authenticatedBackupId).nextRetryAt + "\t\n";
+        String authenticatedBackupCheckpoint = authenticatedBackupBody + "MAC\t"
+                + KingRecoveryQueue.mac(authenticatedBackupKey, authenticatedBackupBody) + "\n";
         Files.write(authenticatedBackupFile.toPath(),
                 authenticatedBackupCheckpoint.getBytes(StandardCharsets.UTF_8));
         KingRecoveryQueue authenticatedBackupRestored = new KingRecoveryQueue(
