@@ -235,7 +235,17 @@ public final class KingRecoveryQueue {
                 return;
             }
         }
-        if (checkpoint != null && checkpoint.exists()) load(checkpoint);
+        if (checkpoint != null) {
+            // Complete an interrupted fallback replacement before deciding whether the queue is empty.
+            // In particular, a crash after target -> .bak must restore the previous durable retry budget.
+            try {
+                KingAtomicFile.recoverBackup(checkpoint);
+            } catch (IOException | RuntimeException ex) {
+                checkpointRefused = true;
+                return;
+            }
+            if (checkpoint.exists()) load(checkpoint);
+        }
     }
 
     public KingRecoveryQueue(KingResourceRegistry registry, File checkpoint) {

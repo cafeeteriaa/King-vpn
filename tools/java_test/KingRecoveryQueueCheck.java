@@ -447,6 +447,20 @@ public final class KingRecoveryQueueCheck {
                         && relativeCheckpoint.isFile(),
                 "checkpoint is durably written beside a relative target");
 
+        // ---- Interrupted atomic replacement restores the previous durable checkpoint ----
+        KingResourceRegistry backupRegistry = new KingResourceRegistry();
+        String backupId = tempFailed(backupRegistry, "backup-recovery");
+        File backupTarget = new File(dir, "interrupted.chk");
+        File backupFile = new File(backupTarget.getPath() + ".bak");
+        String backupBody = KingRecoveryQueue.HEADER + "\\n"
+                + backupId + "\\tQUEUED\\t0\\t" + backupRegistry.view(backupId).nextRetryAt + "\\t\\n";
+        Files.write(backupFile.toPath(), backupBody.getBytes(StandardCharsets.UTF_8));
+        KingRecoveryQueue backupRestored = new KingRecoveryQueue(backupRegistry, backupTarget, 3);
+        check(backupTarget.isFile() && !backupFile.exists()
+                        && backupRestored.get(backupId) != null
+                        && backupRestored.get(backupId).attempts == 0,
+                "restart restores the old checkpoint when replacement crashed after backup rename");
+
         // ---- Retry deadlines saturate at the maximum timestamp instead of wrapping ----
         String edgeId = tempFailed(r, "edge");
         KingRecoveryQueue edgeQueue = new KingRecoveryQueue(r, null, 3);
