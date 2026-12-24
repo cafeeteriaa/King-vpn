@@ -47,6 +47,11 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
         self.assertIn("this.pipeline = new KingSelectionPipeline(registry, evidence);", owner)
         self.assertIn("this.gate = new KingSelectionGate(pipeline, evidence, enabled);", owner)
 
+    def test_owner_rejects_blank_source_identity_before_mutation(self):
+        owner = read("KingSelectionOwner.java")
+        self.assertIn('payload sourceId must not be empty', owner)
+        self.assertIn('if (sourceText.trim().isEmpty())', owner)
+
     def test_owner_rejects_non_string_core_identity_before_mutation(self):
         owner = read("KingSelectionOwner.java")
         self.assertIn('payload coreId must be a string', owner)
