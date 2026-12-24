@@ -55,4 +55,4 @@ The scanner ranges and DPI-related chains were not modified by this diff. Python
 
 ## Delivery state
 
-At report creation, the working tree is on `fluffy-sniffle` with the target branch still at the recorded base commit. Commit, push, pull request, complete patch artifact, and patch checksum remain pending. The request to adjust the Xray regression workflow's branch trigger was denied by the permission gate; no retry or alternate workflow change was made.
+The source changes were committed as `0df719b` on `fluffy-sniffle`, pushed, and opened as Draft PR #169 targeting `dev/xray-completion-20261218`. The complete Git patch and checksum are provided as handoff artifacts outside the repository. The request to adjust the Xray regression workflow's branch trigger was denied by the permission gate; no retry or alternate workflow change was made.

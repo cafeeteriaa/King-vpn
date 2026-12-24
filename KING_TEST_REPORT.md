@@ -63,3 +63,4 @@ A successful source/JVM test or AAR build is not evidence of live Android-device
 - Flutter/Dart, Gradle/Android SDK, ADB, and NDK build tooling are unavailable in this worktree; the new Dart regression tests therefore remain unexecuted locally. No Android app/AAR build was performed here.
 - Device/network results remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`: real VPN/TUN lifecycle, crash recovery, DNS/IP leak, Wi-Fi/cellular transitions, failover and live traffic.
 - This continuation does not close the seven-package mission or claim Xray CORE COMPLETE. Exact package status and preservation audit are in `KING_FINAL_AUDIT.md`.
+- Source commit `0df719b` was pushed to `fluffy-sniffle`; Draft PR #169 targets `dev/xray-completion-20261218`.

@@ -58,4 +58,4 @@ Do not start sing-box until Xray has completed all seven packages and its CORE A
 - This work does not close Packages 1–3, complete production resource/selection-owner wiring in Package 4, or complete Packages 5–7/core audit. Keep Xray marked NOT CORE COMPLETE and do not start sing-box.
 - Flutter/Dart, Gradle/Android SDK and ADB are unavailable locally. Live VPN/TUN, lifecycle, leak, Wi-Fi/cellular, and network failover tests remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
 - The request to add the target branch to the automatic Xray workflow trigger was denied by the permission gate; no workflow file was changed.
-- Commit/PR and patch/checksum artifacts remain pending. `KING_FINAL_AUDIT.md` records this continuation's audit and limits.
+- Source changes are committed and pushed on `fluffy-sniffle`; Draft PR #169 targets `dev/xray-completion-20261218`. Patch/checksum files are handoff artifacts. Remaining package, build, and device/network gaps above are still open.

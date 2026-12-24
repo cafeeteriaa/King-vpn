@@ -518,4 +518,4 @@ Continue Xray Package 4 production-path audit and implementation, especially res
 - Flutter/Dart, Gradle/Android SDK, ADB, and live device/network validation are unavailable in this worktree. Keep device-dependent outcomes `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`; Xray package closure is not claimed.
 - Security review of this exact diff found no concrete vulnerabilities or security-relevant correctness issues. Review was static; no environment variables, credentials, or tokens were accessed.
 - An automatic workflow-trigger adjustment was denied by the permission gate and was not applied; existing workflow configuration remains unchanged.
-- Commit, push, PR, patch artifact and checksums remain pending. A final audit report is included as `KING_FINAL_AUDIT.md`.
+- Source changes committed as `0df719b` on `fluffy-sniffle`, pushed, and opened as Draft PR #169 targeting `dev/xray-completion-20261218`. Patch and checksum artifacts are generated for the final handoff.

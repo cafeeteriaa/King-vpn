@@ -39,3 +39,4 @@ All changes are additive. No existing engine, protocol, configuration field, ada
 - Divided the existing transport connect-time budget across resolved addresses to preserve fallback attempts under the same overall timeout.
 - Updated Java/Python regression fixtures and contract checks; no production engine, adapter, protocol, scanner, capability, or execution path was removed or disabled.
 - Local Flutter/Android/device/network validation and final package closure remain outstanding; see `KING_TEST_REPORT.md` and `KING_REMAINING_TASKS.md`.
+- Source commit `0df719b` was pushed to `fluffy-sniffle`; Draft PR #169 targets `dev/xray-completion-20261218`.
