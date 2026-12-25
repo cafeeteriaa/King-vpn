@@ -243,6 +243,18 @@ public final class KingXrayCoreAdapterCheck {
             check(saturatedLaunchRejected, "worker launch rejection remains surfaced at counter saturation");
             check(launchFailure.workersStarted() == Integer.MAX_VALUE,
                     "worker launch-attempt counter saturates instead of overflowing negative");
+            java.lang.reflect.Field acceptedField =
+                    KingXrayCoreAdapter.class.getDeclaredField("workersLaunchAccepted");
+            acceptedField.setAccessible(true);
+            ((java.util.concurrent.atomic.AtomicInteger) acceptedField.get(launchFailure))
+                    .set(Integer.MAX_VALUE);
+            boolean acceptedCounterPathSurfaced = false;
+            try { launchFailure.isRunning(); }
+            catch (IllegalStateException expected) { acceptedCounterPathSurfaced = true; }
+            check(acceptedCounterPathSurfaced, "worker launch rejection remains surfaced after accepted counter saturation");
+            check(((java.util.concurrent.atomic.AtomicInteger) acceptedField.get(launchFailure)).get()
+                            == Integer.MAX_VALUE,
+                    "worker launch-accepted counter saturates instead of wrapping");
         } catch (ReflectiveOperationException failure) {
             throw new AssertionError("could not exercise worker counter saturation", failure);
         }
