@@ -184,6 +184,13 @@ public final class KingSelectionOwner {
         return registry.selectableBatchChecked(core, cursor, scanLimit, nowMs);
     }
 
+    /** Read-only source-folder counts from the same registry owner used for paging and selection. */
+    public KingResourceRegistry.FolderStats folderStats(
+            String core, KingResourceRegistry.Kind kind, long nowMs) {
+        if (nowMs < 0L) throw new IllegalArgumentException("timestamp must be non-negative");
+        return registry.folderStats(core, kind, nowMs);
+    }
+
     /** Convenience entry point for source-folder resource browsing. */
     public KingResourceRegistry.CheckedSelectableBatch onlineResources(
             String core, String cursor, int scanLimit, long nowMs) {

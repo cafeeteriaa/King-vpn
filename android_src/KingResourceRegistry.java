@@ -89,6 +89,25 @@ public final class KingResourceRegistry {
         public int duplicates;
     }
 
+    /** Immutable counts for one core's source folder, including currently evidence-selectable resources. */
+    public static final class FolderStats {
+        public final int total;
+        public final int selectable;
+        public final int verified;
+        public final int unverified;
+        public final int failed;
+        public final int expired;
+
+        FolderStats(int total, int selectable, int verified, int unverified, int failed, int expired) {
+            this.total = total;
+            this.selectable = selectable;
+            this.verified = verified;
+            this.unverified = unverified;
+            this.failed = failed;
+            this.expired = expired;
+        }
+    }
+
     public static final class Page {
         public final List<String> resourceIds;
         public final String nextCursor;
@@ -839,6 +858,30 @@ public final class KingResourceRegistry {
             bump(s.byProtocol, e.protocol);
         }
         return s;
+    }
+
+    /** Counts a source folder without exposing mutable registry entries. A null kind means all folders. */
+    public synchronized FolderStats folderStats(String core, Kind kind, long nowMs) {
+        if (core == null || core.trim().isEmpty() || nowMs < 0L) {
+            throw new IllegalArgumentException("valid core and non-negative timestamp are required");
+        }
+        int total = 0, selectable = 0, verified = 0, unverified = 0, failed = 0, expired = 0;
+        for (Entry e : byId.values()) {
+            if (!core.equals(e.core) || (kind != null && !e.kinds.contains(kind.name()))
+                    || e.cap.state() == KingCapabilityState.State.REJECTED) continue;
+            total = saturatedAdd(total, 1);
+            KingCapabilityState.State state = e.cap.state();
+            if (state == KingCapabilityState.State.VERIFIED || state == KingCapabilityState.State.RECOVERED) {
+                verified = saturatedAdd(verified, 1);
+            } else {
+                unverified = saturatedAdd(unverified, 1);
+            }
+            if (state == KingCapabilityState.State.TEMPORARILY_FAILED
+                    || state == KingCapabilityState.State.RECOVERY_PENDING) failed = saturatedAdd(failed, 1);
+            if (e.expired) expired = saturatedAdd(expired, 1);
+            if (selectableAt(e, nowMs)) selectable = saturatedAdd(selectable, 1);
+        }
+        return new FolderStats(total, selectable, verified, unverified, failed, expired);
     }
 
     private static int saturatedAdd(int left, int right) {

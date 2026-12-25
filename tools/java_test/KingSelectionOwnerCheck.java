@@ -218,6 +218,27 @@ public final class KingSelectionOwnerCheck {
         check(allFolders.status == KingResourceRegistry.PageStatus.OK && allFolders.resources.size() == 4,
                 "unfiltered resource listing remains backward compatible");
 
+        KingResourceRegistry.FolderStats onlineStats =
+                folders.folderStats("xray", KingResourceRegistry.Kind.ONLINE, NOW);
+        KingResourceRegistry.FolderStats offlineStats =
+                folders.folderStats("xray", KingResourceRegistry.Kind.OFFLINE, NOW);
+        KingResourceRegistry.FolderStats personalStats =
+                folders.folderStats("xray", KingResourceRegistry.Kind.PERSONAL, NOW);
+        KingResourceRegistry.FolderStats scannerStats =
+                folders.folderStats("xray", KingResourceRegistry.Kind.SCANNER, NOW);
+        KingResourceRegistry.FolderStats combinedStats = folders.folderStats("xray", null, NOW);
+        check(onlineStats.total == 1 && onlineStats.selectable == 1 && onlineStats.verified == 1,
+                "ONLINE folder stats expose verified selectable count");
+        check(offlineStats.total == 1 && offlineStats.selectable == 1,
+                "OFFLINE folder stats remain isolated");
+        check(personalStats.total == 1 && personalStats.selectable == 1,
+                "PERSONAL folder stats remain isolated");
+        check(scannerStats.total == 1 && scannerStats.selectable == 1,
+                "SCANNER folder stats remain isolated");
+        check(combinedStats.total == 4 && combinedStats.selectable == 4,
+                "combined folder stats count the shared registry without duplicate records");
+        expectIae(() -> folders.folderStats("xray", null, -1L), "negative folder stats timestamp rejected");
+
         // 3. Gate is off by default: the legacy order is returned as the same instance, no budget charged.
         KingSelectionOwner o2 = new KingSelectionOwner(false);
         check(!o2.isEnabled(), "gate is off by default");
