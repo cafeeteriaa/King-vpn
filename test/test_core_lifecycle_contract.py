@@ -8,6 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = [
     ROOT / "android_src" / "KingCoreLifecycle.java",
+    ROOT / "android_src" / "KingStartBackoff.java",
+    ROOT / "android_src" / "KingDeadlineMath.java",
     ROOT / "tools" / "java_test" / "KingCoreLifecycleCheck.java",
 ]
 

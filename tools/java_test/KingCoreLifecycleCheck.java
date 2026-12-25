@@ -107,6 +107,17 @@ public final class KingCoreLifecycleCheck {
                         && exhausted.lastReason().contains("exhausted"),
                 "failed attempt allocation leaves lifecycle idle and unowned");
 
+        KingStartBackoff saturatedBackoff = new KingStartBackoff();
+        java.lang.reflect.Field failuresField = KingStartBackoff.class.getDeclaredField("consecutiveFailures");
+        failuresField.setAccessible(true);
+        failuresField.setInt(saturatedBackoff, Integer.MAX_VALUE);
+        saturatedBackoff.recordFailure(Long.MAX_VALUE, "counter-boundary");
+        expect(saturatedBackoff.failures() == Integer.MAX_VALUE,
+                "restart failure counter saturates instead of wrapping");
+        expect(saturatedBackoff.retryAfterMs(Long.MAX_VALUE) == 0L
+                        && saturatedBackoff.lastReason().equals("counter-boundary"),
+                "saturated restart backoff remains bounded and observable");
+
         System.out.println("KingCoreLifecycleCheck OK: " + checks + " checks");
     }
 }
