@@ -233,9 +233,13 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         }
         // Capture each state machine exactly once. Reading the summary fields separately
         // could otherwise combine different lifecycle/backoff revisions in one snapshot.
+        final long capturedAtMs = clock.nowMs();
         java.util.Map<String, Object> lifecycleSnapshot = lifecycle.diagnosticsSnapshot();
-        java.util.Map<String, Object> backoffSnapshot = backoff.snapshot(clock.nowMs());
+        java.util.Map<String, Object> backoffSnapshot = backoff.snapshot(capturedAtMs);
         java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("snapshotSchemaVersion", 1);
+        // clock.nowMs() is the injected monotonic clock, not wall-clock epoch time.
+        out.put("snapshotCapturedAtMonotonicMs", capturedAtMs);
         out.put("coreId", id());
         out.put("lifecycleState", lifecycleSnapshot.get("state"));
         out.put("lifecycle", lifecycleSnapshot);

@@ -9,13 +9,13 @@ SERVICE = (ROOT / "android_src/KingVpnService.java").read_text(encoding="utf-8")
 
 class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
     def test_adapter_exposes_immutable_runtime_snapshot(self):
-        for field in ("coreId", "lifecycleState", "listenerBound", "pendingNativeOps",
+        for field in ("snapshotSchemaVersion", "snapshotCapturedAtMonotonicMs", "coreId", "lifecycleState", "listenerBound", "pendingNativeOps",
                       "workersStarted", "workersLaunchAccepted", "workerLaunchFailures", "nativeStartInFlight", "nativeStopInFlight", "nativeQueryInFlight", "restartFailures", "queryTimeouts", "queryFailures", "startTimeouts", "stopTimeouts",
                       "nativeStartFailures", "nativeStopFailures", "verifiedStops",
                       "nativeCallCount", "nativeCallDurationTotalMs", "nativeCallDurationMaxMs",
                       "nativeCallTrueResults", "nativeCallFalseResults", "nativeCallExceptions",
-                      "nativeCallTrueResults", "nativeCallFalseResults", "nativeCallExceptions",
-                      "nativeCallTrueResults", "nativeCallFalseResults", "nativeCallExceptions",
+                      "nativeControllerInitialized", "lifecycle", "restartBackoff",
+                      "startDeadlineMs", "stopDeadlineMs", "queryDeadlineMs",
                       "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)
@@ -33,6 +33,8 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
         for field in ("consecutiveFailures", "baseDelayMs", "maxDelayMs",
                       "nextAllowedAtMs", "retryAfterMs", "lastFailureReason"):
             self.assertIn('out.put("' + field + '"', (ROOT / "android_src/KingStartBackoff.java").read_text(encoding="utf-8"))
+        self.assertIn("final long capturedAtMs = clock.nowMs()", ADAPTER)
+        self.assertIn("backoff.snapshot(capturedAtMs)", ADAPTER)
         self.assertIn("final long startedAtNanos = System.nanoTime()", ADAPTER)
         self.assertIn("nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max)", ADAPTER)
         self.assertIn("nativeCallDurationTotalMs.updateAndGet", ADAPTER)

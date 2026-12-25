@@ -116,6 +116,9 @@ public final class KingXrayCoreAdapterCheck {
         KingXrayCoreAdapter fresh = newAdapter(service, listener);
         check(fresh.lifecycleState().equals("IDLE"), "fresh adapter is IDLE");
         java.util.Map<String, Object> initialRuntime = fresh.runtimeSnapshot();
+        check(((Integer) initialRuntime.get("snapshotSchemaVersion")) == 1
+                        && ((Long) initialRuntime.get("snapshotCapturedAtMonotonicMs")) > 0L,
+                "runtime snapshot publishes a versioned monotonic capture timestamp");
         check("xray".equals(initialRuntime.get("coreId"))
                         && "IDLE".equals(initialRuntime.get("lifecycleState"))
                         && Boolean.FALSE.equals(initialRuntime.get("listenerBound"))
