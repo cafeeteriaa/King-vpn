@@ -20,6 +20,12 @@ on:
       - "tools/java_test/KingProcessTelemetryCheck.java"
       - "test/test_process_telemetry_java.py"
       - "test/test_native_resource_telemetry_wiring.py"
+      - "test/test_xray_deadline_contract.py"
+      - "test/test_xray_policy_java.py"
+      - "test/test_xray_service_wiring_contract.py"
+      - "test/test_xray_transport_pipeline_production_wiring.py"
+      - "test/test_gomobile_xray_package.py"
+      - "test/test_verify_xray_aar.py"
       - "android_src/KingCoreLifecycle.java"
       - "android_src/KingStartBackoff.java"
       - "android_src/KingDeadlineMath.java"
@@ -66,6 +72,11 @@ jobs:
           python3 -m unittest discover -s test -p 'test_tun_generation_java.py' -v
           python3 -m unittest discover -s test -p 'test_process_telemetry_java.py' -v
           python3 -m unittest discover -s test -p 'test_native_resource_telemetry_wiring.py' -v
+          python3 -m unittest discover -s test -p 'test_xray_deadline_contract.py' -v
+          python3 -m unittest discover -s test -p 'test_xray_policy_java.py' -v
+          python3 -m unittest discover -s test -p 'test_xray_service_wiring_contract.py' -v
+          python3 -m unittest discover -s test -p 'test_xray_transport_pipeline_production_wiring.py' -v
+          python3 -m unittest discover -s test -p 'test_gomobile_xray_package.py' -v
 
   xray-native-aar:
     runs-on: ubuntu-24.04
