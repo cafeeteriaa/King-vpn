@@ -242,6 +242,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("snapshotCapturedAtMonotonicMs", capturedAtMs);
         out.put("coreId", id());
         out.put("lifecycleState", lifecycleSnapshot.get("state"));
+        out.put("lifecycleStateRevision", lifecycleSnapshot.get("stateRevision"));
         out.put("lifecycle", lifecycleSnapshot);
         out.put("listenerBound", listenerBound);
         out.put("nativeControllerInitialized", nativeControllerInitialized);
