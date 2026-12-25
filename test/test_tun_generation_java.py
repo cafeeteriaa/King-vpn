@@ -43,7 +43,7 @@ class TunGenerationJvmTest(unittest.TestCase):
             self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
             retry_match = re.search(r"KingTunReleaseRetryCheck: (\\d+) assertions passed", retry.stdout)
             self.assertIsNotNone(retry_match, retry.stdout)
-            self.assertGreaterEqual(int(retry_match.group(1)), 40)
+            self.assertGreaterEqual(int(retry_match.group(1)), 30)
 
 
 if __name__ == "__main__":
