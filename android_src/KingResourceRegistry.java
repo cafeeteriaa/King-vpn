@@ -910,6 +910,21 @@ public final class KingResourceRegistry {
                 discovered, pending, degraded, temporary, recovery);
     }
 
+    /**
+     * Captures all source-folder counts under one registry monitor. A caller never observes
+     * ONLINE from one revision and OFFLINE/PERSONAL/SCANNER from a later concurrent revision.
+     */
+    public synchronized Map<Kind, FolderStats> folderHealth(String core, long nowMs) {
+        if (core == null || core.trim().isEmpty() || nowMs < 0L) {
+            throw new IllegalArgumentException("valid core and non-negative timestamp are required");
+        }
+        Map<Kind, FolderStats> snapshot = new java.util.EnumMap<>(Kind.class);
+        for (Kind kind : Kind.values()) {
+            snapshot.put(kind, folderStats(core, kind, nowMs));
+        }
+        return Collections.unmodifiableMap(snapshot);
+    }
+
     private static int saturatedAdd(int left, int right) {
         if (right > 0 && left > Integer.MAX_VALUE - right) return Integer.MAX_VALUE;
         if (right < 0 && left < Integer.MIN_VALUE - right) return Integer.MIN_VALUE;
