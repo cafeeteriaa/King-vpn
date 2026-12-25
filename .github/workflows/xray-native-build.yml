@@ -23,7 +23,7 @@ on:
       - "android_src/KingStartBackoff.java"
       - "android_src/KingDeadlineMath.java"
       - "tools/java_test/KingXray*Check.java"
-      - "tools/java_test/KingTunGenerationCheck.java"
+      - "tools/java_test/KingTun*Check.java"
       - "test/test_tun_generation_java.py"
       - "test/test_xray_core_adapter_java.py"
       - "test/test_xray_runtime_diagnostics_wiring.py"
