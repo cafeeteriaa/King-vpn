@@ -66,7 +66,8 @@ func RegisterListenerController(controller DialerController) error {
     })
 }
 GOEOF
-grep -q '^go 1.27
+grep -q '^go 1.27$' "${SRC}/go.mod"
+go version | grep -q "go${GO_VERSION}"
 # Build a pinned gomobile fork with an isolated Xray Java/JNI package.
 # The two Go runtimes cannot share go.Seq.class: each class loads a different
 # native runtime. Relocate Xray's bridge instead of deleting either class.
@@ -158,8 +159,6 @@ record = {
 output.write_text(json.dumps(record, sort_keys=True, indent=2) + chr(10), encoding='utf-8')
 PYEOF
 du -h "${OUT}/libv2ray.aar"
- "${SRC}/go.mod"
-go version | grep -q "go${GO_VERSION}"
 
 # Build a pinned gomobile fork with an isolated Xray Java/JNI package.
 # The two Go runtimes cannot share go.Seq.class: each class loads a different
