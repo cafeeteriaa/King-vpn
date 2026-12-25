@@ -51,8 +51,12 @@ final class KingTunGenerationLedger {
 
     /** Issues a new generation for a Service object. It becomes live immediately. */
     synchronized long open() {
-        long id = nextId++;
-        live.add(id);
+        // Zero is the unowned sentinel and negative IDs are never valid generations.
+        // Stop issuing IDs at exhaustion rather than wrapping and reusing a live/stale ID.
+        final long id = nextId;
+        if (id <= 0L) throw new IllegalStateException("TUN generation id space exhausted");
+        nextId = id == Long.MAX_VALUE ? 0L : id + 1L;
+        if (!live.add(id)) throw new IllegalStateException("duplicate TUN generation id");
         return id;
     }
 

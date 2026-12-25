@@ -125,6 +125,20 @@ public final class KingTunGenerationCheck {
         check(L.isLive(g1) && L.isLive(g2), "both generations live before any destroy");
         check(!L.isLive(999L), "unknown generation is not live");
 
+        // ---- 1b. Generation IDs never wrap through the zero/unowned sentinel.
+        KingTunGenerationLedger exhausted = new KingTunGenerationLedger();
+        java.lang.reflect.Field nextIdField = KingTunGenerationLedger.class.getDeclaredField("nextId");
+        nextIdField.setAccessible(true);
+        nextIdField.setLong(exhausted, Long.MAX_VALUE);
+        long lastGeneration = exhausted.open();
+        check(lastGeneration == Long.MAX_VALUE && exhausted.isLive(lastGeneration),
+                "last positive generation ID is issued exactly once");
+        boolean exhaustedSafely = false;
+        try { exhausted.open(); } catch (IllegalStateException expected) { exhaustedSafely = true; }
+        check(exhaustedSafely, "generation ID exhaustion fails closed instead of wrapping");
+        check(exhausted.tunOwner() == 0L && exhausted.nativeOwner() == 0L,
+                "generation exhaustion cannot claim either process resource");
+
         // ---- 2. Stale retry cannot release a newer generation's TUN.
         KingTunGenerationLedger M = new KingTunGenerationLedger();
         long old = M.open();
