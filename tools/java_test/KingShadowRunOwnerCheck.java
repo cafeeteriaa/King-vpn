@@ -16,6 +16,13 @@ public final class KingShadowRunOwnerCheck {
         check(owner.currentToken() == first, "first token is owned");
         check(ledger.stateOf(first) == KingRunLedger.State.ACTIVE, "first token starts active");
 
+        boolean invalidReplacementRefused = false;
+        try { owner.begin("res-invalid", "", "xray", 10_000L, 150L); }
+        catch (IllegalArgumentException expected) { invalidReplacementRefused = true; }
+        check(invalidReplacementRefused, "invalid replacement is rejected");
+        check(owner.currentToken() == first && ledger.stateOf(first) == KingRunLedger.State.ACTIVE,
+                "invalid replacement cannot cancel or detach the current active run");
+
         KingRunLedger.Token second = owner.begin("res-b", "cfg-b", "xray", 10_000L, 200L);
         check(ledger.stateOf(first) == KingRunLedger.State.CANCELLED,
                 "replacing a run with a different resource cancels the old run");

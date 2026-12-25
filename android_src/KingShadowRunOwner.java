@@ -23,9 +23,13 @@ public final class KingShadowRunOwner {
 
     public synchronized KingRunLedger.Token begin(
             String resourceId, String configKey, String coreId, long budgetMs, long nowMs) {
-        cancelCurrentLocked();
-        current = ledger.begin(resourceId, configKey, coreId, budgetMs, nowMs);
-        return current;
+        // Validate and create the replacement before touching the current run. An invalid
+        // request must not cancel a healthy in-flight attempt.
+        KingRunLedger.Token previous = current;
+        KingRunLedger.Token next = ledger.begin(resourceId, configKey, coreId, budgetMs, nowMs);
+        current = next;
+        if (previous != null) ledger.cancel(previous);
+        return next;
     }
 
     public synchronized KingRunLedger.Accept complete(String outcome, long nowMs) {
