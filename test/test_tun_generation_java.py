@@ -41,7 +41,7 @@ class TunGenerationJvmTest(unittest.TestCase):
                 ["java", "-cp", str(out), "com.kingvpn.king_vpn.KingTunReleaseRetryCheck"],
                 capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
             self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
-            retry_match = re.search(r"KingTunReleaseRetryCheck: (\\d+) assertions passed", retry.stdout)
+            retry_match = re.search(r"KingTunReleaseRetryCheck: ([0-9]+) assertions passed", retry.stdout)
             self.assertIsNotNone(retry_match, retry.stdout)
             self.assertGreaterEqual(int(retry_match.group(1)), 30)
 
