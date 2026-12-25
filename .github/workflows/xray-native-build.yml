@@ -12,6 +12,8 @@ on:
       - "test/test_verify_xray_aar.py"
       - "android_src/KingXrayCoreAdapter.java"
       - "android_src/KingVpnService.java"
+      - "android_src/KingTunGenerationLedger.java"
+      - "android_src/KingTunReleaseRetry.java"
       - "android_src/KingCoreLifecycle.java"
       - "android_src/KingStartBackoff.java"
       - "android_src/KingDeadlineMath.java"

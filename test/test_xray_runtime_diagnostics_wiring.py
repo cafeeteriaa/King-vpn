@@ -20,6 +20,11 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
         self.assertIn("private final KingXrayCoreAdapter xrayCore", SERVICE)
         self.assertIn("public Map<String, Object> getResourceSnapshot()", SERVICE)
         self.assertIn('out.put("tunOwnership", LEDGER.snapshot(generation))', SERVICE)
+        self.assertIn('out.put("tunReleaseRetry", tunRetry.snapshot(android.os.SystemClock.elapsedRealtime()))', SERVICE)
+        retry = (ROOT / "android_src/KingTunReleaseRetry.java").read_text(encoding="utf-8")
+        for field in ("state", "pending", "cycle", "attempts", "nextDelayMs", "lastReason"):
+            self.assertIn('out.put("' + field + '"', retry)
+        self.assertIn("Collections.unmodifiableMap(out)", retry)
         ledger = (ROOT / "android_src/KingTunGenerationLedger.java").read_text(encoding="utf-8")
         for field in ("generationLive", "tunOwner", "nativeOwner", "nativeState",
                       "ownsTun", "ownsNativeCore", "orphanedTun", "orphanedNativeCore",
