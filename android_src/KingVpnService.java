@@ -313,6 +313,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 selectionStoreStatus = store.status().name();
             }
         } catch (Exception failure) {
+            if (selectionStore != null) selectionStoreStatus = "INGEST_OR_SAVE_FAILED";
             Log.w(TAG, "selection shadow ingestion failed; legacy order remains authoritative", failure);
         }
     }
