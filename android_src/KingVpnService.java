@@ -299,6 +299,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         // diagnostic-only and never changes startup, selection, or recovery decisions.
         out.put("xrayRuntime", xrayCore.runtimeSnapshot());
         out.put("tunOwnership", LEDGER.snapshot(generation));
+        out.put("tunReleaseRetry", tunRetry.snapshot(android.os.SystemClock.elapsedRealtime()));
         return out;
     }
 

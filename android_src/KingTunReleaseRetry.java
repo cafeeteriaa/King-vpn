@@ -55,6 +55,19 @@ final class KingTunReleaseRetry {
 
     synchronized String lastReason() { return lastReason; }
 
+    /** Immutable retry-cycle diagnostics; does not advance or otherwise mutate the schedule. */
+    synchronized java.util.Map<String, Object> snapshot(long nowMs) {
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("state", state.name());
+        out.put("pending", state == State.PENDING);
+        out.put("cycle", cycle);
+        out.put("attempts", attempts);
+        out.put("nextDelayMs", state == State.PENDING
+                ? delayUntilNextMs(Math.max(0L, nowMs)) : 0L);
+        out.put("lastReason", lastReason);
+        return java.util.Collections.unmodifiableMap(out);
+    }
+
     /** Milliseconds until the next scheduled attempt, or 0 when none is pending. */
     synchronized long delayUntilNextMs(long nowMs) {
         return state == State.PENDING ? KingDeadlineMath.nonNegativeDifference(nextAtMs, nowMs) : 0L;

@@ -400,6 +400,17 @@ public final class KingTunGenerationCheck {
         check(rb.rearm(1L, "explicit"), "rearm from BLOCKED succeeds");
         check(!rb.rearm(2L, "again"), "rearm refused when already PENDING");
 
+        java.util.Map<String, Object> retrySnapshot = rb.snapshot(1L);
+        check("PENDING".equals(retrySnapshot.get("state"))
+                        && Boolean.TRUE.equals(retrySnapshot.get("pending"))
+                        && ((Long) retrySnapshot.get("cycle")) == rb.cycle()
+                        && ((Integer) retrySnapshot.get("attempts")) == 0,
+                "retry snapshot exposes current cycle state without advancing it");
+        boolean retrySnapshotImmutable = false;
+        try { retrySnapshot.put("state", "IDLE"); }
+        catch (UnsupportedOperationException expected) { retrySnapshotImmutable = true; }
+        check(retrySnapshotImmutable, "retry diagnostics snapshot is immutable");
+
         // ---- 17b. A stale scheduler timestamp cannot rewind the retry deadline.
         KingTunReleaseRetry monotonic = new KingTunReleaseRetry(window);
         check(!monotonic.request(-1L, "invalid clock"), "negative monotonic timestamp is rejected");
