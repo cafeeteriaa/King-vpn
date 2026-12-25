@@ -184,6 +184,34 @@ public final class KingXrayConcurrencyCheck {
                 "S7 final lifecycle and native state are stopped");
         m.queryDelayMs = 0;
 
+        // S8: concurrent stop callers are idempotent. Exactly one native teardown is issued;
+        // queued callers observe the verified STOPPED state and must not repeat stopCore().
+        reset(m, 0, 150);
+        KingXrayCoreAdapter a8 = newAdapter(service, listener);
+        a8.wireOnce();
+        check(a8.start(SESSION, 17), "S8 setup start");
+        int stopsBeforeS8 = m.stopCalls;
+        CountDownLatch go8 = new CountDownLatch(1);
+        List<Thread> t8 = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            Thread t = new Thread(() -> {
+                try { go8.await(); } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                a8.stop();
+            });
+            t8.add(t);
+            t.start();
+        }
+        go8.countDown();
+        joinAll(t8);
+        check(m.stopCalls == stopsBeforeS8 + 1,
+                "eight concurrent stop callers issue exactly one native stopCore call");
+        check("STOPPED".equals(a8.lifecycleState()) && !m.running,
+                "all concurrent stop callers converge on verified STOPPED");
+        check(m.maxInFlight <= 1, "concurrent stop callers never overlap native work");
+
         System.out.println("KingXrayConcurrencyCheck: " + checks + " assertions passed");
     }
 }
