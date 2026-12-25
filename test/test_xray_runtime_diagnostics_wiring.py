@@ -13,6 +13,9 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
                       "workersStarted", "workerLaunchFailures", "nativeStartInFlight", "nativeStopInFlight", "nativeQueryInFlight", "restartFailures", "queryTimeouts", "queryFailures", "startTimeouts", "stopTimeouts",
                       "nativeStartFailures", "nativeStopFailures", "verifiedStops",
                       "nativeCallCount", "nativeCallDurationTotalMs", "nativeCallDurationMaxMs",
+                      "nativeCallTrueResults", "nativeCallFalseResults", "nativeCallExceptions",
+                      "nativeCallTrueResults", "nativeCallFalseResults", "nativeCallExceptions",
+                      "nativeCallTrueResults", "nativeCallFalseResults", "nativeCallExceptions",
                       "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)

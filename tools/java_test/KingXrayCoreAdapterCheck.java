@@ -135,6 +135,12 @@ public final class KingXrayCoreAdapterCheck {
         check(((Long) runningRuntime.get("nativeCallDurationTotalMs"))
                         >= ((Long) runningRuntime.get("nativeCallDurationMaxMs")),
                 "native duration total is never below the maximum observed call duration");
+        check(((Long) runningRuntime.get("nativeCallTrueResults")) >= 1L,
+                "successful native calls have a separate true-result counter");
+        check(((Long) runningRuntime.get("nativeCallFalseResults")) == 0L,
+                "successful startup path has no false native result");
+        check(((Long) runningRuntime.get("nativeCallExceptions")) == 0L,
+                "successful startup path has no native exception");
         check(fresh.lifecycleState().equals("RUNNING"), "successful start is RUNNING");
         check(!fresh.start(session, 17), "start while RUNNING refused");
         check(fresh.lifecycleState().equals("RUNNING"), "refused start leaves RUNNING intact");
