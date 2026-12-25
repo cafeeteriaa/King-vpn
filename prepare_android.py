@@ -355,31 +355,27 @@ shutil.copy('android_src/KingFailoverShadow.java', ja)
 shutil.copy('android_src/KingRunIds.java', ja)
 shutil.copy('android_src/KingRunLedger.java', ja)
 shutil.copy('android_src/KingShadowRunOwner.java', ja)
-# Unified resource/selection owner dependency closure. Keep every source file in the
-# generated Android app so the service's shadow ingestion path compiles in production.
-for source in (
-    'KingAtomicFile.java',
-    'KingConfigDocument.java',
-    'KingConfigIntelligence.java',
-    'KingConfigModel.java',
-    'KingCursorCodec.java',
-    'KingEvidenceEvaluator.java',
-    'KingEvidencePolicy.java',
-    'KingEvidenceRepository.java',
-    'KingJsonNumber.java',
-    'KingJsonParser.java',
-    'KingJsonWriter.java',
-    'KingOutboundCandidates.java',
-    'KingResourceRegistry.java',
-    'KingResourceVerifier.java',
-    'KingSelectionGate.java',
-    'KingSelectionOwner.java',
-    'KingSelectionPipeline.java',
-    'KingStageBudget.java',
-    'KingTransportAnalyzers.java',
-    'KingTransportMeasurement.java',
-):
-    shutil.copy(os.path.join('android_src', source), ja)
+# Unified resource/selection owner dependency closure.
+shutil.copy('android_src/KingAtomicFile.java', ja)
+shutil.copy('android_src/KingConfigDocument.java', ja)
+shutil.copy('android_src/KingConfigIntelligence.java', ja)
+shutil.copy('android_src/KingConfigModel.java', ja)
+shutil.copy('android_src/KingCursorCodec.java', ja)
+shutil.copy('android_src/KingEvidenceEvaluator.java', ja)
+shutil.copy('android_src/KingEvidencePolicy.java', ja)
+shutil.copy('android_src/KingEvidenceRepository.java', ja)
+shutil.copy('android_src/KingJsonNumber.java', ja)
+shutil.copy('android_src/KingJsonParser.java', ja)
+shutil.copy('android_src/KingJsonWriter.java', ja)
+shutil.copy('android_src/KingOutboundCandidates.java', ja)
+shutil.copy('android_src/KingResourceRegistry.java', ja)
+shutil.copy('android_src/KingResourceVerifier.java', ja)
+shutil.copy('android_src/KingSelectionGate.java', ja)
+shutil.copy('android_src/KingSelectionOwner.java', ja)
+shutil.copy('android_src/KingSelectionPipeline.java', ja)
+shutil.copy('android_src/KingStageBudget.java', ja)
+shutil.copy('android_src/KingTransportAnalyzers.java', ja)
+shutil.copy('android_src/KingTransportMeasurement.java', ja)
 old_java_main = os.path.join(ja, 'MainActivity.java')
 if os.path.exists(old_java_main):
     os.remove(old_java_main)
