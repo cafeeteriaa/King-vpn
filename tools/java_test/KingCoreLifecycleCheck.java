@@ -9,7 +9,7 @@ public final class KingCoreLifecycleCheck {
         if (!ok) throw new AssertionError("check failed: " + what);
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         // Normal start, run, stop, confirmed.
         KingCoreLifecycle lc = new KingCoreLifecycle();
         expect(lc.canReleaseTun(), "idle may release (nothing held)");
