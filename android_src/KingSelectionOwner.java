@@ -184,6 +184,27 @@ public final class KingSelectionOwner {
         return registry.selectableBatchChecked(core, cursor, scanLimit, nowMs);
     }
 
+    /** Convenience entry point for source-folder resource browsing. */
+    public KingResourceRegistry.CheckedSelectableBatch onlineResources(
+            String core, String cursor, int scanLimit, long nowMs) {
+        return selectableBatchChecked(core, cursor, scanLimit, nowMs, KingResourceRegistry.Kind.ONLINE);
+    }
+
+    public KingResourceRegistry.CheckedSelectableBatch offlineResources(
+            String core, String cursor, int scanLimit, long nowMs) {
+        return selectableBatchChecked(core, cursor, scanLimit, nowMs, KingResourceRegistry.Kind.OFFLINE);
+    }
+
+    public KingResourceRegistry.CheckedSelectableBatch personalResources(
+            String core, String cursor, int scanLimit, long nowMs) {
+        return selectableBatchChecked(core, cursor, scanLimit, nowMs, KingResourceRegistry.Kind.PERSONAL);
+    }
+
+    public KingResourceRegistry.CheckedSelectableBatch scannerResources(
+            String core, String cursor, int scanLimit, long nowMs) {
+        return selectableBatchChecked(core, cursor, scanLimit, nowMs, KingResourceRegistry.Kind.SCANNER);
+    }
+
     /** Kind-scoped resource browsing for ONLINE, OFFLINE, PERSONAL or SCANNER folders. */
     public KingResourceRegistry.CheckedSelectableBatch selectableBatchChecked(
             String core, String cursor, int scanLimit, long nowMs, KingResourceRegistry.Kind kind) {

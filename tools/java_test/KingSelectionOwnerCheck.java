@@ -152,6 +152,24 @@ public final class KingSelectionOwnerCheck {
                         && invalidTime.resources.isEmpty(),
                 "owner rejects a negative page timestamp explicitly");
 
+        // Named folder APIs share the same owner and preserve their source-kind boundaries.
+        KingResourceRegistry.CheckedSelectableBatch namedOnline =
+                folders.onlineResources("xray", null, 10, NOW);
+        KingResourceRegistry.CheckedSelectableBatch namedOffline =
+                folders.offlineResources("xray", null, 10, NOW);
+        KingResourceRegistry.CheckedSelectableBatch namedPersonal =
+                folders.personalResources("xray", null, 10, NOW);
+        KingResourceRegistry.CheckedSelectableBatch namedScanner =
+                folders.scannerResources("xray", null, 10, NOW);
+        check(namedOnline.resources.size() == 1 && namedOnline.resources.get(0).resourceId.equals(onlineId),
+                "onlineResources delegates to the owner-scoped ONLINE listing");
+        check(namedOffline.resources.size() == 1 && namedOffline.resources.get(0).resourceId.equals(offlineId),
+                "offlineResources delegates to the owner-scoped OFFLINE listing");
+        check(namedPersonal.resources.size() == 1 && namedPersonal.resources.get(0).resourceId.equals(personalId),
+                "personalResources delegates to the owner-scoped PERSONAL listing");
+        check(namedScanner.resources.isEmpty() && namedScanner.status == KingResourceRegistry.PageStatus.OK,
+                "scannerResources returns an empty valid SCANNER folder when none exist");
+
         // Source-folder pages are independently authenticated and cannot cross folder boundaries.
         KingSelectionOwner folders = new KingSelectionOwner(true);
         String onlineUri = "vless://" + UUID + "@folder-online.example:443?security=tls#online";
