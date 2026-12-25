@@ -298,6 +298,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         // Xray runtime evidence is separate from process-wide procfs counters. It is
         // diagnostic-only and never changes startup, selection, or recovery decisions.
         out.put("xrayRuntime", xrayCore.runtimeSnapshot());
+        out.put("tunOwnership", LEDGER.snapshot(generation));
         return out;
     }
 

@@ -62,6 +62,22 @@ final class KingTunGenerationLedger {
 
     synchronized boolean isLive(long gen) { return live.contains(gen); }
 
+    /** Atomic, immutable ownership evidence for diagnostics; never grants ownership. */
+    synchronized java.util.Map<String, Object> snapshot(long gen) {
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("generation", gen);
+        out.put("generationLive", live.contains(gen));
+        out.put("tunOwner", tunOwner);
+        out.put("nativeOwner", nativeOwner);
+        out.put("nativeState", nativeState.name());
+        out.put("ownsTun", gen != 0L && tunOwner == gen);
+        out.put("ownsNativeCore", gen != 0L && nativeOwner == gen);
+        out.put("orphanedTun", tunOwner != 0L && destroyed.contains(tunOwner));
+        out.put("nativeHeldByOther", nativeOwner != 0L && nativeOwner != gen);
+        out.put("mayAttemptRelease", gen != 0L && live.contains(gen) && tunOwner == gen);
+        return java.util.Collections.unmodifiableMap(out);
+    }
+
     synchronized long tunOwner() { return tunOwner; }
 
     synchronized long nativeOwner() { return nativeOwner; }

@@ -128,6 +128,30 @@ public final class KingTunGenerationCheck {
         check(L.isLive(g1) && L.isLive(g2), "both generations live before any destroy");
         check(!L.isLive(999L), "unknown generation is not live");
 
+        java.util.Map<String, Object> initialOwnership = L.snapshot(g1);
+        check(Boolean.TRUE.equals(initialOwnership.get("generationLive"))
+                        && Boolean.FALSE.equals(initialOwnership.get("ownsTun"))
+                        && Boolean.FALSE.equals(initialOwnership.get("ownsNativeCore"))
+                        && "STOPPED".equals(initialOwnership.get("nativeState")),
+                "atomic ownership snapshot reports a live idle generation without claiming resources");
+        boolean ownershipImmutable = false;
+        try { initialOwnership.put("nativeState", "RUNNING"); }
+        catch (UnsupportedOperationException expected) { ownershipImmutable = true; }
+        check(ownershipImmutable, "ownership diagnostics cannot mutate the process ledger");
+        check(L.claimTun(g1) == Decision.ALLOWED, "snapshot scenario claims TUN");
+        check(L.startNative(g1) == Decision.ALLOWED, "snapshot scenario starts native ownership");
+        java.util.Map<String, Object> runningOwnership = L.snapshot(g1);
+        check(Boolean.TRUE.equals(runningOwnership.get("ownsTun"))
+                        && Boolean.TRUE.equals(runningOwnership.get("ownsNativeCore"))
+                        && "RUNNING".equals(runningOwnership.get("nativeState"))
+                        && Boolean.TRUE.equals(runningOwnership.get("mayAttemptRelease")),
+                "atomic ownership snapshot reflects active TUN and native core ownership");
+        L.markDestroyed(g1);
+        java.util.Map<String, Object> orphanOwnership = L.snapshot(g1);
+        check(Boolean.TRUE.equals(orphanOwnership.get("orphanedTun"))
+                        && Boolean.TRUE.equals(orphanOwnership.get("generationLive")),
+                "destroyed generation remains visible as live orphan while it owns TUN/core");
+
         // Concurrent service creation must never issue a duplicate or sentinel generation.
         final KingTunGenerationLedger concurrentOpen = new KingTunGenerationLedger();
         final Set<Long> issued = Collections.synchronizedSet(new HashSet<Long>());
