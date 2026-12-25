@@ -204,12 +204,30 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
 
     /** Immutable point-in-time adapter diagnostics; unknown state is never coerced to stopped. */
     java.util.Map<String, Object> runtimeSnapshot() {
+        boolean startInFlight;
+        boolean stopInFlight;
+        boolean queryInFlight;
+        // Match the native admission lock order (publishLock -> queryLock) so diagnostic
+        // operation flags describe one coherent publication window without changing it.
+        publishLock.lock();
+        try {
+            startInFlight = inFlightStart != null && !inFlightStart.isDone();
+            stopInFlight = inFlightStop != null && !inFlightStop.isDone();
+            synchronized (queryLock) {
+                queryInFlight = inFlightQuery != null && !inFlightQuery.isDone();
+            }
+        } finally {
+            publishLock.unlock();
+        }
         java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
         out.put("coreId", id());
         out.put("lifecycleState", lifecycleState());
         out.put("listenerBound", listenerBound);
         out.put("nativeControllerInitialized", nativeControllerInitialized);
         out.put("pendingNativeOps", pendingNativeOps());
+        out.put("nativeStartInFlight", startInFlight);
+        out.put("nativeStopInFlight", stopInFlight);
+        out.put("nativeQueryInFlight", queryInFlight);
         out.put("workersStarted", workersStarted());
         out.put("restartFailures", restartFailures());
         out.put("queryTimeouts", queryTimeouts.get());

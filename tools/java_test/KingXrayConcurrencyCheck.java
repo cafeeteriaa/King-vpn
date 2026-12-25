@@ -172,6 +172,8 @@ public final class KingXrayConcurrencyCheck {
         long queryWaitDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
         while (m.inFlight == 0 && System.nanoTime() < queryWaitDeadline) Thread.sleep(5);
         check(m.inFlight == 1, "S7 native state query entered before stop");
+        check(Boolean.TRUE.equals(a7.runtimeSnapshot().get("nativeQueryInFlight")),
+                "S7 immutable runtime diagnostics expose the admitted native query");
         Thread s7stop = new Thread(a7::stop);
         s7stop.start();
         Thread.sleep(60);

@@ -10,7 +10,7 @@ SERVICE = (ROOT / "android_src/KingVpnService.java").read_text(encoding="utf-8")
 class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
     def test_adapter_exposes_immutable_runtime_snapshot(self):
         for field in ("coreId", "lifecycleState", "listenerBound", "pendingNativeOps",
-                      "workersStarted", "restartFailures", "queryTimeouts", "queryFailures", "startTimeouts", "stopTimeouts",
+                      "workersStarted", "nativeStartInFlight", "nativeStopInFlight", "nativeQueryInFlight", "restartFailures", "queryTimeouts", "queryFailures", "startTimeouts", "stopTimeouts",
                       "nativeStartFailures", "nativeStopFailures", "verifiedStops", "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)
