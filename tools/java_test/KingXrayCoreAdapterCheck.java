@@ -85,6 +85,8 @@ public final class KingXrayCoreAdapterCheck {
         boolean stateFailureSurfaced = false;
         try { adapter.isRunning(); } catch (UnsatisfiedLinkError expected) { stateFailureSurfaced = true; }
         check(stateFailureSurfaced, "running-state failure must not be reported as stopped");
+        check(((Long) adapter.runtimeSnapshot().get("queryFailures")) == 1L,
+                "native state query failure is counted independently from query deadline expiry");
         check(adapter.diagnostic().contains("running-state query failed"), "running-state failure diagnosed");
         manager.runningThrows = false;
         check(adapter.isRunning() == manager.running, "running state readable again after recovery");
