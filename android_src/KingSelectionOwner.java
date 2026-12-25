@@ -12,7 +12,8 @@ import java.util.Map;
  * one place where a stage budget is created.
  *
  * Data path: the start payload from Dart (the same JSON list the service already receives as EXTRA_BACKUPS) is
- * parsed by {@link #ingest}, and each entry becomes an ONLINE resource that starts DISCOVERED. Only the verification
+ * parsed by {@link #ingest}; explicit sourceKind/sourceId metadata is retained, while legacy entries default to
+ * ONLINE. Every entry starts DISCOVERED. Only the verification
  * path (KingResourceRegistry.markVerified with real evidence) makes a resource VERIFIED, so until that path runs,
  * the pipeline returns EMPTY and the gate hands back the legacy order unchanged.
  *
