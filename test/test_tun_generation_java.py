@@ -25,7 +25,8 @@ class TunGenerationJvmTest(unittest.TestCase):
                  str(ROOT / "android_src/KingDeadlineMath.java"),
                  str(ROOT / "android_src/KingTunReleaseRetry.java"),
                  str(ROOT / "android_src/KingTunGenerationLedger.java"),
-                 str(ROOT / "tools/java_test/KingTunGenerationCheck.java")],
+                 str(ROOT / "tools/java_test/KingTunGenerationCheck.java"),
+                 str(ROOT / "tools/java_test/KingTunReleaseRetryCheck.java")],
                 capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run(
@@ -35,6 +36,14 @@ class TunGenerationJvmTest(unittest.TestCase):
             m = re.search(r"KingTunGenerationCheck: (\d+) assertions passed", run.stdout)
             self.assertIsNotNone(m, run.stdout)
             self.assertGreaterEqual(int(m.group(1)), BASELINE_ASSERTIONS)
+
+            retry = subprocess.run(
+                ["java", "-cp", str(out), "com.kingvpn.king_vpn.KingTunReleaseRetryCheck"],
+                capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+            self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
+            retry_match = re.search(r"KingTunReleaseRetryCheck: (\\d+) assertions passed", retry.stdout)
+            self.assertIsNotNone(retry_match, retry.stdout)
+            self.assertGreaterEqual(int(retry_match.group(1)), 40)
 
 
 if __name__ == "__main__":
