@@ -32,7 +32,8 @@ final class KingStartBackoff {
     }
 
     synchronized void recordFailure(long nowMs, String reason) {
-        consecutiveFailures++;
+        // Keep the diagnostic counter monotonic; overflow must not reset the delay policy.
+        if (consecutiveFailures < Integer.MAX_VALUE) consecutiveFailures++;
         int shift = Math.min(consecutiveFailures - 1, MAX_SHIFT);
         long delay = Math.min(MAX_MS, BASE_MS << shift);
         nextAllowedAtMs = KingDeadlineMath.addSaturated(nowMs, delay);
