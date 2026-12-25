@@ -22,6 +22,8 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
         self.assertIn("final long startedAtNanos = System.nanoTime()", ADAPTER)
         self.assertIn("nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max)", ADAPTER)
         self.assertIn("nativeCallDurationTotalMs.updateAndGet", ADAPTER)
+        for field in ("startDeadlineMs", "stopDeadlineMs", "queryDeadlineMs"):
+            self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn("boolean listenerBound()", ADAPTER)
         self.assertIn('lastDiagnostic = describe("could not start native worker", startError)', ADAPTER)
 

@@ -240,6 +240,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("nativeStartInFlight", startInFlight);
         out.put("nativeStopInFlight", stopInFlight);
         out.put("nativeQueryInFlight", queryInFlight);
+        out.put("startDeadlineMs", startDeadlineMs);
+        out.put("stopDeadlineMs", stopDeadlineMs);
+        out.put("queryDeadlineMs", queryDeadlineMs);
         out.put("workersStarted", workersStarted());
         out.put("workersLaunchAccepted", workersLaunchAccepted.get());
         out.put("workerLaunchFailures", workerLaunchFailures.get());

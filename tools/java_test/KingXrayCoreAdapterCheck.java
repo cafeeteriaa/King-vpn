@@ -128,6 +128,11 @@ public final class KingXrayCoreAdapterCheck {
         check(Boolean.TRUE.equals(initialRuntime.get("nativeControllerInitialized"))
                         && ((Long) initialRuntime.get("verifiedStops")) == 0L,
                 "runtime snapshot distinguishes process controller readiness from service listener ownership");
+        check(((Long) initialRuntime.get("startDeadlineMs")) == 30_000L
+                        && ((Long) initialRuntime.get("stopDeadlineMs")) == 15_000L
+                        && ((Long) initialRuntime.get("queryDeadlineMs")) == 5_000L,
+                "runtime snapshot exposes the effective native operation deadlines");
+
         check(fresh.start(session, 17), "fresh start succeeds");
         java.util.Map<String, Object> runningRuntime = fresh.runtimeSnapshot();
         check(Boolean.TRUE.equals(runningRuntime.get("listenerBound"))
