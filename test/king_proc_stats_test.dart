@@ -27,14 +27,14 @@ void main() {
     expect(parseVmRssKb('VmRSS:\t  20480 MB\n'), isNull);
   });
   test('additional process memory indicators', () {
-    const status = 'VmSize:\\t4096 kB\\nVmHWM:\\t768 kB\\nVmSwap:\\t32 kB\\n';
+    const status = 'VmSize:\t4096 kB\nVmHWM:\t768 kB\nVmSwap:\t32 kB\n';
     expect(parseVmSizeKb(status), 4096);
     expect(parseVmPeakRssKb(status), 768);
     expect(parseVmSwapKb(status), 32);
-    expect(parseVmSizeKb('VmSize: 1 MB\\n'), isNull);
-    expect(parseVmPeakRssKb('VmHWM: malformed kB\\n'), isNull);
-    expect(parseVmSwapKb('VmSwap: -1 kB\\n'), isNull);
-    expect(parseVmSwapKb('Name: king\\n'), isNull);
+    expect(parseVmSizeKb('VmSize: 1 MB\n'), isNull);
+    expect(parseVmPeakRssKb('VmHWM: malformed kB\n'), isNull);
+    expect(parseVmSwapKb('VmSwap: -1 kB\n'), isNull);
+    expect(parseVmSwapKb('Name: king\n'), isNull);
   });
   test('cpu percent rules', () {
     expect(cpuPercent(0, 100, 10000, 100), closeTo(10.0, 1e-9));

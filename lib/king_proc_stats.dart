@@ -41,7 +41,7 @@ int? parseVmPeakRssKb(String status) => _parseStatusKb(status, 'VmHWM:');
 int? parseVmSwapKb(String status) => _parseStatusKb(status, 'VmSwap:');
 
 int? _parseStatusKb(String status, String key) {
-  for (final line in status.split('\\n')) {
+  for (final line in status.split('\n')) {
     if (!line.startsWith(key)) continue;
     final rest = line.substring(key.length).trim();
     if (!rest.endsWith(' kB')) return null;
