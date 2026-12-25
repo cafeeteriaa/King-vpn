@@ -115,7 +115,7 @@ public final class KingCapabilityState {
     /** Transient failure: counted, never rejects. */
     public synchronized boolean markTransientFailure(String reason) {
         if (!isTransitionAllowed(state, State.TEMPORARILY_FAILED)) return false;
-        transientFailures++;
+        if (transientFailures < Integer.MAX_VALUE) transientFailures++;
         return move(State.TEMPORARILY_FAILED, reason);
     }
 

@@ -53,6 +53,16 @@ public final class KingResourceRegistryCheck {
     }
 
     public static void main(String[] args) throws Exception {
+        // Capability failure counters must never wrap and become negative.
+        KingCapabilityState saturatedFailures = new KingCapabilityState();
+        check(saturatedFailures.startVerification(), "saturation test enters verification");
+        java.lang.reflect.Field failuresField = KingCapabilityState.class.getDeclaredField("transientFailures");
+        failuresField.setAccessible(true);
+        failuresField.setInt(saturatedFailures, Integer.MAX_VALUE);
+        check(saturatedFailures.markTransientFailure("saturation")
+                        && saturatedFailures.transientFailures() == Integer.MAX_VALUE,
+                "capability transient failure counter saturates instead of wrapping");
+
         // Stable identity.
         check(KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "xray")), "id is stable");
         check(!KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "sing_box")), "id depends on core");
