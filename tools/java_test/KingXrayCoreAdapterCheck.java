@@ -20,6 +20,17 @@ public final class KingXrayCoreAdapterCheck {
     }
 
     public static void main(String[] args) {
+        java.util.concurrent.atomic.AtomicInteger pendingBoundary =
+                new java.util.concurrent.atomic.AtomicInteger(Integer.MAX_VALUE);
+        check(!KingXrayCoreAdapter.acquirePendingSlot(pendingBoundary)
+                        && pendingBoundary.get() == Integer.MAX_VALUE,
+                "pending-native admission saturates instead of overflowing");
+        pendingBoundary.set(0);
+        check(!KingXrayCoreAdapter.releasePendingSlot(pendingBoundary) && pendingBoundary.get() == 0,
+                "pending-native release never underflows");
+        pendingBoundary.set(1);
+        check(KingXrayCoreAdapter.releasePendingSlot(pendingBoundary) && pendingBoundary.get() == 0,
+                "pending-native release decrements one owned slot");
         Service service = new Service();
         V2rayServicesListener listener = new V2rayServicesListener() {};
         KingXrayCoreAdapter adapter = newAdapter(service, listener);

@@ -282,6 +282,26 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         return prefix + ": " + message;
     }
 
+    /** Acquires one pending-native slot without allowing integer overflow. */
+    static boolean acquirePendingSlot(AtomicInteger pending) {
+        if (pending == null) throw new IllegalArgumentException("pending counter is required");
+        while (true) {
+            int current = pending.get();
+            if (current == Integer.MAX_VALUE) return false;
+            if (pending.compareAndSet(current, current + 1)) return true;
+        }
+    }
+
+    /** Releases one pending-native slot without allowing a negative count. */
+    static boolean releasePendingSlot(AtomicInteger pending) {
+        if (pending == null) throw new IllegalArgumentException("pending counter is required");
+        while (true) {
+            int current = pending.get();
+            if (current <= 0) return false;
+            if (pending.compareAndSet(current, current - 1)) return true;
+        }
+    }
+
     /** A single accounting token prevents a launch race from decrementing pending twice. */
     private final class NativeFutureTask extends FutureTask<Boolean> {
         private final java.util.concurrent.atomic.AtomicBoolean pendingReleased;
@@ -293,7 +313,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         }
 
         void releasePending() {
-            if (pendingReleased.compareAndSet(false, true)) pendingNative.decrementAndGet();
+            if (pendingReleased.compareAndSet(false, true)) releasePendingSlot(pendingNative);
         }
     }
 
@@ -329,7 +349,10 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
 
     /** Starts a wrapped call on its own daemon worker. The pending count rises here. */
     private void launch(FutureTask<Boolean> task, String name) {
-        pendingNative.incrementAndGet();
+        if (!acquirePendingSlot(pendingNative)) {
+            lastDiagnostic = "native operation rejected: pending counter exhausted";
+            throw new IllegalStateException(lastDiagnostic);
+        }
         Thread worker = new Thread(task, name);
         worker.setDaemon(true);
         incrementSaturated(workersStarted);
@@ -341,7 +364,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             if (task instanceof NativeFutureTask) {
                 ((NativeFutureTask) task).releasePending();
             } else {
-                pendingNative.decrementAndGet();
+                releasePendingSlot(pendingNative);
             }
             task.cancel(false);
             lastDiagnostic = describe("could not start native worker", startError);

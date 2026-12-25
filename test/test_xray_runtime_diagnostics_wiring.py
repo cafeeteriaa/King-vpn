@@ -19,6 +19,9 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
                       "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)
+        self.assertIn("static boolean acquirePendingSlot(AtomicInteger pending)", ADAPTER)
+        self.assertIn("static boolean releasePendingSlot(AtomicInteger pending)", ADAPTER)
+        self.assertIn("if (!acquirePendingSlot(pendingNative))", ADAPTER)
         self.assertIn("java.util.Map<String, Object> lifecycleSnapshot = lifecycle.diagnosticsSnapshot()", ADAPTER)
         self.assertIn('out.put("lifecycleState", lifecycleSnapshot.get("state"))', ADAPTER)
         self.assertIn('out.put("lifecycleStateRevision", lifecycleSnapshot.get("stateRevision"))', ADAPTER)
