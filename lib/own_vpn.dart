@@ -224,6 +224,8 @@ Future<bool> ownVpnStart({
   String coreId = 'xray',
   String backups = '', // KINGFAILOVER: JSON list of backup servers
   bool national = false, // NATPROBE: national mode skips the international health probe
+  String sourceKind = 'ONLINE',
+  String sourceId = 'start-payload',
 }) async {
   _ensureStatusHandler();
   final waiter = Completer<String>();
@@ -237,6 +239,8 @@ Future<bool> ownVpnStart({
       'addr': addr,
       'port': port,
       'coreId': coreId,
+      'sourceKind': sourceKind,
+      'sourceId': sourceId,
       'backups': backups,
       'national': national,
       'attempt': attemptId,
