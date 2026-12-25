@@ -30,6 +30,25 @@ int? parseVmRssKb(String status) {
   return null;
 }
 
+/// VmSize (virtual address-space size) in kB from /proc/self/status, or null.
+int? parseVmSizeKb(String status) => _parseStatusKb(status, 'VmSize:');
+
+/// VmHWM (peak resident set size) in kB from /proc/self/status, or null.
+int? parseVmPeakRssKb(String status) => _parseStatusKb(status, 'VmHWM:');
+
+/// VmSwap (swapped process memory) in kB from /proc/self/status, or null.
+int? parseVmSwapKb(String status) => _parseStatusKb(status, 'VmSwap:');
+
+int? _parseStatusKb(String status, String key) {
+  for (final line in status.split('\\n')) {
+    if (!line.startsWith(key)) continue;
+    final rest = line.substring(key.length).trim();
+    if (!rest.endsWith(' kB')) return null;
+    return _nonNegative(rest.substring(0, rest.length - 3).trim());
+  }
+  return null;
+}
+
 /// CPU percent of one core between two tick samples over [elapsedMs], or null when the
 /// inputs are invalid, the interval is not positive, or the counter went backwards.
 double? cpuPercent(int prevTicks, int nowTicks, int elapsedMs, int ticksPerSecond) {
