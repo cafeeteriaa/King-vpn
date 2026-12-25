@@ -19,6 +19,7 @@ on:
       - "android_src/KingAndroidProcReader.java"
       - "tools/java_test/KingProcessTelemetryCheck.java"
       - "test/test_process_telemetry_java.py"
+      - "test/test_native_resource_telemetry_wiring.py"
       - "android_src/KingCoreLifecycle.java"
       - "android_src/KingStartBackoff.java"
       - "android_src/KingDeadlineMath.java"
@@ -64,6 +65,7 @@ jobs:
           python3 -m unittest discover -s test -p 'test_xray_runtime_diagnostics_wiring.py' -v
           python3 -m unittest discover -s test -p 'test_tun_generation_java.py' -v
           python3 -m unittest discover -s test -p 'test_process_telemetry_java.py' -v
+          python3 -m unittest discover -s test -p 'test_native_resource_telemetry_wiring.py' -v
 
   xray-native-aar:
     runs-on: ubuntu-24.04
