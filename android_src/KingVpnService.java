@@ -146,7 +146,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final KingCoreAdapterRegistry coreRegistry = new KingCoreAdapterRegistry();
     private final KingXrayCoreAdapter xrayCore = new KingXrayCoreAdapter(this, this);
     // Shadow-only resource owner: ingestion and diagnostics never alter the legacy live ordering.
-    private final KingSelectionOwner selectionOwner = new KingSelectionOwner(false);
+    private KingSelectionOwner selectionOwner = new KingSelectionOwner(false);
+    private KingSecureRegistryStore selectionStore;
+    private volatile String selectionStoreStatus = "NOT_OPENED";
     private volatile KingSelectionOwner.IngestResult selectionIngestResult =
             new KingSelectionOwner.IngestResult(0, 0, 0, new ArrayList<String>());
     private final KingAmneziaWgCoreAdapter amneziaWgCore = new KingAmneziaWgCoreAdapter(this);
@@ -267,6 +269,29 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 KingAndroidProcReader.INSTANCE, android.os.SystemClock.elapsedRealtime(), ticksPerSecond);
     }
 
+    /** Opens the encrypted Xray resource store; failures never enable plaintext persistence. */
+    private void openSelectionStore() {
+        try {
+            java.io.File directory = getNoBackupFilesDir();
+            if (directory == null) throw new java.io.IOException("no-backup storage unavailable");
+            java.io.File encrypted = new java.io.File(directory, "king-xray-resources.enc");
+            java.io.File migrationState = new java.io.File(directory, "king-xray-resources.migration");
+            java.io.File legacy = new java.io.File(directory, "king-xray-resources.legacy");
+            KingSecureRegistryStore opened = KingSecureRegistryStore.open(
+                    encrypted, migrationState, legacy,
+                    new KingAndroidKeystoreProvider(), new java.security.SecureRandom());
+            selectionStore = opened;
+            selectionStoreStatus = opened.status().name();
+            KingResourceRegistry registry = opened.registry();
+            if (registry != null) {
+                selectionOwner = new KingSelectionOwner(registry, new KingEvidenceRepository(), false);
+            }
+        } catch (RuntimeException failure) {
+            selectionStoreStatus = "OPEN_FAILED";
+            Log.w(TAG, "encrypted Xray resource store unavailable; shadow persistence disabled", failure);
+        }
+    }
+
     /**
      * Registers the incoming start list in the unified resource owner as a shadow operation.
      * This deliberately does not call choose(), verify(), or mutate the legacy failover order.
@@ -280,7 +305,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             selectionIngestResult = selectionOwner.ingest(payload.toString(), first.coreId,
                     android.os.SystemClock.elapsedRealtime());
-        } catch (RuntimeException failure) {
+            KingSecureRegistryStore store = selectionStore;
+            if (store != null && selectionIngestResult.rejected == 0
+                    && (store.status() == KingSecureRegistryStore.Status.EMPTY
+                    || store.status() == KingSecureRegistryStore.Status.READY)) {
+                store.save();
+                selectionStoreStatus = store.status().name();
+            }
+        } catch (Exception failure) {
             Log.w(TAG, "selection shadow ingestion failed; legacy order remains authoritative", failure);
         }
     }
@@ -304,6 +336,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         KingSelectionOwner.IngestResult ingest = selectionIngestResult;
         out.put("enabled", selectionOwner.isEnabled());
         out.put("decisionPath", false);
+        out.put("storeStatus", selectionStoreStatus);
+        out.put("encryptedPersistence", selectionStore != null
+                && (selectionStore.status() == KingSecureRegistryStore.Status.READY
+                || selectionStore.status() == KingSecureRegistryStore.Status.EMPTY));
         out.put("accepted", ingest.accepted);
         out.put("merged", ingest.merged);
         out.put("rejected", ingest.rejected);
@@ -453,6 +489,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     @Override
     public void onCreate() {
         super.onCreate();
+        openSelectionStore();
         worker = Executors.newSingleThreadExecutor();
         instance = this; // جدید
         wireCoreOnce(); // جدید: was setUpListener() on every start
