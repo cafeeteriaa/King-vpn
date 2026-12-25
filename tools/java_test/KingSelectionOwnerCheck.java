@@ -44,7 +44,7 @@ public final class KingSelectionOwnerCheck {
     }
 
     private static String sourcedEntry(String config, String coreId, String sourceKind, String sourceId) {
-        return "{\"config\":\"" + config.replace("\"", "\\\\"") + "\",\"coreId\":\"" + coreId
+        return "{\"config\":\"" + config.replace("\"", "\\\"") + "\",\"coreId\":\"" + coreId
                 + "\",\"sourceKind\":\"" + sourceKind + "\",\"sourceId\":\"" + sourceId + "\"}";
     }
 
