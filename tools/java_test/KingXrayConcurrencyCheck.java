@@ -212,6 +212,29 @@ public final class KingXrayConcurrencyCheck {
                 "all concurrent stop callers converge on verified STOPPED");
         check(m.maxInFlight <= 1, "concurrent stop callers never overlap native work");
 
+        // S9: a stop superseding failed-start verification is cancellation, not a restart failure.
+        reset(m, 0, 0);
+        m.startResult = false;
+        m.queryDelayMs = 250;
+        KingXrayCoreAdapter a9 = newAdapter(service, listener);
+        a9.wireOnce();
+        int queriesBeforeS9 = m.queryCalls;
+        Thread failedStarter = new Thread(() -> a9.start(SESSION, 17));
+        failedStarter.start();
+        long queryDeadlineS9 = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (m.queryCalls < queriesBeforeS9 + 2 && System.nanoTime() < queryDeadlineS9) {
+            Thread.sleep(2L);
+        }
+        check(m.queryCalls >= queriesBeforeS9 + 2 && m.inFlight > 0,
+                "S9 failed-start verification query is in flight before cancellation");
+        Thread cancellationStop = new Thread(a9::stop);
+        cancellationStop.start();
+        joinAll(new ArrayList<>(List.of(failedStarter, cancellationStop)));
+        check("STOPPED".equals(a9.lifecycleState()),
+                "S9 stop supersedes failed-start verification and confirms stopped");
+        check(a9.restartFailures() == 0,
+                "S9 superseded start failure is not counted as an automatic restart failure");
+
         System.out.println("KingXrayConcurrencyCheck: " + checks + " assertions passed");
     }
 }

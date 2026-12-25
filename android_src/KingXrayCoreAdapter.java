@@ -412,9 +412,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             // the stop is verifiable. Leaving STARTING here would refuse every later start.
             Throwable cause = launchFailure.getCause() != null ? launchFailure.getCause() : launchFailure;
             final String reason = describe("could not start native worker", cause);
-            final boolean current = lifecycle.currentAttempt() == attempt;
-            lifecycle.startFailed(attempt, true, reason);
-            if (current) backoff.recordFailure(clock.nowMs(), reason);
+            final boolean transitioned = lifecycle.startFailed(attempt, true, reason);
+            if (transitioned) backoff.recordFailure(clock.nowMs(), reason);
             lastDiagnostic = reason;
             return false;
         }
@@ -434,9 +433,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         } catch (TimeoutException timeout) {
             // The native start may still complete. Its outcome is unknown: UNCERTAIN. The late
             // result is discarded; no caller waits for it and it cannot commit (attempt is stale).
-            final boolean current = lifecycle.currentAttempt() == attempt;
-            lifecycle.startFailed(attempt, false, "start deadline exceeded");
-            if (current) backoff.recordFailure(clock.nowMs(), "start deadline exceeded");
+            final boolean transitioned =
+                    lifecycle.startFailed(attempt, false, "start deadline exceeded");
+            if (transitioned) backoff.recordFailure(clock.nowMs(), "start deadline exceeded");
             lastDiagnostic = "Xray start deadline exceeded: native outcome unverified (UNCERTAIN)";
             return false;
         } catch (Throwable failure) {
@@ -449,7 +448,6 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
      * otherwise UNCERTAIN. A cancelled attempt changes nothing and is not a restart failure.
      */
     private boolean failedStart(long attempt, String reason, boolean queryAllowed) {
-        final boolean current = attempt != 0L && lifecycle.currentAttempt() == attempt;
         boolean confirmedStopped = false;
         if (queryAllowed) {
             try {
@@ -458,8 +456,10 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 confirmedStopped = false;
             }
         }
-        lifecycle.startFailed(attempt, confirmedStopped, reason);
-        if (current) backoff.recordFailure(clock.nowMs(), reason);
+        // A concurrent stop may supersede this attempt while the verification query runs.
+        // Count a restart failure only if this call actually commits the FAILED/UNCERTAIN transition.
+        final boolean transitioned = lifecycle.startFailed(attempt, confirmedStopped, reason);
+        if (transitioned) backoff.recordFailure(clock.nowMs(), reason);
         lastDiagnostic = reason;
         return false;
     }
