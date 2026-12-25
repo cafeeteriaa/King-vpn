@@ -100,12 +100,17 @@ public final class KingXrayConcurrencyCheck {
         Thread s3start = new Thread(() -> { a3.start(SESSION, 17); startReturnedAt[0] = System.nanoTime(); });
         s3start.start();
         Thread.sleep(40);
+        check(Boolean.TRUE.equals(a3.runtimeSnapshot().get("nativeStartInFlight")),
+                "S3 runtime diagnostics expose the in-flight native start");
         Thread s3stop = new Thread(() -> { a3.stop(); stopReturnedAt[0] = System.nanoTime(); });
         s3stop.start();
         List<Thread> t3 = new ArrayList<>(List.of(s3start, s3stop));
         joinAll(t3);
         check(stopReturnedAt[0] >= startReturnedAt[0], "stop waited for the in-flight start to finish");
         check("STOPPED".equals(a3.lifecycleState()), "stop after start leaves STOPPED (got " + a3.lifecycleState() + ")");
+        check(Boolean.FALSE.equals(a3.runtimeSnapshot().get("nativeStartInFlight"))
+                        && Boolean.FALSE.equals(a3.runtimeSnapshot().get("nativeStopInFlight")),
+                "S3 completed native operations are no longer reported in flight");
         check(!m.running, "native stopped after serialized stop");
 
         // S4: native state query during stop is never reported as an exception to a caller that expects a boolean.
@@ -116,6 +121,8 @@ public final class KingXrayConcurrencyCheck {
         Thread s4stop = new Thread(() -> a4.stop());
         s4stop.start();
         Thread.sleep(30);
+        check(Boolean.TRUE.equals(a4.runtimeSnapshot().get("nativeStopInFlight")),
+                "S4 runtime diagnostics expose the in-flight native stop");
         // Session 008 policy: no state query is issued while a native stop is in flight; the
         // unknown state is refused instead of being reported as running or stopped.
         boolean refused = false;
