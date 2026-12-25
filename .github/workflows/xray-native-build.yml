@@ -10,6 +10,14 @@ on:
       - "tools/patch_gomobile_xray_package.py"
       - "tools/verify_xray_aar.py"
       - "test/test_verify_xray_aar.py"
+      - "android_src/KingXrayCoreAdapter.java"
+      - "android_src/KingVpnService.java"
+      - "android_src/KingCoreLifecycle.java"
+      - "android_src/KingStartBackoff.java"
+      - "android_src/KingDeadlineMath.java"
+      - "tools/java_test/KingXray*Check.java"
+      - "test/test_xray_core_adapter_java.py"
+      - "test/test_xray_runtime_diagnostics_wiring.py"
       - ".github/workflows/xray-native-build.yml"
   workflow_dispatch:
   pull_request:
@@ -26,6 +34,26 @@ permissions:
   contents: read
 
 jobs:
+  xray-jvm-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Run Xray lifecycle, concurrency, deadline and cancellation harnesses
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s test -p 'test_xray_core_adapter_java.py' -v
+          python3 -m unittest discover -s test -p 'test_xray_runtime_diagnostics_wiring.py' -v
+
   xray-native-aar:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
