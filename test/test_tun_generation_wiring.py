@@ -105,6 +105,11 @@ def _check_wiring(src):
     sched = _section(src, "private void scheduleTask(Runnable task, int delaySec)", "/** جدید: cancels the pending tick.")
     if sched is None or "if (serviceDestroyed) return;" not in sched:
         problems.append("scheduleTask may create an executor after onDestroy")
+    if sched is not None and "synchronized (schedulerLock)" not in sched:
+        problems.append("watchdog replacement is not serialized with scheduler teardown")
+    stop_watchdog = _section(src, "private void stopWatchdog()", "/**\n     * WATCHDOG SELF-KILL FIX:")
+    if stop_watchdog is None or "synchronized (schedulerLock)" not in stop_watchdog:
+        problems.append("watchdog cancellation is not serialized with scheduler teardown")
     # Scheduler shutdown is centralized: a destroyed service may keep the executor
     # while an in-flight start or TUN release is unresolved, then close it only after
     # the descriptor and process ledger both prove this generation owns nothing.

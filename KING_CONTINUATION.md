@@ -346,3 +346,18 @@ Continue Xray Package 4 with a targeted source/test audit of native-stop timeout
 - Extended native telemetry source-contract and Dart MethodChannel tests to cover the aliases and unavailable-value behavior. Existing `rssKb` fields and all prior keys remain unchanged.
 - Validation: queued on exact commit; no test/build success claimed until Actions completes. Device/live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
 - Xray Package 4 remains active; later cores stay blocked until Xray completion.
+
+
+## Session 058 — Repair Xray recovery test seam and Watchdog negative controls (2026-12-25)
+
+- Branch: `dev/xray-completion-20261218`; verified parent HEAD: `0e4be982a86f06981d51da3595cae8302bbe09a2`.
+- Production change: introduced a package-private `FailureRecorder` seam in `KingRecoveryQueue`; default behavior remains delegated to `KingResourceRegistry.recoveryFailed`. This allows deterministic storage-failure testing without subclassing the final registry class or weakening its finality.
+- Test harness: replaced the illegal final-class subclass with the injected recorder failure. Watchdog wiring checks now verify the cancellation/replacement operations are protected by `schedulerLock`, so both negative controls must detect removal of the lock.
+- Evidence from prior exact-head CI: Xray Plugin Import Regression run [51527095114](https://github.com/cafeeteriaa/King-vpn/actions/runs/51527095114) failed (552 tests, 12 failures, 3 skipped); the recovery mutation harness failed to compile because it subclassed final `KingResourceRegistry`, and both Watchdog negative controls failed to detect their mutations. Android CI [51527095012](https://github.com/cafeeteriaa/King-vpn/actions/runs/51527095012) failed at the source-repair guard. Xray Native Android Build [51527095084](https://github.com/cafeeteriaa/King-vpn/actions/runs/51527095084) succeeded.
+- Latest PR #169 Android CI [51608532334](https://github.com/cafeeteriaa/King-vpn/actions/runs/51608532334) still fails at the source-repair guard; its Python suite output includes one additional failing regression. That work remains separate and is not claimed validated here.
+- This commit is a focused repair of the demonstrated recovery-test compile defect and Watchdog guard blind spot. No protocol, engine, scanner, resource range, port, or IP Clean/NAT capability was removed or capped.
+- Validation for this commit: PENDING exact-head Actions. Device and live-network evidence remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- Xray Package 4 remains IN_PROGRESS; no later core started.
+
+### First next action
+Run exact-head Xray Plugin Import Regression and Android CI; inspect every remaining failure, fix only concrete production/test defects, and continue Package 4 recovery/resource integration. Do not start sing-box before all Xray packages and CORE AUDIT are complete.
