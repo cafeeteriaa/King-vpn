@@ -222,7 +222,8 @@ public final class KingXrayConcurrencyCheck {
         Thread failedStarter = new Thread(() -> a9.start(SESSION, 17));
         failedStarter.start();
         long queryDeadlineS9 = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (m.queryCalls < queriesBeforeS9 + 2 && System.nanoTime() < queryDeadlineS9) {
+        while ((m.queryCalls < queriesBeforeS9 + 2 || m.inFlight == 0)
+                && System.nanoTime() < queryDeadlineS9) {
             Thread.sleep(2L);
         }
         check(m.queryCalls >= queriesBeforeS9 + 2 && m.inFlight > 0,
