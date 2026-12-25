@@ -81,6 +81,14 @@ public final class KingSecureRegistryStore {
             lock(Status.MISSING_KEY, "no valid key: storage is locked and nothing was changed");
             return;
         }
+        // Complete an interrupted atomic replacement before deciding that the store is empty.
+        // This must happen only after a usable key is available: locked storage is never mutated.
+        try {
+            KingAtomicFile.recoverBackup(encFile);
+        } catch (IOException recoveryFailure) {
+            lock(Status.CORRUPT, "encrypted registry replacement recovery failed; recovery files were preserved");
+            return;
+        }
         if (legacyFile.exists()) {
             migration = KingStorageMigration.migrate(legacyFile, encStore(), stateFile);
             if (migration.status == KingStorageMigration.Status.FAILED) {

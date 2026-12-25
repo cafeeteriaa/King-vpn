@@ -131,6 +131,17 @@ public final class KingSecureRegistryCheck {
         addAndSave(s1, "two.example");
         check(s1.status() == KingSecureRegistryStore.Status.READY, "saved store is READY");
         check(!anyFileContains(d1, "one.example") && !anyFileContains(d1, UUID), "no plaintext on disk after save");
+        // Simulate process death after the previous target was moved to the atomic backup.
+        File interruptedTarget = new File(d1, "registry.enc");
+        File interruptedBackup = new File(d1, "registry.enc.bak");
+        check(interruptedTarget.renameTo(interruptedBackup), "simulate interrupted atomic replacement");
+        KingSecureRegistryStore recovered = open(d1, a, new File(d1, "legacy.txt"));
+        check(recovered.status() == KingSecureRegistryStore.Status.READY
+                        && recovered.registry().stats().total == 2,
+                "startup restores an interrupted replacement before treating storage as empty");
+        check(interruptedTarget.isFile() && !interruptedBackup.exists(),
+                "startup recovery restores the encrypted target and retires the backup");
+
         KingSecureRegistryStore r1 = open(d1, a, new File(d1, "legacy.txt"));
         check(r1.status() == KingSecureRegistryStore.Status.READY && r1.registry().stats().total == 2,
                 "reopen restores both records");
