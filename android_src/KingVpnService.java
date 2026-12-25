@@ -295,6 +295,21 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         out.put("appStorageTotalBytes", storageTotalBytes);
         out.put("appStorageAvailableBytes", storageAvailableBytes);
         out.put("appStorageValid", storageTotalBytes >= 0L && storageAvailableBytes >= 0L);
+        long nativeHeapAllocatedBytes = KingProcStats.INVALID;
+        long nativeHeapSizeBytes = KingProcStats.INVALID;
+        long nativeHeapFreeBytes = KingProcStats.INVALID;
+        try {
+            nativeHeapAllocatedBytes = android.os.Debug.getNativeHeapAllocatedSize();
+            nativeHeapSizeBytes = android.os.Debug.getNativeHeapSize();
+            nativeHeapFreeBytes = android.os.Debug.getNativeHeapFreeSize();
+        } catch (RuntimeException | LinkageError unavailable) {
+            // Native heap diagnostics are optional and must never affect VPN lifecycle.
+        }
+        out.put("nativeHeapAllocatedBytes", nativeHeapAllocatedBytes);
+        out.put("nativeHeapSizeBytes", nativeHeapSizeBytes);
+        out.put("nativeHeapFreeBytes", nativeHeapFreeBytes);
+        out.put("nativeHeapValid", nativeHeapAllocatedBytes >= 0L
+                && nativeHeapSizeBytes >= 0L && nativeHeapFreeBytes >= 0L);
         // Xray runtime evidence is separate from process-wide procfs counters. It is
         // diagnostic-only and never changes startup, selection, or recovery decisions.
         out.put("xrayRuntime", xrayCore.runtimeSnapshot());
