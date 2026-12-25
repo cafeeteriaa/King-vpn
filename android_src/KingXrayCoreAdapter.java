@@ -231,10 +231,14 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         } finally {
             publishLock.unlock();
         }
+        // Capture each state machine exactly once. Reading the summary fields separately
+        // could otherwise combine different lifecycle/backoff revisions in one snapshot.
+        java.util.Map<String, Object> lifecycleSnapshot = lifecycle.diagnosticsSnapshot();
+        java.util.Map<String, Object> backoffSnapshot = backoff.snapshot(clock.nowMs());
         java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
         out.put("coreId", id());
-        out.put("lifecycleState", lifecycleState());
-        out.put("lifecycle", lifecycle.diagnosticsSnapshot());
+        out.put("lifecycleState", lifecycleSnapshot.get("state"));
+        out.put("lifecycle", lifecycleSnapshot);
         out.put("listenerBound", listenerBound);
         out.put("nativeControllerInitialized", nativeControllerInitialized);
         out.put("pendingNativeOps", pendingNativeOps());
@@ -247,8 +251,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("workersStarted", workersStarted());
         out.put("workersLaunchAccepted", workersLaunchAccepted.get());
         out.put("workerLaunchFailures", workerLaunchFailures.get());
-        out.put("restartFailures", restartFailures());
-        out.put("restartBackoff", backoff.snapshot(clock.nowMs()));
+        out.put("restartFailures", backoffSnapshot.get("consecutiveFailures"));
+        out.put("restartBackoff", backoffSnapshot);
         out.put("queryTimeouts", queryTimeouts.get());
         out.put("queryFailures", queryFailures.get());
         out.put("startTimeouts", startTimeouts.get());

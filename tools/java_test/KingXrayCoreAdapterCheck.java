@@ -136,6 +136,13 @@ public final class KingXrayCoreAdapterCheck {
         try { initialLifecycle.put("state", "RUNNING"); }
         catch (UnsupportedOperationException expected) { lifecycleSnapshotImmutable = true; }
         check(lifecycleSnapshotImmutable, "lifecycle evidence snapshot is immutable");
+        check(initialRuntime.get("lifecycleState").equals(initialLifecycle.get("state")),
+                "top-level lifecycle state is sourced from the same immutable lifecycle revision");
+        java.util.Map<?, ?> initialBackoffForCoherence =
+                (java.util.Map<?, ?>) initialRuntime.get("restartBackoff");
+        check(initialRuntime.get("restartFailures").equals(
+                        initialBackoffForCoherence.get("consecutiveFailures")),
+                "top-level restart failure count is sourced from the same immutable backoff revision");
         check(Boolean.TRUE.equals(initialRuntime.get("nativeControllerInitialized"))
                         && ((Long) initialRuntime.get("verifiedStops")) == 0L,
                 "runtime snapshot distinguishes process controller readiness from service listener ownership");
