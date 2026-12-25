@@ -121,6 +121,35 @@ class XrayAarVerificationTest(unittest.TestCase):
         self.assertEqual(result["legacy_jni_export_count"], 0)
         self.assertEqual(len(result["sha256"]), 64)
 
+    def test_verifies_pinned_build_provenance_against_artifact_bytes(self):
+        make_aar(self.aar)
+        import hashlib
+        import json
+        provenance = self.root / "xray-build-provenance.json"
+        provenance.write_text(json.dumps({
+            "artifact": self.aar.name,
+            "artifact_size_bytes": self.aar.stat().st_size,
+            "artifact_sha256": hashlib.sha256(self.aar.read_bytes()).hexdigest(),
+            "xray_source_commit": "d0c6c4ae1b09c912070c8288bd0dbcc2e492ac29",
+            "gomobile_version": "v0.1.12",
+            "go_version": "go version go1.27.0 linux/amd64",
+            "go_version_pin": "1.27.0",
+            "android_ndk_revision": "28.2.13676358",
+            "target": "android/arm64",
+            "android_api": 24,
+            "java_package": "org.kingvpn.xray",
+        }), encoding="utf-8")
+        result = verify_aar(self.aar, provenance)
+        self.assertTrue(result["provenance_verified"])
+        self.assertEqual(result["xray_source_commit"], "d0c6c4ae1b09c912070c8288bd0dbcc2e492ac29")
+
+    def test_rejects_provenance_for_different_artifact(self):
+        make_aar(self.aar)
+        provenance = self.root / "xray-build-provenance.json"
+        provenance.write_text('{"artifact": "other.aar"}', encoding="utf-8")
+        with self.assertRaisesRegex(VerificationError, "provenance mismatch for artifact"):
+            verify_aar(self.aar, provenance)
+
     def test_accepts_nobits_section_without_file_backing(self):
         make_aar(self.aar, include_nobits=True)
         result = verify_aar(self.aar)

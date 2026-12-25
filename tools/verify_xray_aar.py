@@ -96,7 +96,7 @@ def exported_elf_symbols(data: bytes) -> tuple[str, ...]:
     return tuple(result)
 
 
-def verify_aar(path: Path) -> dict[str, object]:
+def verify_aar(path: Path, provenance_path: Path | None = None) -> dict[str, object]:
     path = Path(path)
     if not path.is_file() or path.stat().st_size == 0:
         raise VerificationError(f"AAR is missing or empty: {path}")
@@ -156,7 +156,7 @@ def verify_aar(path: Path) -> dict[str, object]:
     if legacy_symbols:
         raise VerificationError("ARM64 library exports legacy go.Seq JNI symbols: " + ", ".join(legacy_symbols[:5]))
 
-    return {
+    result = {
         "status": "PASS",
         "file": path.name,
         "size_bytes": path.stat().st_size,
@@ -173,14 +173,48 @@ def verify_aar(path: Path) -> dict[str, object]:
         "geo_assets": {"geoip.dat": len(geoip_bytes), "geosite.dat": len(geosite_bytes)},
         "scope": "structural/package/ABI verification; not Android runtime verification",
     }
+    if provenance_path is not None:
+        try:
+            provenance = json.loads(Path(provenance_path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise VerificationError(f"Unable to read Xray build provenance: {error}") from error
+        expected = {
+            "artifact": path.name,
+            "artifact_size_bytes": path.stat().st_size,
+            "artifact_sha256": result["sha256"],
+            "gomobile_version": "v0.1.12",
+            "go_version_pin": "1.27.0",
+            "android_ndk_revision": "28.2.13676358",
+            "target": "android/arm64",
+            "android_api": 24,
+            "java_package": "org.kingvpn.xray",
+        }
+        for key, value in expected.items():
+            if provenance.get(key) != value:
+                raise VerificationError(
+                    f"Xray build provenance mismatch for {key}: "
+                    f"expected {value!r}, received {provenance.get(key)!r}"
+                )
+        source_commit = provenance.get("xray_source_commit")
+        if not isinstance(source_commit, str) or len(source_commit) != 40 or any(
+            char not in "0123456789abcdef" for char in source_commit
+        ):
+            raise VerificationError("Xray build provenance has an invalid source commit")
+        go_version = provenance.get("go_version")
+        if not isinstance(go_version, str) or "go1.27.0" not in go_version:
+            raise VerificationError("Xray build provenance has an unexpected Go toolchain")
+        result["provenance_verified"] = True
+        result["xray_source_commit"] = source_commit
+    return result
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("aar", type=Path)
     parser.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    parser.add_argument("--provenance", type=Path, help="verify the adjacent pinned-build provenance JSON")
     args = parser.parse_args()
-    result = verify_aar(args.aar)
+    result = verify_aar(args.aar, args.provenance)
     if args.json:
         print(json.dumps(result, sort_keys=True, indent=2))
     else:

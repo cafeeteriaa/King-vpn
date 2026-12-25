@@ -148,7 +148,7 @@ jobs:
           unzip -p "$AAR" jni/arm64-v8a/libgojni.so > "$SO"
           READELF="$(command -v llvm-readelf || command -v readelf)"
           "$READELF" --dyn-syms --wide "$SO" | awk '$NF ~ /^Java_(org_kingvpn_xray_go_Seq_|go_Seq_)/ { print }'
-          python3 tools/verify_xray_aar.py "$AAR" --json | tee "$RUNNER_TEMP/xray-aar-verification.json"
+          python3 tools/verify_xray_aar.py "$AAR" --provenance "$RUNNER_TEMP/king-native-libs/xray-build-provenance.json" --json | tee "$RUNNER_TEMP/xray-aar-verification.json"
           sha256sum "$AAR" | tee "$RUNNER_TEMP/xray-aar-sha256.txt"
 
       - name: Upload Xray native AAR
