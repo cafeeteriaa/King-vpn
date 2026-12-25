@@ -12,6 +12,8 @@ class AndroidKeystoreProviderContract(unittest.TestCase):
         self.assertIn("KeyProperties.ENCRYPTION_PADDING_NONE", source)
         self.assertIn(".setKeySize(256)", source)
         self.assertIn("KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT", source)
+        self.assertIn("private static final Object KEY_LOCK", source)
+        self.assertIn("synchronized (KEY_LOCK)", source)
         self.assertNotIn("SharedPreferences", source)
         self.assertNotIn("FileOutputStream", source)
 
