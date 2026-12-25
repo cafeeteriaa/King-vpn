@@ -36,7 +36,7 @@ public final class KingProcessTelemetryCheck {
     public static void main(String[] args) {
         Fixture f = new Fixture();
         f.files.put("/proc/self/stat", stat(100, 50));
-        f.files.put("/proc/self/status", "Name:\tkingvpn\nVmRSS:\t512 kB\nThreads:\t7\n");
+        f.files.put("/proc/self/status", "Name:\tkingvpn\nVmRSS:\t512 kB\nVmSize:\t4096 kB\nVmHWM:\t768 kB\nVmSwap:\t32 kB\nThreads:\t7\n");
         f.links.put("/proc/self/fd/0", "/dev/null");
         f.links.put("/proc/self/fd/1", "socket:[12345]");
         f.links.put("/proc/self/fd/2", "/dev/ashmem");
@@ -45,6 +45,9 @@ public final class KingProcessTelemetryCheck {
         KingProcessTelemetry.Snapshot first = telemetry.sample(f, 1000L, 100L);
         check(first.cpuPercent == KingProcStats.INVALID, "first CPU sample must be invalid");
         check(first.rssKb == 512L, "RSS parsed");
+        check(first.virtualSizeKb == 4096L, "virtual address-space size parsed");
+        check(first.peakRssKb == 768L, "peak resident memory parsed");
+        check(first.swapKb == 32L, "process swap usage parsed");
         check(first.threadCount == 7L, "thread count parsed");
         check(first.openFdCount == 3L, "FD count includes numeric descriptors");
         check(first.socketFdCount == 1L, "socket FD count parsed");
@@ -76,6 +79,11 @@ public final class KingProcessTelemetryCheck {
         check(unavailable.openFdCount == KingProcStats.INVALID, "unavailable FD listing is invalid");
         check(telemetry.latest() == unavailable, "latest snapshot is published atomically");
 
+        check(KingProcStats.vmSizeKb("VmSize: 1 kB\n") == 1L, "single-kilobyte virtual size accepted");
+        check(KingProcStats.vmSwapKb("VmSwap: malformed kB\n") == KingProcStats.INVALID,
+                "malformed swap telemetry remains invalid");
+        check(KingProcStats.vmPeakRssKb("VmHWM: 999\n") == KingProcStats.INVALID,
+                "missing memory unit remains invalid");
         System.out.println("KingProcessTelemetryCheck: " + assertions + " assertions passed");
     }
 }

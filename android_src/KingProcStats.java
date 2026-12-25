@@ -64,11 +64,19 @@ public final class KingProcStats {
     }
 
     /** Returns VmRSS in kB, or INVALID when the line is missing or malformed. */
-    public static long vmRssKb(String procStatus) {
+    public static long vmRssKb(String procStatus) { return statusKb(procStatus, "VmRSS:"); }
+    /** Returns virtual address-space size (VmSize) in kB. */
+    public static long vmSizeKb(String procStatus) { return statusKb(procStatus, "VmSize:"); }
+    /** Returns peak resident set size (VmHWM) in kB. */
+    public static long vmPeakRssKb(String procStatus) { return statusKb(procStatus, "VmHWM:"); }
+    /** Returns swapped process memory (VmSwap) in kB. */
+    public static long vmSwapKb(String procStatus) { return statusKb(procStatus, "VmSwap:"); }
+
+    private static long statusKb(String procStatus, String key) {
         if (procStatus == null) return INVALID;
-        for (String line : procStatus.split("\n")) {
-            if (!line.startsWith("VmRSS:")) continue;
-            String rest = line.substring("VmRSS:".length()).trim();
+        for (String line : procStatus.split("\\n")) {
+            if (!line.startsWith(key)) continue;
+            String rest = line.substring(key.length()).trim();
             if (!rest.endsWith(" kB")) return INVALID;
             return parseNonNegative(rest.substring(0, rest.length() - 3).trim());
         }

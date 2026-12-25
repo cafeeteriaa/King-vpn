@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE_ASSERTIONS = 14
+BASELINE_ASSERTIONS = 20
 
 
 class ProcessTelemetryJvmTest(unittest.TestCase):

@@ -39,17 +39,24 @@ public final class KingProcessTelemetry {
         public final long observedAtMs;
         public final double cpuPercent;
         public final long rssKb;
+        public final long virtualSizeKb;
+        public final long peakRssKb;
+        public final long swapKb;
         public final long threadCount;
         /** Point-in-time count of numeric entries under /proc/self/fd; may be unavailable. */
         public final long openFdCount;
         /** Number of this process's descriptors whose procfs target is socket:[inode]. */
         public final long socketFdCount;
 
-        Snapshot(long observedAtMs, double cpuPercent, long rssKb, long threadCount,
+        Snapshot(long observedAtMs, double cpuPercent, long rssKb, long virtualSizeKb,
+                 long peakRssKb, long swapKb, long threadCount,
                  long openFdCount, long socketFdCount) {
             this.observedAtMs = observedAtMs;
             this.cpuPercent = cpuPercent;
             this.rssKb = rssKb;
+            this.virtualSizeKb = virtualSizeKb;
+            this.peakRssKb = peakRssKb;
+            this.swapKb = swapKb;
             this.threadCount = threadCount;
             this.openFdCount = openFdCount;
             this.socketFdCount = socketFdCount;
@@ -57,6 +64,7 @@ public final class KingProcessTelemetry {
 
         public static Snapshot empty() {
             return new Snapshot(0L, KingProcStats.INVALID, KingProcStats.INVALID,
+                    KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID,
                     KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID);
         }
     }
@@ -72,11 +80,15 @@ public final class KingProcessTelemetry {
         if (reader == null || nowMs <= 0L ||
                 (previousAtMs > 0L && nowMs <= previousAtMs)) {
             latest = new Snapshot(Math.max(0L, nowMs), KingProcStats.INVALID, KingProcStats.INVALID,
+                    KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID,
                     KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID);
             return latest;
         }
         long ticks = KingProcStats.INVALID;
         long rss = KingProcStats.INVALID;
+        long virtualSize = KingProcStats.INVALID;
+        long peakRss = KingProcStats.INVALID;
+        long swap = KingProcStats.INVALID;
         long threads = KingProcStats.INVALID;
         long openFds = KingProcStats.INVALID;
         long sockets = KingProcStats.INVALID;
@@ -85,6 +97,9 @@ public final class KingProcessTelemetry {
         try {
             String status = reader.read("/proc/self/status");
             rss = KingProcStats.vmRssKb(status);
+            virtualSize = KingProcStats.vmSizeKb(status);
+            peakRss = KingProcStats.vmPeakRssKb(status);
+            swap = KingProcStats.vmSwapKb(status);
             threads = KingProcStats.threadCount(status);
         } catch (IOException | RuntimeException ignored) { /* unavailable is not zero */ }
         try {
@@ -102,7 +117,7 @@ public final class KingProcessTelemetry {
             previousTicks = ticks;
             previousAtMs = nowMs;
         }
-        latest = new Snapshot(nowMs, cpu, rss, threads, openFds, sockets);
+        latest = new Snapshot(nowMs, cpu, rss, virtualSize, peakRss, swap, threads, openFds, sockets);
         return latest;
     }
 
