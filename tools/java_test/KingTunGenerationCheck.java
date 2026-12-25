@@ -6,7 +6,10 @@ import com.kingvpn.king_vpn.KingTunReleaseRetry.Action;
 import com.kingvpn.king_vpn.KingTunReleaseRetry.State;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -124,6 +127,24 @@ public final class KingTunGenerationCheck {
         check(g1 != g2 && g2 > g1, "new generation after recreation has a larger unique id");
         check(L.isLive(g1) && L.isLive(g2), "both generations live before any destroy");
         check(!L.isLive(999L), "unknown generation is not live");
+
+        // Concurrent service creation must never issue a duplicate or sentinel generation.
+        final KingTunGenerationLedger concurrentOpen = new KingTunGenerationLedger();
+        final Set<Long> issued = Collections.synchronizedSet(new HashSet<Long>());
+        final AtomicInteger duplicateIds = new AtomicInteger();
+        Thread[] openers = new Thread[8];
+        for (int n = 0; n < openers.length; n++) {
+            openers[n] = new Thread(() -> {
+                for (int k = 0; k < 500; k++) {
+                    long id = concurrentOpen.open();
+                    if (id <= 0L || !issued.add(id)) duplicateIds.incrementAndGet();
+                }
+            });
+            openers[n].start();
+        }
+        for (Thread opener : openers) opener.join();
+        check(issued.size() == 4_000 && duplicateIds.get() == 0,
+                "4,000 concurrent opens issue unique positive generation IDs");
 
         // ---- 1b. Generation IDs never wrap through the zero/unowned sentinel.
         KingTunGenerationLedger exhausted = new KingTunGenerationLedger();
