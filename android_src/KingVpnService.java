@@ -338,6 +338,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         out.put("enabled", selectionOwner.isEnabled());
         out.put("decisionPath", false);
         out.put("storeStatus", selectionStoreStatus);
+        KingSecureRegistryStore store = selectionStore;
+        out.put("storeReason", store == null ? null : store.reason());
+        out.put("skippedStoredRecords", store == null ? 0 : store.skipped());
         out.put("encryptedStoreAvailable", selectionStore != null
                 && (selectionStore.status() == KingSecureRegistryStore.Status.READY
                 || selectionStore.status() == KingSecureRegistryStore.Status.EMPTY));
