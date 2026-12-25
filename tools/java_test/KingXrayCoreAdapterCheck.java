@@ -114,6 +114,9 @@ public final class KingXrayCoreAdapterCheck {
         try { initialRuntime.put("lifecycleState", "RUNNING"); }
         catch (UnsupportedOperationException expected) { runtimeSnapshotImmutable = true; }
         check(runtimeSnapshotImmutable, "runtime snapshot cannot be mutated by diagnostics consumers");
+        check(Boolean.TRUE.equals(initialRuntime.get("nativeControllerInitialized"))
+                        && ((Long) initialRuntime.get("verifiedStops")) == 0L,
+                "runtime snapshot distinguishes process controller readiness from service listener ownership");
         check(fresh.start(session, 17), "fresh start succeeds");
         java.util.Map<String, Object> runningRuntime = fresh.runtimeSnapshot();
         check(Boolean.TRUE.equals(runningRuntime.get("listenerBound"))
@@ -125,6 +128,10 @@ public final class KingXrayCoreAdapterCheck {
         check(fresh.lifecycleState().equals("RUNNING"), "refused start leaves RUNNING intact");
         fresh.stop();
         check(fresh.lifecycleState().equals("STOPPED"), "stop verified by fresh state query is STOPPED");
+        java.util.Map<String, Object> stoppedRuntime = fresh.runtimeSnapshot();
+        check(((Long) stoppedRuntime.get("verifiedStops")) == 1L
+                        && ((Long) stoppedRuntime.get("stopTimeouts")) == 0L,
+                "only a completed native stop plus fresh state evidence increments verified stop telemetry");
 
         check(fresh.start(session, 17), "restart after verified stop");
         m.stopThrows = true;
@@ -155,6 +162,10 @@ public final class KingXrayCoreAdapterCheck {
         m.startResult = true;
         check(fresh.start(session, 17), "start allowed after FAILED");
         check(fresh.lifecycleState().equals("RUNNING"), "RUNNING after FAILED recovery");
+        java.util.Map<String, Object> failureRuntime = fresh.runtimeSnapshot();
+        check(((Long) failureRuntime.get("nativeStartFailures")) >= 1L
+                        && ((Long) failureRuntime.get("nativeStopFailures")) >= 1L,
+                "native start and stop failures are independently observable");
         fresh.stop();
 
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
