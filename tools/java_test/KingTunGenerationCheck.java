@@ -151,6 +151,9 @@ public final class KingTunGenerationCheck {
         check(Boolean.TRUE.equals(orphanOwnership.get("orphanedTun"))
                         && Boolean.TRUE.equals(orphanOwnership.get("generationLive")),
                 "destroyed generation remains visible as live orphan while it owns TUN/core");
+        check(Boolean.TRUE.equals(orphanOwnership.get("generationDestroyed"))
+                        && Boolean.TRUE.equals(orphanOwnership.get("orphanedNativeCore")),
+                "destroyed native-core ownership is independently visible until verified stop");
 
         // Concurrent service creation must never issue a duplicate or sentinel generation.
         final KingTunGenerationLedger concurrentOpen = new KingTunGenerationLedger();

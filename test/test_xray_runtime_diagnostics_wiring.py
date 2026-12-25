@@ -22,7 +22,8 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
         self.assertIn('out.put("tunOwnership", LEDGER.snapshot(generation))', SERVICE)
         ledger = (ROOT / "android_src/KingTunGenerationLedger.java").read_text(encoding="utf-8")
         for field in ("generationLive", "tunOwner", "nativeOwner", "nativeState",
-                      "ownsTun", "ownsNativeCore", "orphanedTun", "nativeHeldByOther",
+                      "ownsTun", "ownsNativeCore", "orphanedTun", "orphanedNativeCore",
+                      "generationDestroyed", "nativeHeldByOther",
                       "mayAttemptRelease"):
             self.assertIn('out.put("' + field + '"', ledger)
         self.assertIn("Collections.unmodifiableMap(out)", ledger)
