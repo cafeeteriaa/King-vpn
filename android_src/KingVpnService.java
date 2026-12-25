@@ -308,17 +308,27 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         out.put("merged", ingest.merged);
         out.put("rejected", ingest.rejected);
         Map<String, Object> folders = new LinkedHashMap<>();
+        long observedAtMs = android.os.SystemClock.elapsedRealtime();
+        Map<KingResourceRegistry.Kind, KingResourceRegistry.FolderStats> health =
+                selectionOwner.folderHealth("xray", observedAtMs);
         for (KingResourceRegistry.Kind kind : KingResourceRegistry.Kind.values()) {
-            KingResourceRegistry.FolderStats stats = selectionOwner.folderStats(
-                    "xray", kind, android.os.SystemClock.elapsedRealtime());
+            KingResourceRegistry.FolderStats stats = health.get(kind);
+            if (stats == null) continue;
             Map<String, Object> counts = new LinkedHashMap<>();
             counts.put("total", stats.total);
             counts.put("selectable", stats.selectable);
             counts.put("verified", stats.verified);
             counts.put("unverified", stats.unverified);
             counts.put("failed", stats.failed);
+            counts.put("expired", stats.expired);
+            counts.put("discovered", stats.discovered);
+            counts.put("pendingVerification", stats.pendingVerification);
+            counts.put("degraded", stats.degraded);
+            counts.put("temporarilyFailed", stats.temporarilyFailed);
+            counts.put("recoveryPending", stats.recoveryPending);
             folders.put(kind.name(), counts);
         }
+        out.put("observedAtMs", observedAtMs);
         out.put("folders", folders);
         return out;
     }
