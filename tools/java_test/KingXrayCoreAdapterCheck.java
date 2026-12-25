@@ -186,6 +186,25 @@ public final class KingXrayCoreAdapterCheck {
                 "native start and stop failures are independently observable");
         fresh.stop();
 
+        // A worker-start failure is distinct from a native operation failure: no native
+        // call ran, pending accounting is rolled back, and diagnostics expose the launch fault.
+        KingXrayCoreAdapter launchFailure = new KingXrayCoreAdapter(
+                service, listener, () -> 9_000_000L, 30_000L, 15_000L, 5_000L,
+                new KingXrayCoreAdapter.WorkerStarter() {
+                    @Override public void start(Thread worker) {
+                        throw new IllegalStateException("synthetic worker launch rejection");
+                    }
+                });
+        boolean workerLaunchRejected = false;
+        try { launchFailure.isRunning(); }
+        catch (IllegalStateException expected) { workerLaunchRejected = true; }
+        java.util.Map<String, Object> launchFailureRuntime = launchFailure.runtimeSnapshot();
+        check(workerLaunchRejected, "worker launch rejection is surfaced to the caller");
+        check(((Long) launchFailureRuntime.get("workerLaunchFailures")) == 1L
+                        && ((Integer) launchFailureRuntime.get("pendingNativeOps")) == 0,
+                "worker launch failure is counted and pending-native accounting is rolled back");
+        check(((Integer) launchFailureRuntime.get("workersStarted")) == 1,
+                "workersStarted retains its attempted-thread accounting semantics");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
