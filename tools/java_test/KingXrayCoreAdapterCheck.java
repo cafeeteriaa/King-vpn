@@ -81,12 +81,13 @@ public final class KingXrayCoreAdapterCheck {
         check(adapter.diagnostic().contains("native bridge missing"), "JNI linkage failure retained");
         manager.throwOnStart = false;
 
+        long queryFailuresBeforeExplicit = (Long) adapter.runtimeSnapshot().get("queryFailures");
         manager.runningThrows = true;
         boolean stateFailureSurfaced = false;
         try { adapter.isRunning(); } catch (UnsatisfiedLinkError expected) { stateFailureSurfaced = true; }
         check(stateFailureSurfaced, "running-state failure must not be reported as stopped");
-        check(((Long) adapter.runtimeSnapshot().get("queryFailures")) == 1L,
-                "native state query failure is counted independently from query deadline expiry");
+        check(((Long) adapter.runtimeSnapshot().get("queryFailures")) == queryFailuresBeforeExplicit + 1L,
+                "each native state query failure is counted independently from query deadline expiry");
         check(adapter.diagnostic().contains("running-state query failed"), "running-state failure diagnosed");
         manager.runningThrows = false;
         check(adapter.isRunning() == manager.running, "running state readable again after recovery");
