@@ -5,6 +5,7 @@ XRAY_COMMIT="d0c6c4ae1b09c912070c8288bd0dbcc2e492ac29"
 # This pinned native build is exercised independently by xray-native-build.yml.
 GOMOBILE_VERSION="v0.1.12"
 GO_VERSION="1.27.0"
+export XRAY_COMMIT GOMOBILE_VERSION GO_VERSION
 SRC="${RUNNER_TEMP:-/tmp}/king-xray-src"
 OUT="${RUNNER_TEMP:-/tmp}/king-native-libs"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
