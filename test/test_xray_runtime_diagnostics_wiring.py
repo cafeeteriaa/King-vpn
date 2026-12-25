@@ -9,7 +9,7 @@ SERVICE = (ROOT / "android_src/KingVpnService.java").read_text(encoding="utf-8")
 
 class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
     def test_adapter_exposes_immutable_runtime_snapshot(self):
-        for field in ("snapshotSchemaVersion", "snapshotCapturedAtMonotonicMs", "coreId", "lifecycleState", "listenerBound", "pendingNativeOps",
+        for field in ("snapshotSchemaVersion", "snapshotCapturedAtMonotonicMs", "coreId", "lifecycleState", "lifecycleStateRevision", "listenerBound", "pendingNativeOps",
                       "workersStarted", "workersLaunchAccepted", "workerLaunchFailures", "nativeStartInFlight", "nativeStopInFlight", "nativeQueryInFlight", "restartFailures", "queryTimeouts", "queryFailures", "startTimeouts", "stopTimeouts",
                       "nativeStartFailures", "nativeStopFailures", "verifiedStops",
                       "nativeCallCount", "nativeCallDurationTotalMs", "nativeCallDurationMaxMs",
@@ -21,6 +21,7 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)
         self.assertIn("java.util.Map<String, Object> lifecycleSnapshot = lifecycle.diagnosticsSnapshot()", ADAPTER)
         self.assertIn('out.put("lifecycleState", lifecycleSnapshot.get("state"))', ADAPTER)
+        self.assertIn('out.put("lifecycleStateRevision", lifecycleSnapshot.get("stateRevision"))', ADAPTER)
         self.assertIn('out.put("lifecycle", lifecycleSnapshot)', ADAPTER)
         self.assertIn('out.put("restartFailures", backoffSnapshot.get("consecutiveFailures"))', ADAPTER)
         self.assertIn('out.put("restartBackoff", backoffSnapshot)', ADAPTER)

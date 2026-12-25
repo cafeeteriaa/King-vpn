@@ -121,6 +121,7 @@ public final class KingXrayCoreAdapterCheck {
                 "runtime snapshot publishes a versioned monotonic capture timestamp");
         check("xray".equals(initialRuntime.get("coreId"))
                         && "IDLE".equals(initialRuntime.get("lifecycleState"))
+                        && ((Long) initialRuntime.get("lifecycleStateRevision")) == 0L
                         && Boolean.FALSE.equals(initialRuntime.get("listenerBound"))
                         && ((Integer) initialRuntime.get("pendingNativeOps")) == 0,
                 "runtime snapshot reports truthful initial Xray ownership and lifecycle");
@@ -169,6 +170,7 @@ public final class KingXrayCoreAdapterCheck {
         java.util.Map<String, Object> runningRuntime = fresh.runtimeSnapshot();
         check(Boolean.TRUE.equals(runningRuntime.get("listenerBound"))
                         && "RUNNING".equals(runningRuntime.get("lifecycleState"))
+                        && ((Long) runningRuntime.get("lifecycleStateRevision")) == 2L
                         && ((Integer) runningRuntime.get("workersStarted")) >= 1,
                 "runtime snapshot reflects bound listener, committed start and native worker evidence");
         check(((Long) runningRuntime.get("nativeCallCount")) >= 2L,
