@@ -67,8 +67,12 @@ public final class KingXrayCoreAdapterCheck {
         check(!manager.running, "stop clears native running state");
 
         manager.startResult = false;
+        long nativeStartFailuresBeforeFalse = (Long) adapter.runtimeSnapshot().get("nativeStartFailures");
         check(!adapter.start(session, 17), "native false result propagated");
         check(adapter.diagnostic().contains("returned false"), "false start diagnosed");
+        check(((Long) adapter.runtimeSnapshot().get("nativeStartFailures"))
+                        == nativeStartFailuresBeforeFalse + 1L,
+                "native false start result increments native start failure telemetry");
 
         manager.runningThrows = true;
         int startsBeforeStateFail = manager.startCalls;

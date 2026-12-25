@@ -485,6 +485,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 lastDiagnostic = "Xray start cancelled by stop; native teardown owned by stop";
                 return false;
             }
+            incrementSaturated(nativeStartFailures);
             return failedStart(attempt, "Xray native startCore returned false", true);
         } catch (TimeoutException timeout) {
             incrementSaturated(startTimeouts);
