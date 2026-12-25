@@ -161,6 +161,10 @@ public final class KingXrayCoreAdapterCheck {
         check(Boolean.TRUE.equals(initialRuntime.get("nativeControllerInitialized"))
                         && ((Long) initialRuntime.get("verifiedStops")) == 0L,
                 "runtime snapshot distinguishes process controller readiness from service listener ownership");
+        check(((Long) initialRuntime.get("startRequests")) == 0L
+                        && ((Long) initialRuntime.get("stopRequests")) == 0L
+                        && ((Long) initialRuntime.get("stateQueryRequests")) == 0L,
+                "runtime snapshot starts with zero public lifecycle request counters");
         check(((Long) initialRuntime.get("startDeadlineMs")) == 30_000L
                         && ((Long) initialRuntime.get("stopDeadlineMs")) == 15_000L
                         && ((Long) initialRuntime.get("queryDeadlineMs")) == 5_000L,
@@ -184,6 +188,9 @@ public final class KingXrayCoreAdapterCheck {
                         && ((Long) runningRuntime.get("lifecycleStateRevision")) == 2L
                         && ((Integer) runningRuntime.get("workersStarted")) >= 1,
                 "runtime snapshot reflects bound listener, committed start and native worker evidence");
+        check(((Long) runningRuntime.get("startRequests")) == 1L
+                        && ((Long) runningRuntime.get("stateQueryRequests")) >= 1L,
+                "public start and state-query requests are counted independently of native calls");
         check(((Long) runningRuntime.get("nativeCallCount")) >= 2L,
                 "native call telemetry includes pre-start query and successful start");
         check(((Long) runningRuntime.get("nativeCallDurationTotalMs"))
@@ -201,6 +208,8 @@ public final class KingXrayCoreAdapterCheck {
         check(!fresh.start(session, 17), "start while RUNNING refused");
         check(fresh.lifecycleState().equals("RUNNING"), "refused start leaves RUNNING intact");
         fresh.stop();
+        check(((Long) fresh.runtimeSnapshot().get("stopRequests")) == 1L,
+                "stop request telemetry records host stop invocations");
         check(fresh.lifecycleState().equals("STOPPED"), "stop verified by fresh state query is STOPPED");
         java.util.Map<String, Object> stoppedRuntime = fresh.runtimeSnapshot();
         check(((Long) stoppedRuntime.get("verifiedStops")) == 1L

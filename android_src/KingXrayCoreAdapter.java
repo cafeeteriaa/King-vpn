@@ -82,6 +82,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final java.util.concurrent.atomic.AtomicLong nativeStartFailures = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeStopFailures = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong verifiedStops = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong startRequests = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong stopRequests = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong stateQueryRequests = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeCallCount = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeCallDurationTotalMs = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeCallDurationMaxMs = new java.util.concurrent.atomic.AtomicLong();
@@ -265,6 +268,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("nativeStartFailures", nativeStartFailures.get());
         out.put("nativeStopFailures", nativeStopFailures.get());
         out.put("verifiedStops", verifiedStops.get());
+        out.put("startRequests", startRequests.get());
+        out.put("stopRequests", stopRequests.get());
+        out.put("stateQueryRequests", stateQueryRequests.get());
         out.put("nativeCallCount", nativeCallCount.get());
         out.put("nativeCallDurationTotalMs", nativeCallDurationTotalMs.get());
         out.put("nativeCallDurationMaxMs", nativeCallDurationMaxMs.get());
@@ -398,6 +404,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
      */
     @Override
     public boolean isRunning() {
+        incrementSaturated(stateQueryRequests);
         FutureTask<Boolean> query;
         // Query admission shares the publication lock with start/stop. This closes the
         // check-then-launch race where a query could begin after stop had claimed the
@@ -461,6 +468,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
 
     @Override
     public boolean start(KingCoreSession session, int tunFd) {
+        incrementSaturated(startRequests);
         if (session == null || session.config == null || session.config.trim().isEmpty()) {
             lastDiagnostic = "Xray start refused: empty core session/config";
             return false;
@@ -638,6 +646,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
 
     @Override
     public void stop() {
+        incrementSaturated(stopRequests);
         stopLock.lock();
         try {
             final long untilNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(stopDeadlineMs);
