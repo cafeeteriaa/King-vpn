@@ -11,9 +11,14 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
     def test_adapter_exposes_immutable_runtime_snapshot(self):
         for field in ("coreId", "lifecycleState", "listenerBound", "pendingNativeOps",
                       "workersStarted", "workerLaunchFailures", "nativeStartInFlight", "nativeStopInFlight", "nativeQueryInFlight", "restartFailures", "queryTimeouts", "queryFailures", "startTimeouts", "stopTimeouts",
-                      "nativeStartFailures", "nativeStopFailures", "verifiedStops", "diagnostic"):
+                      "nativeStartFailures", "nativeStopFailures", "verifiedStops",
+                      "nativeCallCount", "nativeCallDurationTotalMs", "nativeCallDurationMaxMs",
+                      "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)
+        self.assertIn("final long startedAtNanos = System.nanoTime()", ADAPTER)
+        self.assertIn("nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max)", ADAPTER)
+        self.assertIn("nativeCallDurationTotalMs.updateAndGet", ADAPTER)
         self.assertIn("boolean listenerBound()", ADAPTER)
         self.assertIn('lastDiagnostic = describe("could not start native worker", startError)', ADAPTER)
 

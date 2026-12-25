@@ -81,6 +81,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final java.util.concurrent.atomic.AtomicLong nativeStartFailures = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeStopFailures = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong verifiedStops = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeCallCount = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeCallDurationTotalMs = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeCallDurationMaxMs = new java.util.concurrent.atomic.AtomicLong();
     private final Clock clock;
     private final WorkerStarter workerStarter;
     private final long startDeadlineMs;
@@ -239,6 +242,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("nativeStartFailures", nativeStartFailures.get());
         out.put("nativeStopFailures", nativeStopFailures.get());
         out.put("verifiedStops", verifiedStops.get());
+        out.put("nativeCallCount", nativeCallCount.get());
+        out.put("nativeCallDurationTotalMs", nativeCallDurationTotalMs.get());
+        out.put("nativeCallDurationMaxMs", nativeCallDurationMaxMs.get());
         out.put("diagnostic", diagnostic());
         return java.util.Collections.unmodifiableMap(out);
     }
@@ -254,9 +260,16 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private FutureTask<Boolean> wrap(final NativeCall call) {
         return new FutureTask<Boolean>(new Callable<Boolean>() {
             @Override public Boolean call() throws Exception {
+                final long startedAtNanos = System.nanoTime();
                 try {
                     return call.call();
                 } finally {
+                    final long elapsedNanos = Math.max(0L, System.nanoTime() - startedAtNanos);
+                    final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(elapsedNanos);
+                    incrementSaturated(nativeCallCount);
+                    nativeCallDurationTotalMs.updateAndGet(value ->
+                            Long.MAX_VALUE - value < elapsedMs ? Long.MAX_VALUE : value + elapsedMs);
+                    nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max);
                     pendingNative.decrementAndGet();
                 }
             }
