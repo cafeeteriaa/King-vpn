@@ -188,6 +188,21 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
 
     /** Restart backoff failure count, for diagnostics and tests. */
     int restartFailures() { return backoff.failures(); }
+    /** Whether this service instance currently owns the process-wide Xray listener binding. */
+    boolean listenerBound() { return listenerBound; }
+
+    /** Immutable point-in-time adapter diagnostics; unknown state is never coerced to stopped. */
+    java.util.Map<String, Object> runtimeSnapshot() {
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("coreId", id());
+        out.put("lifecycleState", lifecycleState());
+        out.put("listenerBound", listenerBound);
+        out.put("pendingNativeOps", pendingNativeOps());
+        out.put("workersStarted", workersStarted());
+        out.put("restartFailures", restartFailures());
+        out.put("diagnostic", diagnostic());
+        return java.util.Collections.unmodifiableMap(out);
+    }
 
     private static String describe(String prefix, Throwable failure) {
         String message = failure.getMessage();

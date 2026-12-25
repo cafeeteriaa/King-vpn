@@ -295,6 +295,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         out.put("appStorageTotalBytes", storageTotalBytes);
         out.put("appStorageAvailableBytes", storageAvailableBytes);
         out.put("appStorageValid", storageTotalBytes >= 0L && storageAvailableBytes >= 0L);
+        // Xray runtime evidence is separate from process-wide procfs counters. It is
+        // diagnostic-only and never changes startup, selection, or recovery decisions.
+        out.put("xrayRuntime", xrayCore.runtimeSnapshot());
         return out;
     }
 
