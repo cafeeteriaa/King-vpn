@@ -191,7 +191,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     /** Native calls issued and not yet returned (mutating and query, including timed-out ones). */
     int pendingNativeOps() { return pendingNative.get(); }
 
-    /** Number of native worker threads created by this adapter. */
+    /** Number of native worker launch attempts made by this adapter (including rejected launches). */
     int workersStarted() { return workersStarted.get(); }
 
     /** Restart backoff failure count, for diagnostics and tests. */
@@ -275,7 +275,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             incrementSaturated(workerLaunchFailures);
             pendingNative.decrementAndGet();
             task.cancel(false);
-            throw new IllegalStateException("could not start native worker", startError);
+            lastDiagnostic = describe("could not start native worker", startError);
+            throw new IllegalStateException(lastDiagnostic, startError);
         }
     }
 

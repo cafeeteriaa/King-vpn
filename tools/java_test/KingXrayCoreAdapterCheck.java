@@ -205,6 +205,8 @@ public final class KingXrayCoreAdapterCheck {
                 "worker launch failure is counted and pending-native accounting is rolled back");
         check(((Integer) launchFailureRuntime.get("workersStarted")) == 1,
                 "workersStarted retains its attempted-thread accounting semantics");
+        check(String.valueOf(launchFailureRuntime.get("diagnostic")).contains("worker"),
+                "worker launch rejection is retained in the runtime diagnostic snapshot");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

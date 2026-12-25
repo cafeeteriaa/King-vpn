@@ -15,6 +15,7 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
             self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)
         self.assertIn("boolean listenerBound()", ADAPTER)
+        self.assertIn('lastDiagnostic = describe("could not start native worker", startError)', ADAPTER)
 
     def test_service_exposes_xray_snapshot_without_changing_lifecycle(self):
         self.assertIn('out.put("xrayRuntime", xrayCore.runtimeSnapshot())', SERVICE)
