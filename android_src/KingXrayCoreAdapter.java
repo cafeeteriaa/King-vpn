@@ -247,6 +247,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("workersLaunchAccepted", workersLaunchAccepted.get());
         out.put("workerLaunchFailures", workerLaunchFailures.get());
         out.put("restartFailures", restartFailures());
+        out.put("restartBackoff", backoff.snapshot(clock.nowMs()));
         out.put("queryTimeouts", queryTimeouts.get());
         out.put("queryFailures", queryFailures.get());
         out.put("startTimeouts", startTimeouts.get());

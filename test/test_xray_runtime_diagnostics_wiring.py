@@ -19,6 +19,10 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
                       "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)
+        self.assertIn('out.put("restartBackoff", backoff.snapshot(clock.nowMs()))', ADAPTER)
+        for field in ("consecutiveFailures", "baseDelayMs", "maxDelayMs",
+                      "nextAllowedAtMs", "retryAfterMs", "lastFailureReason"):
+            self.assertIn('out.put("' + field + '"', (ROOT / "android_src/KingStartBackoff.java").read_text(encoding="utf-8"))
         self.assertIn("final long startedAtNanos = System.nanoTime()", ADAPTER)
         self.assertIn("nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max)", ADAPTER)
         self.assertIn("nativeCallDurationTotalMs.updateAndGet", ADAPTER)

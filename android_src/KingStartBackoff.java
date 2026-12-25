@@ -49,4 +49,16 @@ final class KingStartBackoff {
     synchronized int failures() { return consecutiveFailures; }
 
     synchronized String lastReason() { return lastReason; }
+
+    /** Immutable diagnostics captured under the same monitor as the policy state. */
+    synchronized java.util.Map<String, Object> snapshot(long nowMs) {
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("consecutiveFailures", consecutiveFailures);
+        out.put("baseDelayMs", BASE_MS);
+        out.put("maxDelayMs", MAX_MS);
+        out.put("nextAllowedAtMs", nextAllowedAtMs);
+        out.put("retryAfterMs", retryAfterMs(nowMs));
+        out.put("lastFailureReason", lastReason);
+        return java.util.Collections.unmodifiableMap(out);
+    }
 }

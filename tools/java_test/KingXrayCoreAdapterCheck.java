@@ -132,6 +132,17 @@ public final class KingXrayCoreAdapterCheck {
                         && ((Long) initialRuntime.get("stopDeadlineMs")) == 15_000L
                         && ((Long) initialRuntime.get("queryDeadlineMs")) == 5_000L,
                 "runtime snapshot exposes the effective native operation deadlines");
+        java.util.Map<?, ?> initialBackoff =
+                (java.util.Map<?, ?>) initialRuntime.get("restartBackoff");
+        check(((Integer) initialBackoff.get("consecutiveFailures")) == 0
+                        && ((Long) initialBackoff.get("retryAfterMs")) == 0L
+                        && ((Long) initialBackoff.get("baseDelayMs")) == KingStartBackoff.BASE_MS
+                        && ((Long) initialBackoff.get("maxDelayMs")) == KingStartBackoff.MAX_MS,
+                "runtime snapshot exposes the active restart-backoff policy without changing it");
+        boolean backoffSnapshotImmutable = false;
+        try { initialBackoff.put("retryAfterMs", 99L); }
+        catch (UnsupportedOperationException expected) { backoffSnapshotImmutable = true; }
+        check(backoffSnapshotImmutable, "restart-backoff diagnostics are immutable");
 
         check(fresh.start(session, 17), "fresh start succeeds");
         java.util.Map<String, Object> runningRuntime = fresh.runtimeSnapshot();
