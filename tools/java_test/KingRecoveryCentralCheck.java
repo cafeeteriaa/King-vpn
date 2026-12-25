@@ -187,6 +187,33 @@ public final class KingRecoveryCentralCheck {
         check(shortRejected, "short checkpoint key is rejected");
     }
 
+    private static void atomicBackupArchive(File dir) throws IOException {
+        File target = new File(dir, "atomic-state.chk");
+        File backup = new File(target.getPath() + ".bak");
+        write(target, "current-state");
+        write(backup, "previous-state");
+        KingAtomicFile.recoverBackup(target);
+        check("current-state".equals(read(target)), "backup archival never replaces a committed target");
+        check(!backup.exists(), "stale backup is retired after archival");
+        File[] firstArchives = dir.listFiles((d, name) -> name.startsWith("atomic-state.chk.bak.recovered."));
+        check(firstArchives != null && firstArchives.length == 1
+                        && "previous-state".equals(read(firstArchives[0])),
+                "stale backup content is preserved in a unique archive");
+
+        write(backup, "second-previous-state");
+        KingAtomicFile.recoverBackup(target);
+        File[] archives = dir.listFiles((d, name) -> name.startsWith("atomic-state.chk.bak.recovered."));
+        check(archives != null && archives.length == 2,
+                "successive backup recoveries never overwrite an earlier archive");
+        boolean preserved = false;
+        if (archives != null) {
+            for (File archive : archives) {
+                if ("second-previous-state".equals(read(archive))) preserved = true;
+            }
+        }
+        check(preserved, "second stale backup is independently preserved");
+    }
+
     private static void storageFailure() throws IOException {
         File parent = Files.createTempDirectory("king-recovery-storage").toFile();
         File checkpoint = new File(parent, "q.chk");
@@ -306,6 +333,7 @@ public final class KingRecoveryCentralCheck {
         try {
             singleOwner();
             authenticatedCheckpoint(dir);
+            atomicBackupArchive(dir);
             storageFailure();
             concurrency(dir);
             pipelineBudget();

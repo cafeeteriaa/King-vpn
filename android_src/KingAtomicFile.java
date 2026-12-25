@@ -85,8 +85,11 @@ final class KingAtomicFile {
     private static File nextArchive(File target) throws IOException {
         for (int i = 0; i < 1024; i++) {
             if (archiveSequence < Long.MAX_VALUE) archiveSequence++;
+            // The sequence is process-local; include a random cross-process component so two
+            // app processes recovering the same target cannot choose the same archive name.
             File candidate = new File(target.getPath() + ".bak.recovered."
-                    + System.currentTimeMillis() + "." + archiveSequence);
+                    + System.currentTimeMillis() + "." + archiveSequence + "."
+                    + java.util.UUID.randomUUID().toString().replace("-", ""));
             if (!candidate.exists()) return candidate;
         }
         throw new IOException("cannot allocate a unique replacement-backup archive name");
