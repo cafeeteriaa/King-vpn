@@ -281,9 +281,26 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         return prefix + ": " + message;
     }
 
-    /** Wraps a native call so that its pending count is released when the call really returns. */
+    /** A single accounting token prevents a launch race from decrementing pending twice. */
+    private final class NativeFutureTask extends FutureTask<Boolean> {
+        private final java.util.concurrent.atomic.AtomicBoolean pendingReleased;
+
+        NativeFutureTask(Callable<Boolean> call,
+                         java.util.concurrent.atomic.AtomicBoolean pendingReleased) {
+            super(call);
+            this.pendingReleased = pendingReleased;
+        }
+
+        void releasePending() {
+            if (pendingReleased.compareAndSet(false, true)) pendingNative.decrementAndGet();
+        }
+    }
+
+    /** Wraps a native call so pending accounting is released exactly once on every launch path. */
     private FutureTask<Boolean> wrap(final NativeCall call) {
-        return new FutureTask<Boolean>(new Callable<Boolean>() {
+        final java.util.concurrent.atomic.AtomicBoolean pendingReleased =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        return new NativeFutureTask(new Callable<Boolean>() {
             @Override public Boolean call() throws Exception {
                 final long startedAtNanos = System.nanoTime();
                 try {
@@ -303,10 +320,10 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                     nativeCallDurationTotalMs.updateAndGet(value ->
                             Long.MAX_VALUE - value < elapsedMs ? Long.MAX_VALUE : value + elapsedMs);
                     nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max);
-                    pendingNative.decrementAndGet();
+                    if (pendingReleased.compareAndSet(false, true)) pendingNative.decrementAndGet();
                 }
             }
-        });
+        }, pendingReleased);
     }
 
     /** Starts a wrapped call on its own daemon worker. The pending count rises here. */
@@ -320,7 +337,11 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             incrementSaturated(workersLaunchAccepted);
         } catch (Throwable startError) {
             incrementSaturated(workerLaunchFailures);
-            pendingNative.decrementAndGet();
+            if (task instanceof NativeFutureTask) {
+                ((NativeFutureTask) task).releasePending();
+            } else {
+                pendingNative.decrementAndGet();
+            }
             task.cancel(false);
             lastDiagnostic = describe("could not start native worker", startError);
             throw new IllegalStateException(lastDiagnostic, startError);

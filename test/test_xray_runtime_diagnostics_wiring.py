@@ -38,6 +38,9 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
         self.assertIn("final long startedAtNanos = System.nanoTime()", ADAPTER)
         self.assertIn("nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max)", ADAPTER)
         self.assertIn("nativeCallDurationTotalMs.updateAndGet", ADAPTER)
+        self.assertIn("private final class NativeFutureTask extends FutureTask<Boolean>", ADAPTER)
+        self.assertIn("pendingReleased.compareAndSet(false, true)", ADAPTER)
+        self.assertIn("((NativeFutureTask) task).releasePending()", ADAPTER)
         for field in ("startDeadlineMs", "stopDeadlineMs", "queryDeadlineMs"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn("boolean listenerBound()", ADAPTER)

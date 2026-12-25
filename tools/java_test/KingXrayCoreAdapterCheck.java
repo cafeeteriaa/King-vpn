@@ -274,6 +274,32 @@ public final class KingXrayCoreAdapterCheck {
                 "worker launch acceptance counts only workers accepted by the starter");
         check(String.valueOf(launchFailureRuntime.get("diagnostic")).contains("worker"),
                 "worker launch rejection is retained in the runtime diagnostic snapshot");
+        // A starter may publish the thread and then throw. Both the catch path and the
+        // worker's finally block must release the same pending token at most once.
+        KingXrayCoreAdapter startThenReject = new KingXrayCoreAdapter(
+                service, listener, () -> 9_100_000L, 30_000L, 15_000L, 5_000L,
+                new KingXrayCoreAdapter.WorkerStarter() {
+                    @Override public void start(Thread worker) {
+                        worker.start();
+                        throw new IllegalStateException("starter failed after thread start");
+                    }
+                });
+        boolean startThenRejectSurfaced = false;
+        try { startThenReject.isRunning(); }
+        catch (IllegalStateException expected) { startThenRejectSurfaced = true; }
+        long pendingDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+        while (startThenReject.pendingNativeOps() != 0 && System.nanoTime() < pendingDeadline) {
+            try { Thread.sleep(2L); } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError("interrupted while awaiting worker accounting", interrupted);
+            }
+        }
+        check(startThenRejectSurfaced, "starter exception after thread publication is surfaced");
+        check(startThenReject.pendingNativeOps() == 0,
+                "worker publication race releases pending-native accounting exactly once");
+        check(startThenReject.pendingNativeOps() >= 0,
+                "worker publication race never underflows pending-native accounting");
+
         // Diagnostic counters must remain non-negative at their numeric ceiling.
         try {
             java.lang.reflect.Field attemptsField = KingXrayCoreAdapter.class.getDeclaredField("workersStarted");
