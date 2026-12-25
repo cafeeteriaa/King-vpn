@@ -225,6 +225,17 @@ public final class KingXrayCoreAdapterCheck {
         m.running = false;
         check(fresh.start(session, 17), "fresh stopped evidence clears uncertain stop before restart");
         java.util.Map<String, Object> failureRuntime = fresh.runtimeSnapshot();
+        java.util.Map<?, ?> failureBackoff =
+                (java.util.Map<?, ?>) failureRuntime.get("restartBackoff");
+        check(((Integer) failureBackoff.get("consecutiveFailures")) >= 1
+                        && ((Long) failureBackoff.get("retryAfterMs")) >= 0L
+                        && !String.valueOf(failureBackoff.get("lastFailureReason")).isEmpty(),
+                "restart-backoff snapshot retains failure count, remaining delay and failure reason");
+        java.util.Map<?, ?> failedLifecycle =
+                (java.util.Map<?, ?>) failureRuntime.get("lifecycle");
+        check("RUNNING".equals(failedLifecycle.get("state"))
+                        && Boolean.FALSE.equals(failedLifecycle.get("canReleaseTun")),
+                "coherent lifecycle snapshot prevents TUN release while Xray is running");
         check(((Long) failureRuntime.get("nativeStartFailures")) >= 1L
                         && ((Long) failureRuntime.get("nativeStopFailures")) >= 1L,
                 "native start and stop failures are independently observable");
