@@ -22,6 +22,19 @@ public final class KingTunReleaseRetryCheck {
         // Idempotent request.
         KingTunReleaseRetry r = new KingTunReleaseRetry(window);
         check(r.state() == State.IDLE, "starts IDLE");
+        r.request(100L, "snapshot");
+        java.util.Map<String, Object> initialSnapshot = r.snapshot(100L);
+        check(((Long) initialSnapshot.get("windowMs")) == window,
+                "retry snapshot exposes its configured hard window");
+        check(((Long) initialSnapshot.get("startedAtMs")) == 100L
+                        && ((Long) initialSnapshot.get("deadlineAtMs")) == 100L + window,
+                "retry snapshot exposes cycle start and saturated deadline");
+        check(((Long) initialSnapshot.get("nextAtMs")) == 100L
+                        && ((Long) initialSnapshot.get("remainingWindowMs")) == window,
+                "retry snapshot exposes next due time and remaining window");
+        r.abandon("reset test setup");
+        r = new KingTunReleaseRetry(window);
+
         check(r.onAttempt(0L, true, true) == Action.NOOP, "attempt while IDLE is NOOP");
         check(r.request(1_000L, "stop failed"), "first request starts a cycle");
         check(!r.request(2_000L, "again"), "second request while pending is a no-op");

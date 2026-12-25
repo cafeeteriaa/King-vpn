@@ -62,8 +62,18 @@ final class KingTunReleaseRetry {
         out.put("pending", state == State.PENDING);
         out.put("cycle", cycle);
         out.put("attempts", attempts);
+        out.put("windowMs", windowMs);
+        out.put("startedAtMs", state == State.IDLE ? 0L : startedAtMs);
+        out.put("lastObservedAtMs", state == State.IDLE ? 0L : lastObservedAtMs);
+        out.put("nextAtMs", state == State.PENDING ? nextAtMs : 0L);
+        long deadlineAtMs = state == State.IDLE ? 0L
+                : KingDeadlineMath.addSaturated(startedAtMs, windowMs);
+        out.put("deadlineAtMs", deadlineAtMs);
+        long observedNowMs = Math.max(0L, nowMs);
+        out.put("remainingWindowMs", state == State.PENDING
+                ? KingDeadlineMath.nonNegativeDifference(deadlineAtMs, observedNowMs) : 0L);
         out.put("nextDelayMs", state == State.PENDING
-                ? delayUntilNextMs(Math.max(0L, nowMs)) : 0L);
+                ? delayUntilNextMs(observedNowMs) : 0L);
         out.put("lastReason", lastReason);
         return java.util.Collections.unmodifiableMap(out);
     }
