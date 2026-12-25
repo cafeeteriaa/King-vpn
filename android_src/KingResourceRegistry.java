@@ -623,17 +623,26 @@ public final class KingResourceRegistry {
      * A cursor that was issued before a change resumes after its anchor and reports snapshotChanged.
      */
     public synchronized CursorPage pageChecked(String core, String token, int limit, long nowMs) {
+        return pageChecked(core, token, limit, nowMs, null);
+    }
+
+    /**
+     * Kind-scoped authenticated pagination. The scope is included in the cursor MAC context,
+     * so a continuation token cannot be replayed against another resource folder.
+     */
+    public synchronized CursorPage pageChecked(String core, String token, int limit, long nowMs, Kind kind) {
         if (nowMs < 0L) {
-            return CursorPage.failed(PageStatus.CORRUPTED_CURSOR, "negative verification clock");
+            return CursorPage.failed(PageStatus.INVALID_TIMESTAMP, "negative verification clock");
         }
         if (limit < 1 || limit > MAX_PAGE) {
             return CursorPage.failed(PageStatus.INVALID_PAGE_SIZE, "limit must be 1..500");
         }
         String want = KingCoreIds.normalize(core);
+        String scope = kind == null ? want : want + ":" + kind.name();
         String anchor = null;
         boolean changed = false;
         if (token != null) {
-            KingCursorCodec.Decoded d = cursors.verify(token, instanceId, want, nowMs);
+            KingCursorCodec.Decoded d = cursors.verify(token, instanceId, scope, nowMs);
             switch (d.status) {
                 case OK:
                     break;
@@ -653,7 +662,7 @@ public final class KingResourceRegistry {
             anchor = d.anchor;
             changed = d.revision != revision;
         }
-        List<Entry> all = sortedListing(want);
+        List<Entry> all = sortedListing(want, kind);
         int start = 0;
         if (anchor != null) {
             int idx = indexOf(all, anchor);
@@ -673,15 +682,20 @@ public final class KingResourceRegistry {
             if (last.equals(anchor)) {
                 return CursorPage.failed(PageStatus.DUPLICATE_CURSOR, "cursor did not advance");
             }
-            next = cursors.issue(instanceId, want, revision, last, nowMs);
+            next = cursors.issue(instanceId, scope, revision, last, nowMs);
         }
         return new CursorPage(PageStatus.OK, out, next, changed, null);
     }
 
     private List<Entry> sortedListing(String want) {
+        return sortedListing(want, null);
+    }
+
+    private List<Entry> sortedListing(String want, Kind kind) {
         List<Entry> all = new ArrayList<>();
         for (Entry e : byId.values()) {
-            if (e.core.equals(want) && e.cap.state() != KingCapabilityState.State.REJECTED) all.add(e);
+            if (e.core.equals(want) && e.cap.state() != KingCapabilityState.State.REJECTED
+                    && (kind == null || e.kinds.contains(kind.name()))) all.add(e);
         }
         Collections.sort(all, new Comparator<Entry>() {
             @Override
@@ -781,7 +795,13 @@ public final class KingResourceRegistry {
      */
     public synchronized CheckedSelectableBatch selectableBatchChecked(
             String core, String token, int limit, long nowMs) {
-        CursorPage page = pageChecked(core, token, limit, nowMs);
+        return selectableBatchChecked(core, token, limit, nowMs, null);
+    }
+
+    /** Returns only resources carrying the requested source kind, with a scope-bound signed cursor. */
+    public synchronized CheckedSelectableBatch selectableBatchChecked(
+            String core, String token, int limit, long nowMs, Kind kind) {
+        CursorPage page = pageChecked(core, token, limit, nowMs, kind);
         if (page.status != PageStatus.OK) {
             return new CheckedSelectableBatch(page.status, new ArrayList<Selectable>(),
                     null, 0, false, page.reason);

@@ -152,6 +152,50 @@ public final class KingSelectionOwnerCheck {
                         && invalidTime.resources.isEmpty(),
                 "owner rejects a negative page timestamp explicitly");
 
+        // Source-folder pages are independently authenticated and cannot cross folder boundaries.
+        KingSelectionOwner folders = new KingSelectionOwner(true);
+        String onlineUri = "vless://" + UUID + "@folder-online.example:443?security=tls#online";
+        String personalUri = "vless://" + UUID + "@folder-personal.example:443?security=tls#personal";
+        String offlineUri = "vless://" + UUID + "@folder-offline.example:443?security=tls#offline";
+        String onlineId = folders.registry().add(onlineUri, "xray",
+                KingResourceRegistry.Kind.ONLINE, "feed", NOW).resourceIds.get(0);
+        String personalId = folders.registry().add(personalUri, "xray",
+                KingResourceRegistry.Kind.PERSONAL, "owner", NOW).resourceIds.get(0);
+        String offlineId = folders.registry().add(offlineUri, "xray",
+                KingResourceRegistry.Kind.OFFLINE, "import", NOW).resourceIds.get(0);
+        check(folders.registry().markVerified(onlineId, FULL, NOW)
+                        && folders.registry().markVerified(personalId, FULL, NOW)
+                        && folders.registry().markVerified(offlineId, FULL, NOW),
+                "folder resources are verified before listing");
+        KingResourceRegistry.CheckedSelectableBatch onlineFolder =
+                folders.selectableBatchChecked("xray", null, 1, NOW, KingResourceRegistry.Kind.ONLINE);
+        check(onlineFolder.status == KingResourceRegistry.PageStatus.OK
+                        && onlineFolder.resources.size() == 1 && onlineFolder.nextCursor == null
+                        && onlineFolder.resources.get(0).resourceId.equals(onlineId),
+                "ONLINE folder returns only online resources");
+        KingResourceRegistry.CheckedSelectableBatch personalFolder =
+                folders.selectableBatchChecked("xray", null, 1, NOW, KingResourceRegistry.Kind.PERSONAL);
+        check(personalFolder.status == KingResourceRegistry.PageStatus.OK
+                        && personalFolder.resources.size() == 1 && personalFolder.nextCursor == null
+                        && personalFolder.resources.get(0).resourceId.equals(personalId),
+                "PERSONAL folder returns only personal resources");
+        KingResourceRegistry.CheckedSelectableBatch offlineFolder =
+                folders.selectableBatchChecked("xray", null, 1, NOW, KingResourceRegistry.Kind.OFFLINE);
+        check(offlineFolder.status == KingResourceRegistry.PageStatus.OK
+                        && offlineFolder.resources.size() == 1
+                        && offlineFolder.resources.get(0).resourceId.equals(offlineId),
+                "OFFLINE folder returns only offline resources");
+        KingResourceRegistry.CheckedSelectableBatch crossFolderCursor =
+                folders.selectableBatchChecked("xray", onlineFolder.nextCursor, 1, NOW,
+                        KingResourceRegistry.Kind.PERSONAL);
+        check(crossFolderCursor.status == KingResourceRegistry.PageStatus.TAMPERED_CURSOR
+                        && crossFolderCursor.resources.isEmpty() && crossFolderCursor.nextCursor == null,
+                "folder cursor cannot be replayed across source kinds");
+        KingResourceRegistry.CheckedSelectableBatch allFolders =
+                folders.selectableBatchChecked("xray", null, 10, NOW);
+        check(allFolders.status == KingResourceRegistry.PageStatus.OK && allFolders.resources.size() == 3,
+                "unfiltered resource listing remains backward compatible");
+
         // 3. Gate is off by default: the legacy order is returned as the same instance, no budget charged.
         KingSelectionOwner o2 = new KingSelectionOwner(false);
         check(!o2.isEnabled(), "gate is off by default");

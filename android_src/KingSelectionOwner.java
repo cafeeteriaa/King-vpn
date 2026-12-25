@@ -184,6 +184,21 @@ public final class KingSelectionOwner {
         return registry.selectableBatchChecked(core, cursor, scanLimit, nowMs);
     }
 
+    /** Kind-scoped resource browsing for ONLINE, OFFLINE, PERSONAL or SCANNER folders. */
+    public KingResourceRegistry.CheckedSelectableBatch selectableBatchChecked(
+            String core, String cursor, int scanLimit, long nowMs, KingResourceRegistry.Kind kind) {
+        if (nowMs < 0L) {
+            return new KingResourceRegistry.CheckedSelectableBatch(
+                    KingResourceRegistry.PageStatus.INVALID_TIMESTAMP,
+                    new ArrayList<KingResourceRegistry.Selectable>(), null, 0, false,
+                    "INVALID_TIMESTAMP");
+        }
+        if (kind == null) {
+            return selectableBatchChecked(core, cursor, scanLimit, nowMs);
+        }
+        return registry.selectableBatchChecked(core, cursor, scanLimit, nowMs, kind);
+    }
+
     /**
      * Chooses the order for a start. The legacy order comes back unchanged when the gate is off, when the pipeline
      * is not OK, or when no candidate is eligible. The budget is charged on the real evidence path. Pass null for a
