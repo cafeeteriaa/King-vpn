@@ -97,14 +97,26 @@ public final class KingResourceRegistry {
         public final int unverified;
         public final int failed;
         public final int expired;
+        public final int discovered;
+        public final int pendingVerification;
+        public final int degraded;
+        public final int temporarilyFailed;
+        public final int recoveryPending;
 
-        FolderStats(int total, int selectable, int verified, int unverified, int failed, int expired) {
+        FolderStats(int total, int selectable, int verified, int unverified, int failed, int expired,
+                    int discovered, int pendingVerification, int degraded,
+                    int temporarilyFailed, int recoveryPending) {
             this.total = total;
             this.selectable = selectable;
             this.verified = verified;
             this.unverified = unverified;
             this.failed = failed;
             this.expired = expired;
+            this.discovered = discovered;
+            this.pendingVerification = pendingVerification;
+            this.degraded = degraded;
+            this.temporarilyFailed = temporarilyFailed;
+            this.recoveryPending = recoveryPending;
         }
     }
 
@@ -866,22 +878,36 @@ public final class KingResourceRegistry {
             throw new IllegalArgumentException("valid core and non-negative timestamp are required");
         }
         int total = 0, selectable = 0, verified = 0, unverified = 0, failed = 0, expired = 0;
+        int discovered = 0, pending = 0, degraded = 0, temporary = 0, recovery = 0;
         for (Entry e : byId.values()) {
-            if (!core.equals(e.core) || (kind != null && !e.kinds.contains(kind.name()))
-                    || e.cap.state() == KingCapabilityState.State.REJECTED) continue;
-            total = saturatedAdd(total, 1);
+            if (!core.equals(e.core) || (kind != null && !e.kinds.contains(kind.name()))) continue;
             KingCapabilityState.State state = e.cap.state();
+            if (state == KingCapabilityState.State.REJECTED) continue;
+            total = saturatedAdd(total, 1);
             if (state == KingCapabilityState.State.VERIFIED || state == KingCapabilityState.State.RECOVERED) {
                 verified = saturatedAdd(verified, 1);
             } else {
                 unverified = saturatedAdd(unverified, 1);
             }
-            if (state == KingCapabilityState.State.TEMPORARILY_FAILED
-                    || state == KingCapabilityState.State.RECOVERY_PENDING) failed = saturatedAdd(failed, 1);
+            switch (state) {
+                case DISCOVERED: discovered = saturatedAdd(discovered, 1); break;
+                case PENDING_VERIFICATION: pending = saturatedAdd(pending, 1); break;
+                case DEGRADED: degraded = saturatedAdd(degraded, 1); break;
+                case TEMPORARILY_FAILED:
+                    temporary = saturatedAdd(temporary, 1);
+                    failed = saturatedAdd(failed, 1);
+                    break;
+                case RECOVERY_PENDING:
+                    recovery = saturatedAdd(recovery, 1);
+                    failed = saturatedAdd(failed, 1);
+                    break;
+                default: break;
+            }
             if (e.expired) expired = saturatedAdd(expired, 1);
             if (selectableAt(e, nowMs)) selectable = saturatedAdd(selectable, 1);
         }
-        return new FolderStats(total, selectable, verified, unverified, failed, expired);
+        return new FolderStats(total, selectable, verified, unverified, failed, expired,
+                discovered, pending, degraded, temporary, recovery);
     }
 
     private static int saturatedAdd(int left, int right) {

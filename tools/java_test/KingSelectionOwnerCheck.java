@@ -237,6 +237,13 @@ public final class KingSelectionOwnerCheck {
                 "SCANNER folder stats remain isolated");
         check(combinedStats.total == 4 && combinedStats.selectable == 4,
                 "combined folder stats count the shared registry without duplicate records");
+        check(combinedStats.verified == 4 && combinedStats.unverified == 0
+                        && combinedStats.failed == 0 && combinedStats.expired == 0,
+                "folder stats separate verified, unverified, failed and expired totals");
+        check(combinedStats.discovered == 0 && combinedStats.pendingVerification == 0
+                        && combinedStats.degraded == 0 && combinedStats.temporarilyFailed == 0
+                        && combinedStats.recoveryPending == 0,
+                "folder stats expose each recovery lifecycle bucket independently");
         expectIae(() -> folders.folderStats("xray", null, -1L), "negative folder stats timestamp rejected");
 
         // 3. Gate is off by default: the legacy order is returned as the same instance, no budget charged.
