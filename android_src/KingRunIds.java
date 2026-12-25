@@ -28,6 +28,7 @@ public final class KingRunIds {
         if (resourceId == null || resourceId.isEmpty() || resourceId.contains("/")) {
             throw new IllegalArgumentException("resourceId must be non-empty and must not contain '/'");
         }
+        if (nowMs < 0L) throw new IllegalArgumentException("nowMs must be monotonic and non-negative");
         byte[] random = new byte[8];
         RANDOM.nextBytes(random);
         return resourceId + "/" + Long.toString(nowMs, 36) + "-" + Long.toString(SEQUENCE.incrementAndGet(), 36)

@@ -47,6 +47,7 @@ public final class KingRunIdsCheck {
         check(throwsIae(() -> KingRunIds.next(null, 0L)), "null resourceId is rejected");
         check(throwsIae(() -> KingRunIds.next("", 0L)), "empty resourceId is rejected");
         check(throwsIae(() -> KingRunIds.next("a/b", 0L)), "resourceId containing '/' is rejected");
+        check(throwsIae(() -> KingRunIds.next(res, -1L)), "negative monotonic timestamp is rejected");
 
         // Resource ids are stable per config, distinct across configs, and do not reveal the config.
         String cfg = "vless://secret-uuid@example.invalid:443?security=tls#name";

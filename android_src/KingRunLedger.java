@@ -58,8 +58,12 @@ public final class KingRunLedger {
 
     /** Starts a run for {@code resourceId}, superseding any active run for the same resource. */
     public synchronized Token begin(String resourceId, String configKey, String coreId, long budgetMs, long nowMs) {
+        if (resourceId == null || resourceId.isEmpty() || resourceId.contains("/")) {
+            throw new IllegalArgumentException("resourceId must be non-empty and must not contain '/'");
+        }
         if (configKey == null || configKey.isEmpty()) throw new IllegalArgumentException("configKey is required");
         if (budgetMs <= 0L) throw new IllegalArgumentException("budgetMs must be positive");
+        if (nowMs < 0L) throw new IllegalArgumentException("nowMs must be monotonic and non-negative");
         String runId = KingRunIds.next(resourceId, nowMs);
         String previous = activeByResource.put(resourceId, runId);
         if (previous != null) {
