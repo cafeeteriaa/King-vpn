@@ -43,6 +43,11 @@ public final class KingSelectionOwnerCheck {
         return "{\"outbounds\":[" + outbound + "]}";
     }
 
+    private static String sourcedEntry(String config, String coreId, String sourceKind, String sourceId) {
+        return "{\"config\":\"" + config.replace("\"", "\\\\"") + "\",\"coreId\":\"" + coreId
+                + "\",\"sourceKind\":\"" + sourceKind + "\",\"sourceId\":\"" + sourceId + "\"}";
+    }
+
     /** One payload entry in the shape Dart sends (config, remark, addr, port, coreId). */
     private static String entry(String config, String remark, String coreId) {
         return "{\"config\":\"" + config.replace("\"", "\\\"") + "\",\"remark\":\"" + remark
@@ -92,8 +97,26 @@ public final class KingSelectionOwnerCheck {
         KingSelectionOwner.IngestResult first = o1.ingest(payload, "xray", NOW);
         check(first.accepted == 2 && first.rejected == 0, "two valid entries accepted");
         check(o1.registry().stats().verified == 0, "ingested entries are not VERIFIED");
+        check(o1.registry().stats().byKind.get("ONLINE") == 2,
+                "legacy start payload defaults to ONLINE provenance");
         KingSelectionOwner.IngestResult again = o1.ingest(payload, "xray", NOW);
         check(again.merged == 2 && again.accepted == 0, "identical payload merges instead of duplicating");
+
+        // 2b. Explicit provenance survives ingest instead of being flattened to ONLINE.
+        KingSelectionOwner sourced = new KingSelectionOwner(true);
+        String sourcedPayload = "[" +
+                sourcedEntry(wrap(vlessOut("off", "offline.example")), "xray", "OFFLINE", "file-import") + "," +
+                sourcedEntry(wrap(vlessOut("per", "personal.example")), "xray", "PERSONAL", "my-server") + "]";
+        KingSelectionOwner.IngestResult sourcedResult = sourced.ingest(sourcedPayload, "xray", NOW);
+        check(sourcedResult.accepted == 2 && sourcedResult.rejected == 0,
+                "offline and personal source entries are ingested");
+        check(sourced.registry().stats().byKind.get("OFFLINE") == 1
+                        && sourced.registry().stats().byKind.get("PERSONAL") == 1,
+                "OFFLINE and PERSONAL kinds are preserved in the registry");
+        expectIae(() -> sourced.ingest("[" + sourcedEntry(valid, "xray", "NOT_A_KIND", "bad") + "]",
+                "xray", NOW), "unknown source kind is refused");
+        check(sourced.registry().stats().total == 2,
+                "invalid provenance is rejected before any registry mutation");
 
         // 3. Gate is off by default: the legacy order is returned as the same instance, no budget charged.
         KingSelectionOwner o2 = new KingSelectionOwner(false);

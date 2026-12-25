@@ -1,7 +1,9 @@
 package com.kingvpn.king_vpn;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -86,6 +88,8 @@ public final class KingSelectionOwner {
         List<?> items = (List<?>) parsed;
         List<String> configs = new ArrayList<>(items.size());
         List<String> cores = new ArrayList<>(items.size());
+        List<KingResourceRegistry.Kind> kinds = new ArrayList<>(items.size());
+        List<String> sources = new ArrayList<>(items.size());
         for (Object o : items) {
             if (!(o instanceof Map)) throw new IllegalArgumentException("payload entry must be an object");
             Map<?, ?> m = (Map<?, ?>) o;
@@ -96,8 +100,31 @@ public final class KingSelectionOwner {
             Object core = m.get("coreId");
             String coreText = core instanceof String && !((String) core).trim().isEmpty()
                     ? (String) core : defaultCore;
+
+            // Provenance is optional for legacy payloads, but when supplied it is preserved
+            // exactly as a validated registry kind/source pair; never silently relabel imports ONLINE.
+            Object kindValue = m.get("sourceKind");
+            KingResourceRegistry.Kind kind = KingResourceRegistry.Kind.ONLINE;
+            if (kindValue != null) {
+                if (!(kindValue instanceof String) || ((String) kindValue).trim().isEmpty()) {
+                    throw new IllegalArgumentException("invalid sourceKind");
+                }
+                try {
+                    kind = KingResourceRegistry.Kind.valueOf(((String) kindValue).trim().toUpperCase(Locale.ROOT));
+                } catch (IllegalArgumentException unknownKind) {
+                    throw new IllegalArgumentException("unknown sourceKind: " + kindValue);
+                }
+            }
+            Object sourceValue = m.get("sourceId");
+            String source = sourceValue == null ? "start-payload" : (sourceValue instanceof String
+                    ? (String) sourceValue : null);
+            if (source == null || source.getBytes(StandardCharsets.UTF_8).length > 4096) {
+                throw new IllegalArgumentException("invalid sourceId");
+            }
             configs.add((String) cfg);
             cores.add(coreText);
+            kinds.add(kind);
+            sources.add(source);
         }
 
         int accepted = 0;
@@ -106,7 +133,7 @@ public final class KingSelectionOwner {
         List<String> reasons = new ArrayList<>();
         for (int i = 0; i < configs.size(); i++) {
             KingResourceRegistry.AddResult r =
-                    registry.add(configs.get(i), cores.get(i), KingResourceRegistry.Kind.ONLINE, "start-payload", nowMs);
+                    registry.add(configs.get(i), cores.get(i), kinds.get(i), sources.get(i), nowMs);
             switch (r.status) {
                 case ADDED:
                     accepted++;
