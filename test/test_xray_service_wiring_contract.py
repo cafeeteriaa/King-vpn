@@ -193,11 +193,6 @@ class XrayServiceWiringContractTest(unittest.TestCase):
                            SERVICE.index("private void requestTunRelease")]
         self.assertIn("shutdownSchedulerIfIdleAfterDestroy();", bring_up)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_selection_owner_is_ingested_as_shadow_without_changing_live_order(self):
         self.assertIn("new KingSelectionOwner(false)", SERVICE)
         self.assertIn("ingestSelectionShadow(first, backups)", SERVICE)
@@ -208,3 +203,8 @@ if __name__ == "__main__":
         self.assertIn('o.put("sourceKind", s.sourceKind)', SERVICE)
         self.assertIn('o.put("sourceId", s.sourceId)', SERVICE)
         self.assertIn('o.optString("sourceKind", "ONLINE")', SERVICE)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
