@@ -169,6 +169,22 @@ public final class KingSelectionOwner {
     }
 
     /**
+     * Reads a bounded, authenticated continuation page from the single owned registry.
+     * Invalid, expired, cross-registry or tampered cursors fail closed; callers must not
+     * restart from the first page after a non-OK result.
+     */
+    public KingResourceRegistry.CheckedSelectableBatch selectableBatchChecked(
+            String core, String cursor, int scanLimit, long nowMs) {
+        if (nowMs < 0L) {
+            return new KingResourceRegistry.CheckedSelectableBatch(
+                    KingResourceRegistry.PageStatus.INVALID_PAGE_SIZE,
+                    new ArrayList<KingResourceRegistry.Selectable>(), null, 0, false,
+                    "INVALID_TIMESTAMP");
+        }
+        return registry.selectableBatchChecked(core, cursor, scanLimit, nowMs);
+    }
+
+    /**
      * Chooses the order for a start. The legacy order comes back unchanged when the gate is off, when the pipeline
      * is not OK, or when no candidate is eligible. The budget is charged on the real evidence path. Pass null for a
      * fresh default budget for this call.
