@@ -74,6 +74,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final AtomicInteger pendingNative = new AtomicInteger();
     private final AtomicInteger workersStarted = new AtomicInteger();
     private final java.util.concurrent.atomic.AtomicLong queryTimeouts = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong queryFailures = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong startTimeouts = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong stopTimeouts = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeStartFailures = new java.util.concurrent.atomic.AtomicLong();
@@ -212,6 +213,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("workersStarted", workersStarted());
         out.put("restartFailures", restartFailures());
         out.put("queryTimeouts", queryTimeouts.get());
+        out.put("queryFailures", queryFailures.get());
         out.put("startTimeouts", startTimeouts.get());
         out.put("stopTimeouts", stopTimeouts.get());
         out.put("nativeStartFailures", nativeStartFailures.get());
@@ -311,12 +313,15 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             lastDiagnostic = "Xray running-state query deadline exceeded: state unknown";
             throw new IllegalStateException(lastDiagnostic, timeout);
         } catch (RuntimeException failure) {
+            incrementSaturated(queryFailures);
             lastDiagnostic = describe("Xray running-state query failed", failure);
             throw failure;
         } catch (Error failure) {
+            incrementSaturated(queryFailures);
             lastDiagnostic = describe("Xray running-state query failed", failure);
             throw failure;
         } catch (Exception failure) {
+            incrementSaturated(queryFailures);
             lastDiagnostic = describe("Xray running-state query failed", failure);
             throw new IllegalStateException(lastDiagnostic, failure);
         }
