@@ -167,7 +167,16 @@ public final class KingSecureRegistryStore {
         }
         if (newKeys == null) throw new KingStorageException("no new key");
         SecretKey k = newKeys.key();
-        if (k == null) throw new KingStorageException("no new key");
+        if (k == null || !"AES".equals(k.getAlgorithm())) {
+            throw new KingStorageException("new key must be AES-256");
+        }
+        // Android Keystore keys are deliberately non-exportable (getEncoded() == null).
+        // For software/test providers, reject every extractable key except exactly 256-bit AES
+        // before creating a staged file or touching the current encrypted registry.
+        byte[] encoded = k.getEncoded();
+        if (encoded != null && encoded.length != 32) {
+            throw new KingStorageException("new key must be AES-256");
+        }
         KingEncryptionProvider newCrypto = new KingEncryptionProvider(newKeys, random);
         String text = registry.serialize();
         File staged = new File(encFile.getPath() + ".rotate");

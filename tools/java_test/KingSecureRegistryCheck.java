@@ -232,6 +232,16 @@ public final class KingSecureRegistryCheck {
         }
         check(failed, "rotation to a bad key fails");
         check(Arrays.equals(before, bytes(new File(d7, "registry.enc"))), "failed rotation leaves the old copy untouched");
+        KingKeyProvider nonAes = new TestKey(new SecretKeySpec(new byte[32], "HmacSHA256"));
+        boolean nonAesFailed = false;
+        try {
+            rot.rotate(nonAes);
+        } catch (KingStorageException expected) {
+            nonAesFailed = true;
+        }
+        check(nonAesFailed, "rotation rejects non-AES key material");
+        check(Arrays.equals(before, bytes(new File(d7, "registry.enc"))),
+                "non-AES rotation leaves the previous encrypted copy untouched");
         check(!new File(d7, "registry.enc.rotate").exists(), "failed rotation leaves no staged copy");
         check(open(d7, a, new File(d7, "none.txt")).registry().stats().total == 2, "old key still works after failed rotation");
 
