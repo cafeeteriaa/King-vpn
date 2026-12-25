@@ -10,6 +10,13 @@ on:
       - "tools/patch_gomobile_xray_package.py"
       - "tools/verify_xray_aar.py"
       - "test/test_verify_xray_aar.py"
+      - "android_src/KingAndroidKeystoreProvider.java"
+      - "android_src/KingKeyProvider.java"
+      - "android_src/KingSecureRegistryStore.java"
+      - "android_src/KingEncryptionProvider.java"
+      - "android_src/KingEncryptedConfigStore.java"
+      - "android_src/KingStorageMigration.java"
+      - "test/test_android_keystore_provider_contract.py"
       - "android_src/KingXrayCoreAdapter.java"
       - "android_src/KingVpnService.java"
       - "android_src/KingTunGenerationLedger.java"
@@ -69,6 +76,7 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s test -p 'test_xray_core_adapter_java.py' -v
           python3 -m unittest discover -s test -p 'test_xray_runtime_diagnostics_wiring.py' -v
+          python3 -m unittest discover -s test -p 'test_android_keystore_provider_contract.py' -v
           python3 -m unittest discover -s test -p 'test_tun_generation_java.py' -v
           python3 -m unittest discover -s test -p 'test_process_telemetry_java.py' -v
           python3 -m unittest discover -s test -p 'test_native_resource_telemetry_wiring.py' -v
