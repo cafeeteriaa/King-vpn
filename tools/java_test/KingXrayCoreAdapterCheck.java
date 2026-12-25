@@ -227,10 +227,10 @@ public final class KingXrayCoreAdapterCheck {
         java.util.Map<String, Object> failureRuntime = fresh.runtimeSnapshot();
         java.util.Map<?, ?> failureBackoff =
                 (java.util.Map<?, ?>) failureRuntime.get("restartBackoff");
-        check(((Integer) failureBackoff.get("consecutiveFailures")) >= 1
-                        && ((Long) failureBackoff.get("retryAfterMs")) >= 0L
-                        && !String.valueOf(failureBackoff.get("lastFailureReason")).isEmpty(),
-                "restart-backoff snapshot retains failure count, remaining delay and failure reason");
+        check(((Integer) failureBackoff.get("consecutiveFailures")) == 0
+                        && ((Long) failureBackoff.get("retryAfterMs")) == 0L
+                        && String.valueOf(failureBackoff.get("lastFailureReason")).isEmpty(),
+                "verified successful restart clears the prior restart-backoff failure state");
         java.util.Map<?, ?> failedLifecycle =
                 (java.util.Map<?, ?>) failureRuntime.get("lifecycle");
         check("RUNNING".equals(failedLifecycle.get("state"))
