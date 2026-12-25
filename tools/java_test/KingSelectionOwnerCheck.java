@@ -118,6 +118,40 @@ public final class KingSelectionOwnerCheck {
         check(sourced.registry().stats().total == 2,
                 "invalid provenance is rejected before any registry mutation");
 
+        // 2c. The selection owner exposes authenticated, bounded continuation pages from its one registry.
+        KingSelectionOwner paged = new KingSelectionOwner(true);
+        String pageA = "vless://" + UUID + "@page-a.example:443?security=tls#a";
+        String pageB = "vless://" + UUID + "@page-b.example:443?security=tls#b";
+        String pageIdA = paged.registry().add(pageA, "xray", KingResourceRegistry.Kind.ONLINE, "page", NOW).resourceIds.get(0);
+        String pageIdB = paged.registry().add(pageB, "xray", KingResourceRegistry.Kind.ONLINE, "page", NOW).resourceIds.get(0);
+        check(paged.registry().markVerified(pageIdA, FULL, NOW)
+                        && paged.registry().markVerified(pageIdB, FULL, NOW),
+                "paged owner fixtures are verified");
+        KingResourceRegistry.CheckedSelectableBatch pageOne =
+                paged.selectableBatchChecked("xray", null, 1, NOW);
+        check(pageOne.status == KingResourceRegistry.PageStatus.OK && pageOne.resources.size() == 1
+                        && pageOne.scanned == 1 && pageOne.nextCursor != null,
+                "owner returns one selectable resource and signed continuation");
+        KingResourceRegistry.CheckedSelectableBatch pageTwo =
+                paged.selectableBatchChecked("xray", pageOne.nextCursor, 1, NOW);
+        check(pageTwo.status == KingResourceRegistry.PageStatus.OK && pageTwo.resources.size() == 1
+                        && pageTwo.scanned == 1 && pageTwo.nextCursor == null,
+                "owner resumes the next page without repeating the first resource");
+        check(!pageOne.resources.get(0).resourceId.equals(pageTwo.resources.get(0).resourceId),
+                "owner continuation has no duplicate resource");
+        String altered = pageOne.nextCursor.substring(0, pageOne.nextCursor.length() - 1)
+                + (pageOne.nextCursor.endsWith("0") ? "1" : "0");
+        KingResourceRegistry.CheckedSelectableBatch invalidPage =
+                paged.selectableBatchChecked("xray", altered, 1, NOW);
+        check(invalidPage.status == KingResourceRegistry.PageStatus.TAMPERED_CURSOR
+                        && invalidPage.resources.isEmpty() && invalidPage.nextCursor == null,
+                "owner rejects a tampered cursor without restarting from page one");
+        KingResourceRegistry.CheckedSelectableBatch invalidTime =
+                paged.selectableBatchChecked("xray", null, 1, -1L);
+        check(invalidTime.status == KingResourceRegistry.PageStatus.INVALID_TIMESTAMP
+                        && invalidTime.resources.isEmpty(),
+                "owner rejects a negative page timestamp explicitly");
+
         // 3. Gate is off by default: the legacy order is returned as the same instance, no budget charged.
         KingSelectionOwner o2 = new KingSelectionOwner(false);
         check(!o2.isEnabled(), "gate is off by default");

@@ -177,7 +177,7 @@ public final class KingSelectionOwner {
             String core, String cursor, int scanLimit, long nowMs) {
         if (nowMs < 0L) {
             return new KingResourceRegistry.CheckedSelectableBatch(
-                    KingResourceRegistry.PageStatus.INVALID_PAGE_SIZE,
+                    KingResourceRegistry.PageStatus.INVALID_TIMESTAMP,
                     new ArrayList<KingResourceRegistry.Selectable>(), null, 0, false,
                     "INVALID_TIMESTAMP");
         }

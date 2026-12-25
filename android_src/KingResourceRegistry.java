@@ -101,7 +101,7 @@ public final class KingResourceRegistry {
 
     /** Outcome of a checked page request. Only OK carries resources; a failed page is never the first page. */
     public enum PageStatus {
-        OK, INVALID_PAGE_SIZE, UNKNOWN_CURSOR, CORRUPTED_CURSOR, TAMPERED_CURSOR, EXPIRED_CURSOR,
+        OK, INVALID_PAGE_SIZE, INVALID_TIMESTAMP, UNKNOWN_CURSOR, CORRUPTED_CURSOR, TAMPERED_CURSOR, EXPIRED_CURSOR,
         REGISTRY_MISMATCH, ANCHOR_GONE, DUPLICATE_CURSOR
     }
 
