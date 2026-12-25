@@ -57,6 +57,15 @@ public final class KingRunIdsCheck {
         check(!r1.contains("secret") && !r1.contains("example") && !r1.contains("/"), "resource id reveals nothing of the config");
         check(throwsIae(() -> KingRunIds.resourceIdFor("")), "empty config is rejected");
 
+        // Sequence exhaustion is fail-closed; an identity is never minted with a wrapped sequence.
+        java.lang.reflect.Field sequenceField = KingRunIds.class.getDeclaredField("SEQUENCE");
+        sequenceField.setAccessible(true);
+        ((java.util.concurrent.atomic.AtomicLong) sequenceField.get(null)).set(Long.MAX_VALUE);
+        boolean exhausted = false;
+        try { KingRunIds.next(res, 6_000L); }
+        catch (IllegalStateException expected) { exhausted = true; }
+        check(exhausted, "run identity sequence exhaustion refuses to wrap");
+
         System.out.println("OK KingRunIdsCheck " + checks + " checks");
     }
 

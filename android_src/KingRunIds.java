@@ -31,8 +31,23 @@ public final class KingRunIds {
         if (nowMs < 0L) throw new IllegalArgumentException("nowMs must be monotonic and non-negative");
         byte[] random = new byte[8];
         RANDOM.nextBytes(random);
-        return resourceId + "/" + Long.toString(nowMs, 36) + "-" + Long.toString(SEQUENCE.incrementAndGet(), 36)
+        return resourceId + "/" + Long.toString(nowMs, 36) + "-" + Long.toString(nextSequence(), 36)
                 + "-" + hex(random);
+    }
+
+    /**
+     * Monotonic process-wide sequence. Saturates by refusing new identities instead of wrapping
+     * and eventually reusing a sequence component from an older run.
+     */
+    private static long nextSequence() {
+        while (true) {
+            long current = SEQUENCE.get();
+            if (current == Long.MAX_VALUE) {
+                throw new IllegalStateException("run identity sequence exhausted");
+            }
+            long next = current + 1L;
+            if (SEQUENCE.compareAndSet(current, next)) return next;
+        }
     }
 
     /**
