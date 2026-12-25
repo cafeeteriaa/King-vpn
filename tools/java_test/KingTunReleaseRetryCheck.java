@@ -102,6 +102,22 @@ public final class KingTunReleaseRetryCheck {
         check(bw.attempts() == 0, "busy-only cycle counts no native attempts");
         check(bt == window, "busy-only cycle blocks exactly at the window");
 
+        // Cycle identifiers must fail closed at exhaustion rather than alias stale callbacks.
+        KingTunReleaseRetry exhausted = new KingTunReleaseRetry(window);
+        java.lang.reflect.Field cycleField = KingTunReleaseRetry.class.getDeclaredField("cycle");
+        cycleField.setAccessible(true);
+        cycleField.setLong(exhausted, Long.MAX_VALUE);
+        check(!exhausted.request(0L, "exhausted"), "cycle ID exhaustion refuses a new request");
+        check(exhausted.state() == State.IDLE && exhausted.cycle() == Long.MAX_VALUE,
+                "failed request leaves retry state unchanged");
+        KingTunReleaseRetry exhaustedRearm = new KingTunReleaseRetry(window);
+        exhaustedRearm.request(0L, "initial");
+        exhaustedRearm.abandon("blocked");
+        cycleField.setLong(exhaustedRearm, Long.MAX_VALUE);
+        check(!exhaustedRearm.rearm(1L, "exhausted"), "cycle ID exhaustion refuses rearm");
+        check(exhaustedRearm.state() == State.BLOCKED && exhaustedRearm.cycle() == Long.MAX_VALUE,
+                "failed rearm preserves BLOCKED state");
+
         // abandon(): ends a pending cycle as BLOCKED; not allowed when not pending.
         KingTunReleaseRetry ab = new KingTunReleaseRetry(window);
         check(!ab.abandon("idle"), "abandon while IDLE is refused");

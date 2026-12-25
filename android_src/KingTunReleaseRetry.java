@@ -62,7 +62,8 @@ final class KingTunReleaseRetry {
 
     /** Starts a release cycle. Returns true only when this call started one. */
     synchronized boolean request(long nowMs, String reason) {
-        if (nowMs < 0L || state != State.IDLE) return false; // already pending, or blocked (terminal)
+        if (nowMs < 0L || state != State.IDLE || cycle == Long.MAX_VALUE) return false;
+        // A cycle ID is captured by scheduled callbacks; never wrap and alias a stale task.
         state = State.PENDING;
         cycle++;
         startedAtMs = nowMs;
@@ -78,7 +79,8 @@ final class KingTunReleaseRetry {
      * calls this, from a live stop or attempt. request() still never re-arms a BLOCKED cycle.
      */
     synchronized boolean rearm(long nowMs, String reason) {
-        if (nowMs < 0L || state != State.BLOCKED) return false;
+        if (nowMs < 0L || state != State.BLOCKED || cycle == Long.MAX_VALUE) return false;
+        // Keep cycle identity monotonic so delayed callbacks can never match a reused ID.
         state = State.PENDING;
         cycle++;
         startedAtMs = nowMs;
