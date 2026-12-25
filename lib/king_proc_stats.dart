@@ -15,6 +15,7 @@ int? parseProcStatTicks(String raw) {
   final utime = _nonNegative(tokens[11]);
   final stime = _nonNegative(tokens[12]);
   if (utime == null || stime == null) return null;
+  if (utime > 0x7fffffffffffffff - stime) return null;
   return utime + stime;
 }
 

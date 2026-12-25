@@ -17,6 +17,7 @@ void main() {
     expect(parseProcStatTicks(''), isNull);
     expect(parseProcStatTicks('1 (x) S 1 1 1 0 -1 0 0 0 0 0 abc 9 0 0 20 0 1 0 1 0 0'), isNull);
     expect(parseProcStatTicks('1 (x) S 1 1 1 0 -1 0 0 0 0 0 -5 9 0 0 20 0 1 0 1 0 0'), isNull);
+    expect(parseProcStatTicks('1 (x) S 1 1 1 0 -1 0 0 0 0 0 9223372036854775807 1 0 0 20 0 1 0 1 0 0'), isNull);
   });
   test('VmRSS parsing', () {
     const status = 'Name:\tking\nVmRSS:\t  20480 kB\nVmSize:\t 100 kB\n';
