@@ -73,6 +73,12 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final Object queryLock = new Object();
     private final AtomicInteger pendingNative = new AtomicInteger();
     private final AtomicInteger workersStarted = new AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicLong queryTimeouts = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong startTimeouts = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong stopTimeouts = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeStartFailures = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeStopFailures = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong verifiedStops = new java.util.concurrent.atomic.AtomicLong();
     private final Clock clock;
     private final WorkerStarter workerStarter;
     private final long startDeadlineMs;
@@ -191,15 +197,26 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     /** Whether this service instance currently owns the process-wide Xray listener binding. */
     boolean listenerBound() { return listenerBound; }
 
+    private static void incrementSaturated(java.util.concurrent.atomic.AtomicLong counter) {
+        counter.updateAndGet(value -> value == Long.MAX_VALUE ? value : value + 1L);
+    }
+
     /** Immutable point-in-time adapter diagnostics; unknown state is never coerced to stopped. */
     java.util.Map<String, Object> runtimeSnapshot() {
         java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
         out.put("coreId", id());
         out.put("lifecycleState", lifecycleState());
         out.put("listenerBound", listenerBound);
+        out.put("nativeControllerInitialized", nativeControllerInitialized);
         out.put("pendingNativeOps", pendingNativeOps());
         out.put("workersStarted", workersStarted());
         out.put("restartFailures", restartFailures());
+        out.put("queryTimeouts", queryTimeouts.get());
+        out.put("startTimeouts", startTimeouts.get());
+        out.put("stopTimeouts", stopTimeouts.get());
+        out.put("nativeStartFailures", nativeStartFailures.get());
+        out.put("nativeStopFailures", nativeStopFailures.get());
+        out.put("verifiedStops", verifiedStops.get());
         out.put("diagnostic", diagnostic());
         return java.util.Collections.unmodifiableMap(out);
     }
@@ -290,6 +307,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         try {
             return await(query, queryDeadlineMs);
         } catch (TimeoutException timeout) {
+            incrementSaturated(queryTimeouts);
             lastDiagnostic = "Xray running-state query deadline exceeded: state unknown";
             throw new IllegalStateException(lastDiagnostic, timeout);
         } catch (RuntimeException failure) {
@@ -446,6 +464,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             }
             return failedStart(attempt, "Xray native startCore returned false", true);
         } catch (TimeoutException timeout) {
+            incrementSaturated(startTimeouts);
             // The native start may still complete. Its outcome is unknown: UNCERTAIN. The late
             // result is discarded; no caller waits for it and it cannot commit (attempt is stale).
             final boolean transitioned =
@@ -454,6 +473,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             lastDiagnostic = "Xray start deadline exceeded: native outcome unverified (UNCERTAIN)";
             return false;
         } catch (Throwable failure) {
+            incrementSaturated(nativeStartFailures);
             return failedStart(attempt, describe("Xray native startCore failed", failure), true);
         }
     }
@@ -533,6 +553,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                     publishLock.unlock();
                 }
                 if (stopping == null && !awaitIdle(blocker, untilNanos)) {
+                    incrementSaturated(stopTimeouts);
                     lastDiagnostic = "Xray stop deadline exceeded: native call still pending; stop not verified";
                     lifecycle.stopTimedOut(lastDiagnostic);
                     backoff.recordFailure(clock.nowMs(), "stop deadline exceeded");
@@ -544,6 +565,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             } catch (IllegalStateException launchFailure) {
                 // The native stop never ran, so the runtime may still hold the TUN: UNCERTAIN, not STOPPED.
                 Throwable cause = launchFailure.getCause() != null ? launchFailure.getCause() : launchFailure;
+                incrementSaturated(nativeStopFailures);
                 lastDiagnostic = describe("could not start native stop worker; stop not verified", cause);
                 lifecycle.stopTimedOut(lastDiagnostic);
                 backoff.recordFailure(clock.nowMs(), "stop worker launch failed");
@@ -555,6 +577,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 if (remaining <= 0L) throw new TimeoutException("stop deadline elapsed before await");
                 stillRunning = await(stopping, remaining);
             } catch (TimeoutException timeout) {
+                incrementSaturated(stopTimeouts);
                 lastDiagnostic = "Xray stop deadline exceeded: native stop not verified";
                 lifecycle.stopTimedOut(lastDiagnostic);
                 backoff.recordFailure(clock.nowMs(), "stop deadline exceeded");
@@ -569,6 +592,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 lifecycle.stopTimedOut(lastDiagnostic);
                 return;
             } catch (Throwable failure) {
+                incrementSaturated(nativeStopFailures);
                 lastDiagnostic = describe("Xray native stopCore failed", failure);
                 lifecycle.stopTimedOut(lastDiagnostic);
                 if (failure instanceof RuntimeException) throw (RuntimeException) failure;
@@ -576,6 +600,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 throw new IllegalStateException(lastDiagnostic, failure);
             }
             if (stillRunning) {
+                incrementSaturated(nativeStopFailures);
                 lastDiagnostic = "Xray stop not verified: native core still running";
                 lifecycle.stopTimedOut(lastDiagnostic);
                 backoff.recordFailure(clock.nowMs(), "stop not verified");
@@ -585,6 +610,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 // Not in STOPPING (for example UNCERTAIN): clear it only with the evidence just read.
                 lifecycle.confirmNativeStopped(false);
             }
+            incrementSaturated(verifiedStops);
             lastDiagnostic = "";
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
