@@ -28,6 +28,10 @@ public final class KingTunReleaseRetryCheck {
         check(r.isPending(), "pending after request");
         check(r.delayUntilNextMs(1_000L) == 0L, "first attempt is due immediately");
         check(r.lastReason().equals("stop failed"), "reason of the first request is kept");
+        check(r.onAttempt(-1L, true, true) == Action.NOOP,
+                "negative callback timestamp cannot release the TUN");
+        check(r.isPending() && r.attempts() == 0,
+                "invalid callback timestamp leaves the retry cycle unchanged");
 
         // No premature release: unverified attempts never release, however many.
         Action last = null;

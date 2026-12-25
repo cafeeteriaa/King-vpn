@@ -98,7 +98,7 @@ final class KingTunReleaseRetry {
      * @param verifiedStopped the native core was verified stopped, so the TUN may be released
      */
     synchronized Action onAttempt(long nowMs, boolean lockAcquired, boolean verifiedStopped) {
-        if (state != State.PENDING) return Action.NOOP;
+        if (state != State.PENDING || nowMs < 0L) return Action.NOOP;
         // Scheduled callbacks can arrive late or with a stale timestamp after executor
         // contention. Never move the retry schedule or hard deadline backwards.
         final long effectiveNowMs = Math.max(lastObservedAtMs, Math.max(0L, nowMs));
