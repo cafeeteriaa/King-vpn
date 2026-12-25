@@ -226,6 +226,22 @@ public final class KingXrayCoreAdapterCheck {
                 "worker launch acceptance counts only workers accepted by the starter");
         check(String.valueOf(launchFailureRuntime.get("diagnostic")).contains("worker"),
                 "worker launch rejection is retained in the runtime diagnostic snapshot");
+        // Diagnostic counters must remain non-negative at their numeric ceiling.
+        try {
+            java.lang.reflect.Field attemptsField = KingXrayCoreAdapter.class.getDeclaredField("workersStarted");
+            attemptsField.setAccessible(true);
+            ((java.util.concurrent.atomic.AtomicInteger) attemptsField.get(launchFailure))
+                    .set(Integer.MAX_VALUE);
+            boolean saturatedLaunchRejected = false;
+            try { launchFailure.isRunning(); }
+            catch (IllegalStateException expected) { saturatedLaunchRejected = true; }
+            check(saturatedLaunchRejected, "worker launch rejection remains surfaced at counter saturation");
+            check(launchFailure.workersStarted() == Integer.MAX_VALUE,
+                    "worker launch-attempt counter saturates instead of overflowing negative");
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError("could not exercise worker counter saturation", failure);
+        }
+
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

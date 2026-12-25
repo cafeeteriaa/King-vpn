@@ -210,6 +210,10 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         counter.updateAndGet(value -> value == Long.MAX_VALUE ? value : value + 1L);
     }
 
+    private static void incrementSaturated(AtomicInteger counter) {
+        counter.updateAndGet(value -> value == Integer.MAX_VALUE ? value : value + 1);
+    }
+
     /** Immutable point-in-time adapter diagnostics; unknown state is never coerced to stopped. */
     java.util.Map<String, Object> runtimeSnapshot() {
         boolean startInFlight;
@@ -297,10 +301,10 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         pendingNative.incrementAndGet();
         Thread worker = new Thread(task, name);
         worker.setDaemon(true);
-        workersStarted.incrementAndGet();
+        incrementSaturated(workersStarted);
         try {
             workerStarter.start(worker);
-            workersLaunchAccepted.updateAndGet(value -> value == Integer.MAX_VALUE ? value : value + 1);
+            incrementSaturated(workersLaunchAccepted);
         } catch (Throwable startError) {
             incrementSaturated(workerLaunchFailures);
             pendingNative.decrementAndGet();
