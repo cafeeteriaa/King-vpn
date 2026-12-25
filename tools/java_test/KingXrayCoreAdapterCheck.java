@@ -159,12 +159,23 @@ public final class KingXrayCoreAdapterCheck {
 
         check(fresh.start(session, 17), "UNCERTAIN cleared by evidence before next start");
         fresh.stop();
+        m.throwOnStart = true;
+        check(!fresh.start(session, 17), "native JNI start failure is refused and counted");
+        m.throwOnStart = false;
+        check(fresh.lifecycleState().equals("FAILED"), "verified-stopped native start failure is FAILED");
         m.startResult = false;
         check(!fresh.start(session, 17), "native false result refused");
-        check(fresh.lifecycleState().equals("FAILED"), "verified-stopped failed start is FAILED");
+        check(fresh.lifecycleState().equals("FAILED"), "verified-stopped false start is FAILED");
         m.startResult = true;
         check(fresh.start(session, 17), "start allowed after FAILED");
         check(fresh.lifecycleState().equals("RUNNING"), "RUNNING after FAILED recovery");
+        m.stopThrows = true;
+        boolean freshStopFailureSurfaced = false;
+        try { fresh.stop(); } catch (UnsatisfiedLinkError expected) { freshStopFailureSurfaced = true; }
+        check(freshStopFailureSurfaced, "native JNI stop failure is surfaced and counted");
+        m.stopThrows = false;
+        m.running = false;
+        check(fresh.start(session, 17), "fresh stopped evidence clears uncertain stop before restart");
         java.util.Map<String, Object> failureRuntime = fresh.runtimeSnapshot();
         check(((Long) failureRuntime.get("nativeStartFailures")) >= 1L
                         && ((Long) failureRuntime.get("nativeStopFailures")) >= 1L,
