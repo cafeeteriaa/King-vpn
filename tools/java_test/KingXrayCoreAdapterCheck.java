@@ -130,6 +130,11 @@ public final class KingXrayCoreAdapterCheck {
                         && "RUNNING".equals(runningRuntime.get("lifecycleState"))
                         && ((Integer) runningRuntime.get("workersStarted")) >= 1,
                 "runtime snapshot reflects bound listener, committed start and native worker evidence");
+        check(((Long) runningRuntime.get("nativeCallCount")) >= 2L,
+                "native call telemetry includes pre-start query and successful start");
+        check(((Long) runningRuntime.get("nativeCallDurationTotalMs"))
+                        >= ((Long) runningRuntime.get("nativeCallDurationMaxMs")),
+                "native duration total is never below the maximum observed call duration");
         check(fresh.lifecycleState().equals("RUNNING"), "successful start is RUNNING");
         check(!fresh.start(session, 17), "start while RUNNING refused");
         check(fresh.lifecycleState().equals("RUNNING"), "refused start leaves RUNNING intact");
