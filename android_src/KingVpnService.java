@@ -86,6 +86,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     public static final String EXTRA_ADDR = "addr";
     public static final String EXTRA_PORT = "port";
     public static final String EXTRA_CORE_ID = "coreId";
+    public static final String EXTRA_SOURCE_KIND = "sourceKind";
+    public static final String EXTRA_SOURCE_ID = "sourceId";
     /** JSON array: [{"config":"...","remark":"...","addr":"...","port":"..."}, ...] */
     public static final String EXTRA_BACKUPS = "backups";
 
@@ -143,6 +145,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** The selected core adapter; Android VPN/TUN ownership stays in this service. */
     private final KingCoreAdapterRegistry coreRegistry = new KingCoreAdapterRegistry();
     private final KingXrayCoreAdapter xrayCore = new KingXrayCoreAdapter(this, this);
+    // Shadow-only resource owner: ingestion and diagnostics never alter the legacy live ordering.
+    private final KingSelectionOwner selectionOwner = new KingSelectionOwner(false);
+    private volatile KingSelectionOwner.IngestResult selectionIngestResult =
+            new KingSelectionOwner.IngestResult(0, 0, 0, new ArrayList<String>());
     private final KingAmneziaWgCoreAdapter amneziaWgCore = new KingAmneziaWgCoreAdapter(this);
     private final KingLeafCoreAdapter leafCore = new KingLeafCoreAdapter(this);
     private final KingSingBoxCoreRuntime singBoxRuntime = new KingSingBoxCoreRuntime(this);
@@ -261,6 +267,62 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 KingAndroidProcReader.INSTANCE, android.os.SystemClock.elapsedRealtime(), ticksPerSecond);
     }
 
+    /**
+     * Registers the incoming start list in the unified resource owner as a shadow operation.
+     * This deliberately does not call choose(), verify(), or mutate the legacy failover order.
+     */
+    private void ingestSelectionShadow(Srv first, List<Srv> backups) {
+        try {
+            JSONArray payload = new JSONArray();
+            appendSelectionResource(payload, first);
+            if (backups != null) {
+                for (Srv backup : backups) appendSelectionResource(payload, backup);
+            }
+            selectionIngestResult = selectionOwner.ingest(payload.toString(), first.coreId,
+                    android.os.SystemClock.elapsedRealtime());
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "selection shadow ingestion failed; legacy order remains authoritative", failure);
+        }
+    }
+
+    private static void appendSelectionResource(JSONArray payload, Srv server) {
+        if (server == null) return;
+        try {
+            JSONObject item = new JSONObject();
+            item.put("config", server.config);
+            item.put("coreId", server.coreId);
+            item.put("sourceKind", server.sourceKind);
+            item.put("sourceId", server.sourceId);
+            payload.put(item);
+        } catch (org.json.JSONException invalid) {
+            throw new IllegalArgumentException("unable to encode selection resource", invalid);
+        }
+    }
+
+    private Map<String, Object> selectionShadowSnapshot() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        KingSelectionOwner.IngestResult ingest = selectionIngestResult;
+        out.put("enabled", selectionOwner.isEnabled());
+        out.put("decisionPath", false);
+        out.put("accepted", ingest.accepted);
+        out.put("merged", ingest.merged);
+        out.put("rejected", ingest.rejected);
+        Map<String, Object> folders = new LinkedHashMap<>();
+        for (KingResourceRegistry.Kind kind : KingResourceRegistry.Kind.values()) {
+            KingResourceRegistry.FolderStats stats = selectionOwner.folderStats(
+                    "xray", kind, android.os.SystemClock.elapsedRealtime());
+            Map<String, Object> counts = new LinkedHashMap<>();
+            counts.put("total", stats.total);
+            counts.put("selectable", stats.selectable);
+            counts.put("verified", stats.verified);
+            counts.put("unverified", stats.unverified);
+            counts.put("failed", stats.failed);
+            folders.put(kind.name(), counts);
+        }
+        out.put("folders", folders);
+        return out;
+    }
+
     /** Snapshot for diagnostics; values are -1 when the OS did not provide valid evidence. */
     public Map<String, Object> getResourceSnapshot() {
         // A foreground diagnostics request gets a fresh procfs sample; the periodic watchdog
@@ -313,6 +375,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         // Xray runtime evidence is separate from process-wide procfs counters. It is
         // diagnostic-only and never changes startup, selection, or recovery decisions.
         out.put("xrayRuntime", xrayCore.runtimeSnapshot());
+        out.put("selectionShadow", selectionShadowSnapshot());
         out.put("tunOwnership", LEDGER.snapshot(generation));
         out.put("tunReleaseRetry", tunRetry.snapshot(android.os.SystemClock.elapsedRealtime()));
         return out;
@@ -348,19 +411,26 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private static class Srv {
-        final String config, remark, addr, port, coreId;
+        final String config, remark, addr, port, coreId, sourceKind, sourceId;
 
         Srv(String config, String remark, String addr, String port) {
             this(config, remark, addr, port, "xray");
         }
 
         Srv(String config, String remark, String addr, String port, String coreId) {
+            this(config, remark, addr, port, coreId, "ONLINE", "legacy-service");
+        }
+
+        Srv(String config, String remark, String addr, String port, String coreId,
+            String sourceKind, String sourceId) {
             this.config = config;
             this.remark = remark;
             this.addr = addr;
             this.port = port;
-            // Canonical alias handling is shared with the contract in KingCoreIds (behaviour-checked).
             this.coreId = KingCoreIds.normalize(coreId);
+            this.sourceKind = sourceKind == null || sourceKind.trim().isEmpty()
+                    ? "ONLINE" : sourceKind.trim().toUpperCase(Locale.ROOT);
+            this.sourceId = sourceId == null ? "legacy-service" : sourceId;
         }
 
         String scoreKey() {
@@ -489,7 +559,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 orEmpty(intent.getStringExtra(EXTRA_REMARK)),
                 orEmpty(intent.getStringExtra(EXTRA_ADDR)),
                 orEmpty(intent.getStringExtra(EXTRA_PORT)),
-                orEmpty(intent.getStringExtra(EXTRA_CORE_ID)));
+                orEmpty(intent.getStringExtra(EXTRA_CORE_ID)),
+                orEmpty(intent.getStringExtra(EXTRA_SOURCE_KIND)).isEmpty()
+                        ? "ONLINE" : intent.getStringExtra(EXTRA_SOURCE_KIND),
+                orEmpty(intent.getStringExtra(EXTRA_SOURCE_ID)).isEmpty()
+                        ? "start-payload" : intent.getStringExtra(EXTRA_SOURCE_ID));
         List<Srv> backups = parseBackups(intent.getStringExtra(EXTRA_BACKUPS), first.coreId);
         List<Srv> rawBackups = new ArrayList<>(backups); // shadow only: the order before the live sort
         sortByScoreDesc(backups);
@@ -540,6 +614,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** Worker side of ACTION_START: builds the list and connects. */
     private void startFlow(Srv first, List<Srv> backups, int attempt) {
+        ingestSelectionShadow(first, backups);
         synchronized (lock) {
             if (stopping) return; // a stop request arrived first
             // جدید: without the user's VPN consent, establish() fails for every server one by one.
@@ -1678,6 +1753,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 o.put("addr", s.addr);
                 o.put("port", s.port);
                 o.put("coreId", s.coreId);
+                o.put("sourceKind", s.sourceKind);
+                o.put("sourceId", s.sourceId);
                 arr.put(o);
             }
             SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -1714,7 +1791,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                     savedCoreId = "xray";
                 }
                 restored.add(new Srv(config, o.optString("remark"),
-                        o.optString("addr"), o.optString("port"), savedCoreId));
+                        o.optString("addr"), o.optString("port"), savedCoreId,
+                        o.optString("sourceKind", "ONLINE"),
+                        o.optString("sourceId", "restored-state")));
             }
             if (restored.isEmpty()) {
                 servers.clear();
@@ -1885,7 +1964,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                         backupCoreId = defaultCoreId;
                     }
                     out.add(new Srv(cfg, o.optString("remark"),
-                            o.optString("addr"), o.optString("port"), backupCoreId));
+                            o.optString("addr"), o.optString("port"), backupCoreId,
+                            o.optString("sourceKind", "ONLINE"),
+                            o.optString("sourceId", "backup-payload")));
                 }
             }
         } catch (Exception e) {

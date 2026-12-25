@@ -196,3 +196,15 @@ class XrayServiceWiringContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_selection_owner_is_ingested_as_shadow_without_changing_live_order(self):
+        self.assertIn("new KingSelectionOwner(false)", SERVICE)
+        self.assertIn("ingestSelectionShadow(first, backups)", SERVICE)
+        self.assertIn("selectionOwner.ingest(payload.toString()", SERVICE)
+        self.assertIn('out.put("decisionPath", false)', SERVICE)
+        self.assertIn('out.put("selectionShadow", selectionShadowSnapshot())', SERVICE)
+        self.assertNotIn("selectionOwner.choose(", SERVICE)
+        self.assertIn('o.put("sourceKind", s.sourceKind)', SERVICE)
+        self.assertIn('o.put("sourceId", s.sourceId)', SERVICE)
+        self.assertIn('o.optString("sourceKind", "ONLINE")', SERVICE)
