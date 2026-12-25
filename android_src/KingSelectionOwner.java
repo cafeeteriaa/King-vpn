@@ -113,7 +113,7 @@ public final class KingSelectionOwner {
                 try {
                     kind = KingResourceRegistry.Kind.valueOf(((String) kindValue).trim().toUpperCase(Locale.ROOT));
                 } catch (IllegalArgumentException unknownKind) {
-                    throw new IllegalArgumentException("unknown sourceKind: " + kindValue);
+                    throw new IllegalArgumentException("unknown sourceKind");
                 }
             }
             Object sourceValue = m.get("sourceId");
