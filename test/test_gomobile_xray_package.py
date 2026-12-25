@@ -65,6 +65,14 @@ class GomobileXrayPackagePatchTests(unittest.TestCase):
                 self.assertIn(token, data)
                 self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
 
+    def test_native_build_script_has_one_pinned_build_pipeline(self):
+        script = (ROOT / "tools" / "build_xray_android.sh").read_text(encoding="utf-8")
+        self.assertEqual(script.count("git clone --depth 1 --branch"), 1)
+        self.assertEqual(script.count("patch_gomobile_xray_package.py"), 1)
+        self.assertEqual(script.count("gomobile bind -v"), 1)
+        self.assertEqual(script.count("xray-build-provenance.json"), 1)
+        self.assertEqual(script.count('sha256sum "${OUT}/libv2ray.aar"'), 1)
+
     def test_patch_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
