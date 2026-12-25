@@ -152,6 +152,21 @@ public final class KingSelectionOwnerCheck {
                         && invalidTime.resources.isEmpty(),
                 "owner rejects a negative page timestamp explicitly");
 
+        // Source-folder pages are independently authenticated and cannot cross folder boundaries.
+        KingSelectionOwner folders = new KingSelectionOwner(true);
+        String onlineUri = "vless://" + UUID + "@folder-online.example:443?security=tls#online";
+        String personalUri = "vless://" + UUID + "@folder-personal.example:443?security=tls#personal";
+        String offlineUri = "vless://" + UUID + "@folder-offline.example:443?security=tls#offline";
+        String onlineId = folders.registry().add(onlineUri, "xray",
+                KingResourceRegistry.Kind.ONLINE, "feed", NOW).resourceIds.get(0);
+        String personalId = folders.registry().add(personalUri, "xray",
+                KingResourceRegistry.Kind.PERSONAL, "owner", NOW).resourceIds.get(0);
+        String offlineId = folders.registry().add(offlineUri, "xray",
+                KingResourceRegistry.Kind.OFFLINE, "import", NOW).resourceIds.get(0);
+        check(folders.registry().markVerified(onlineId, FULL, NOW)
+                        && folders.registry().markVerified(personalId, FULL, NOW)
+                        && folders.registry().markVerified(offlineId, FULL, NOW),
+                "folder resources are verified before listing");
         // Named folder APIs share the same owner and preserve their source-kind boundaries.
         KingResourceRegistry.CheckedSelectableBatch namedOnline =
                 folders.onlineResources("xray", null, 10, NOW);
@@ -170,21 +185,6 @@ public final class KingSelectionOwnerCheck {
         check(namedScanner.resources.isEmpty() && namedScanner.status == KingResourceRegistry.PageStatus.OK,
                 "scannerResources returns an empty valid SCANNER folder when none exist");
 
-        // Source-folder pages are independently authenticated and cannot cross folder boundaries.
-        KingSelectionOwner folders = new KingSelectionOwner(true);
-        String onlineUri = "vless://" + UUID + "@folder-online.example:443?security=tls#online";
-        String personalUri = "vless://" + UUID + "@folder-personal.example:443?security=tls#personal";
-        String offlineUri = "vless://" + UUID + "@folder-offline.example:443?security=tls#offline";
-        String onlineId = folders.registry().add(onlineUri, "xray",
-                KingResourceRegistry.Kind.ONLINE, "feed", NOW).resourceIds.get(0);
-        String personalId = folders.registry().add(personalUri, "xray",
-                KingResourceRegistry.Kind.PERSONAL, "owner", NOW).resourceIds.get(0);
-        String offlineId = folders.registry().add(offlineUri, "xray",
-                KingResourceRegistry.Kind.OFFLINE, "import", NOW).resourceIds.get(0);
-        check(folders.registry().markVerified(onlineId, FULL, NOW)
-                        && folders.registry().markVerified(personalId, FULL, NOW)
-                        && folders.registry().markVerified(offlineId, FULL, NOW),
-                "folder resources are verified before listing");
         KingResourceRegistry.CheckedSelectableBatch onlineFolder =
                 folders.selectableBatchChecked("xray", null, 1, NOW, KingResourceRegistry.Kind.ONLINE);
         check(onlineFolder.status == KingResourceRegistry.PageStatus.OK
