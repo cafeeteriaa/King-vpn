@@ -159,5 +159,6 @@ jobs:
           path: |
             ${{ runner.temp }}/king-native-libs/libv2ray.aar
             ${{ runner.temp }}/xray-aar-sha256.txt
+            ${{ runner.temp }}/king-native-libs/xray-build-provenance.json
           if-no-files-found: warn
           retention-days: 7
