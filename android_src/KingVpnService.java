@@ -1131,6 +1131,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         if (serviceDestroyed && !LEDGER.mayAttemptRelease(generation)) return false;
         try {
             synchronized (schedulerLock) {
+                // Scheduled task IDs are compared by delayed callbacks; never wrap and alias
+                // an old task after an extremely long-lived service process.
+                if (tunRetryScheduleSeq == Long.MAX_VALUE) return false;
                 ScheduledExecutorService s = scheduler;
                 if (s == null || s.isShutdown() || s.isTerminated()) {
                     if (serviceDestroyed) return false;

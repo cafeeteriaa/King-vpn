@@ -7,8 +7,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+SERVICE_SOURCE = ROOT / "android_src/KingVpnService.java"
+
 
 class TunRetryJvmTest(unittest.TestCase):
+    def test_service_retry_task_ids_never_wrap(self):
+        source = SERVICE_SOURCE.read_text(encoding="utf-8")
+        guard = "if (tunRetryScheduleSeq == Long.MAX_VALUE) return false;"
+        increment = "final long scheduleId = ++tunRetryScheduleSeq;"
+        self.assertIn(guard, source)
+        self.assertLess(source.index(guard), source.index(increment))
+
     def test_tun_release_retry_contract(self):
         if not shutil.which("javac") or not shutil.which("java"):
             self.skipTest("JDK unavailable")
