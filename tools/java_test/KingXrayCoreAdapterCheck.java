@@ -139,6 +139,8 @@ public final class KingXrayCoreAdapterCheck {
         check(((Long) runningRuntime.get("nativeCallDurationTotalMs"))
                         >= ((Long) runningRuntime.get("nativeCallDurationMaxMs")),
                 "native duration total is never below the maximum observed call duration");
+        check(((Integer) runningRuntime.get("workersLaunchAccepted")) >= 1,
+                "successful native worker launches are counted independently from attempts");
         check(((Long) runningRuntime.get("nativeCallTrueResults")) >= 1L,
                 "successful native calls have a separate true-result counter");
         check(((Long) runningRuntime.get("nativeCallFalseResults")) == 0L,
@@ -220,6 +222,8 @@ public final class KingXrayCoreAdapterCheck {
                 "worker launch failure is counted and pending-native accounting is rolled back");
         check(((Integer) launchFailureRuntime.get("workersStarted")) == 1,
                 "workersStarted retains its attempted-thread accounting semantics");
+        check(((Integer) launchFailureRuntime.get("workersLaunchAccepted")) == 0,
+                "worker launch acceptance counts only workers accepted by the starter");
         check(String.valueOf(launchFailureRuntime.get("diagnostic")).contains("worker"),
                 "worker launch rejection is retained in the runtime diagnostic snapshot");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");

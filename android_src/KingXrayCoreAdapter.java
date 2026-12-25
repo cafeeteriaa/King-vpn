@@ -73,6 +73,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final Object queryLock = new Object();
     private final AtomicInteger pendingNative = new AtomicInteger();
     private final AtomicInteger workersStarted = new AtomicInteger();
+    private final AtomicInteger workersLaunchAccepted = new AtomicInteger();
     private final java.util.concurrent.atomic.AtomicLong workerLaunchFailures = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong queryTimeouts = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong queryFailures = new java.util.concurrent.atomic.AtomicLong();
@@ -236,6 +237,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("nativeStopInFlight", stopInFlight);
         out.put("nativeQueryInFlight", queryInFlight);
         out.put("workersStarted", workersStarted());
+        out.put("workersLaunchAccepted", workersLaunchAccepted.get());
         out.put("workerLaunchFailures", workerLaunchFailures.get());
         out.put("restartFailures", restartFailures());
         out.put("queryTimeouts", queryTimeouts.get());
@@ -298,6 +300,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         workersStarted.incrementAndGet();
         try {
             workerStarter.start(worker);
+            workersLaunchAccepted.updateAndGet(value -> value == Integer.MAX_VALUE ? value : value + 1);
         } catch (Throwable startError) {
             incrementSaturated(workerLaunchFailures);
             pendingNative.decrementAndGet();
