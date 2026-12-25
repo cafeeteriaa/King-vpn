@@ -19,6 +19,10 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
                       "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)
+        self.assertIn('out.put("lifecycle", lifecycle.diagnosticsSnapshot())', ADAPTER)
+        lifecycle = (ROOT / "android_src/KingCoreLifecycle.java").read_text(encoding="utf-8")
+        for field in ("state", "currentAttempt", "lastIssuedAttempt", "lastReason", "canReleaseTun"):
+            self.assertIn('out.put("' + field + '"', lifecycle)
         self.assertIn('out.put("restartBackoff", backoff.snapshot(clock.nowMs()))', ADAPTER)
         for field in ("consecutiveFailures", "baseDelayMs", "maxDelayMs",
                       "nextAllowedAtMs", "retryAfterMs", "lastFailureReason"):

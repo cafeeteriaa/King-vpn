@@ -125,6 +125,17 @@ public final class KingXrayCoreAdapterCheck {
         try { initialRuntime.put("lifecycleState", "RUNNING"); }
         catch (UnsupportedOperationException expected) { runtimeSnapshotImmutable = true; }
         check(runtimeSnapshotImmutable, "runtime snapshot cannot be mutated by diagnostics consumers");
+        java.util.Map<?, ?> initialLifecycle =
+                (java.util.Map<?, ?>) initialRuntime.get("lifecycle");
+        check("IDLE".equals(initialLifecycle.get("state"))
+                        && ((Long) initialLifecycle.get("currentAttempt")) == 0L
+                        && ((Long) initialLifecycle.get("lastIssuedAttempt")) == 0L
+                        && Boolean.TRUE.equals(initialLifecycle.get("canReleaseTun")),
+                "runtime snapshot contains coherent initial lifecycle ownership evidence");
+        boolean lifecycleSnapshotImmutable = false;
+        try { initialLifecycle.put("state", "RUNNING"); }
+        catch (UnsupportedOperationException expected) { lifecycleSnapshotImmutable = true; }
+        check(lifecycleSnapshotImmutable, "lifecycle evidence snapshot is immutable");
         check(Boolean.TRUE.equals(initialRuntime.get("nativeControllerInitialized"))
                         && ((Long) initialRuntime.get("verifiedStops")) == 0L,
                 "runtime snapshot distinguishes process controller readiness from service listener ownership");

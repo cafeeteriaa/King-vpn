@@ -234,6 +234,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
         out.put("coreId", id());
         out.put("lifecycleState", lifecycleState());
+        out.put("lifecycle", lifecycle.diagnosticsSnapshot());
         out.put("listenerBound", listenerBound);
         out.put("nativeControllerInitialized", nativeControllerInitialized);
         out.put("pendingNativeOps", pendingNativeOps());

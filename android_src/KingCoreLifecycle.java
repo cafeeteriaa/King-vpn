@@ -105,4 +105,15 @@ public final class KingCoreLifecycle {
     public synchronized boolean canReleaseTun() {
         return state == State.IDLE || state == State.STOPPED || state == State.FAILED;
     }
+
+    /** Coherent immutable lifecycle evidence for diagnostics and audit consumers. */
+    public synchronized java.util.Map<String, Object> diagnosticsSnapshot() {
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("state", state.name());
+        out.put("currentAttempt", currentAttempt);
+        out.put("lastIssuedAttempt", lastIssuedAttempt);
+        out.put("lastReason", lastReason);
+        out.put("canReleaseTun", canReleaseTun());
+        return java.util.Collections.unmodifiableMap(out);
+    }
 }
