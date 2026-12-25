@@ -13,15 +13,25 @@ public final class KingCoreLifecycleCheck {
         // Normal start, run, stop, confirmed.
         KingCoreLifecycle lc = new KingCoreLifecycle();
         expect(lc.canReleaseTun(), "idle may release (nothing held)");
+        expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 0L,
+                "initial lifecycle revision is zero");
         expect(lc.beginStart(), "start from idle");
         long a1 = lc.currentAttempt();
+        expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 1L,
+                "beginStart advances lifecycle revision");
         expect(!lc.canReleaseTun(), "TUN held while starting");
         expect(!lc.beginStart(), "second start refused while starting");
+        expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 1L,
+                "rejected transition does not advance lifecycle revision");
         expect(lc.startSucceeded(a1), "start succeeds for current attempt");
         expect(lc.state() == KingCoreLifecycle.State.RUNNING, "running state");
+        expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 2L,
+                "start success advances lifecycle revision");
         expect(lc.requestStop(), "stop from running");
         expect(!lc.canReleaseTun(), "TUN held until stop confirmed");
         expect(lc.stopConfirmed(), "stop confirmed");
+        expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 4L,
+                "request and confirmation each advance lifecycle revision");
         expect(lc.canReleaseTun(), "TUN releasable after confirmed stop");
 
         // Restart after confirmed stop yields a fresh, larger attempt id.
