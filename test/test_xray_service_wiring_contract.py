@@ -210,6 +210,8 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn("new KingAndroidKeystoreProvider()", SERVICE)
         self.assertIn("store.save()", SERVICE)
         self.assertIn('out.put("storeStatus", selectionStoreStatus)', SERVICE)
+        self.assertIn('out.put("storeReason", store == null ? null : store.reason())', SERVICE)
+        self.assertIn('out.put("skippedStoredRecords", store == null ? 0 : store.skipped())', SERVICE)
         self.assertIn("encryptedStoreAvailable", SERVICE)
         self.assertIn('out.put("persisted", selectionStore != null)', SERVICE)
         self.assertIn("king-xray-resources.enc", SERVICE)
