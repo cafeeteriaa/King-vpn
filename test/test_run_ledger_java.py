@@ -49,6 +49,9 @@ class RunLedgerJavaCheck(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("OK " + name, run.stdout)
 
+    def test_run_identity_uniqueness_and_exhaustion_contract(self):
+        self._run_check("KingRunIdsCheck")
+
     def test_run_ledger_lifecycle_and_expiry_contract(self):
         self._run_check("KingRunLedgerCheck")
 
