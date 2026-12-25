@@ -32,6 +32,8 @@ public final class KingTunReleaseRetryCheck {
         check(((Long) initialSnapshot.get("nextAtMs")) == 100L
                         && ((Long) initialSnapshot.get("remainingWindowMs")) == window,
                 "retry snapshot exposes next due time and remaining window");
+        check("RETRY_AFTER".equals(initialSnapshot.get("lastAction")),
+                "retry snapshot records the action that opened the cycle");
         r.abandon("reset test setup");
         r = new KingTunReleaseRetry(window);
 
@@ -56,6 +58,8 @@ public final class KingTunReleaseRetryCheck {
             now += r.delayUntilNextMs(now) == 0L ? 1L : 0L;
         }
         check(r.attempts() == 3, "three native attempts counted (got " + r.attempts() + ")");
+        check("RETRY_AFTER".equals(r.snapshot(now).get("lastAction")),
+                "retry snapshot retains the latest retry decision");
 
         // Backoff doubles: 1 s, 2 s, 4 s from the attempt count.
         check(KingTunReleaseRetry.delayFor(1) == 1_000L, "backoff level 1 is 1 s");
@@ -80,6 +84,8 @@ public final class KingTunReleaseRetryCheck {
         check(v.onAttempt(0L, true, true) == Action.RELEASED, "verified stop releases the TUN");
         check(v.state() == State.IDLE, "IDLE after release");
         check(v.attempts() == 0, "attempt count reset after release");
+        check("RELEASED".equals(v.snapshot(1L).get("lastAction")),
+                "completed cycle retains verified release outcome for diagnostics");
         check(v.onAttempt(10L, true, true) == Action.NOOP, "second release is a NOOP");
         check(v.request(20L, "later"), "a new failure after release starts a new cycle");
 
@@ -150,6 +156,8 @@ public final class KingTunReleaseRetryCheck {
         ab.request(0L, "x");
         check(ab.abandon("service destroyed"), "abandon while pending succeeds");
         check(ab.state() == State.BLOCKED, "abandon yields BLOCKED");
+        check("BLOCKED".equals(ab.snapshot(1L).get("lastAction")),
+                "abandoned cycle exposes BLOCKED as its last action");
         check(ab.lastReason().contains("destroyed") || ab.lastReason().equals("service destroyed"),
                 "abandon keeps its reason");
         check(ab.onAttempt(1L, true, true) == Action.NOOP, "abandoned cycle ignores observations");

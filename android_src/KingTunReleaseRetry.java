@@ -34,6 +34,8 @@ final class KingTunReleaseRetry {
     private int attempts;
     private long cycle;
     private String lastReason = "";
+    /** Last state-machine decision, retained after completion for post-mortem diagnostics. */
+    private Action lastAction = Action.NOOP;
 
     KingTunReleaseRetry(long windowMs) {
         if (windowMs <= 0L) throw new IllegalArgumentException("window must be positive");
@@ -75,6 +77,7 @@ final class KingTunReleaseRetry {
         out.put("nextDelayMs", state == State.PENDING
                 ? delayUntilNextMs(observedNowMs) : 0L);
         out.put("lastReason", lastReason);
+        out.put("lastAction", lastAction.name());
         return java.util.Collections.unmodifiableMap(out);
     }
 
@@ -94,6 +97,7 @@ final class KingTunReleaseRetry {
         nextAtMs = nowMs;
         attempts = 0;
         lastReason = reason == null ? "" : reason;
+        lastAction = Action.RETRY_AFTER;
         return true;
     }
 
@@ -111,6 +115,7 @@ final class KingTunReleaseRetry {
         nextAtMs = nowMs;
         attempts = 0;
         lastReason = reason == null ? "" : reason;
+        lastAction = Action.RETRY_AFTER;
         return true;
     }
 
@@ -130,6 +135,7 @@ final class KingTunReleaseRetry {
             state = State.IDLE;
             attempts = 0;
             lastReason = "";
+            lastAction = Action.RELEASED;
             return Action.RELEASED;
         }
         if (lockAcquired && attempts < Integer.MAX_VALUE) attempts++;
@@ -137,11 +143,13 @@ final class KingTunReleaseRetry {
         if (effectiveNowMs >= deadline) {
             state = State.BLOCKED;
             lastReason = "native stop not verified within the release window; TUN retained";
+            lastAction = Action.BLOCKED;
             return Action.BLOCKED;
         }
         nextAtMs = Math.min(deadline, KingDeadlineMath.addSaturated(effectiveNowMs, delayFor(Math.max(1, attempts))));
         lastReason = lockAcquired ? "native stop not verified; retrying"
                 : "core lock busy; release deferred";
+        lastAction = Action.RETRY_AFTER;
         return Action.RETRY_AFTER;
     }
 
@@ -153,6 +161,7 @@ final class KingTunReleaseRetry {
         if (state != State.PENDING) return false;
         state = State.BLOCKED;
         lastReason = reason == null ? "" : reason;
+        lastAction = Action.BLOCKED;
         return true;
     }
 
