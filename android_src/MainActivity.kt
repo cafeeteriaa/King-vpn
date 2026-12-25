@@ -99,6 +99,10 @@ class MainActivity : FlutterActivity() {
                                 call.argument<String>("port") ?: "")
                             i.putExtra(KingVpnService.EXTRA_CORE_ID,
                                 call.argument<String>("coreId") ?: "xray")
+                            i.putExtra(KingVpnService.EXTRA_SOURCE_KIND,
+                                call.argument<String>("sourceKind") ?: "ONLINE")
+                            i.putExtra(KingVpnService.EXTRA_SOURCE_ID,
+                                call.argument<String>("sourceId") ?: "start-payload")
                             // BACKUPFIX: forward the failover list from Dart
                             // to the native service (was silently dropped)
                             i.putExtra(KingVpnService.EXTRA_BACKUPS,

@@ -193,6 +193,13 @@ class XrayServiceWiringContractTest(unittest.TestCase):
                            SERVICE.index("private void requestTunRelease")]
         self.assertIn("shutdownSchedulerIfIdleAfterDestroy();", bring_up)
 
+    def test_start_channel_forwards_primary_resource_provenance(self):
+        main = (ROOT / "android_src/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn("KingVpnService.EXTRA_SOURCE_KIND", main)
+        self.assertIn('call.argument<String>("sourceKind") ?: "ONLINE"', main)
+        self.assertIn("KingVpnService.EXTRA_SOURCE_ID", main)
+        self.assertIn('call.argument<String>("sourceId") ?: "start-payload"', main)
+
     def test_selection_owner_is_ingested_as_shadow_without_changing_live_order(self):
         self.assertIn("new KingSelectionOwner(false)", SERVICE)
         self.assertIn("ingestSelectionShadow(first, backups)", SERVICE)
