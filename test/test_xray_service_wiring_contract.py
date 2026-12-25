@@ -8,6 +8,10 @@ ADAPTER = (ROOT / "android_src/KingXrayCoreAdapter.java").read_text(encoding="ut
 
 
 class XrayServiceWiringContractTest(unittest.TestCase):
+    def test_release_retry_attempt_counter_is_saturating(self):
+        retry = (ROOT / "android_src/KingTunReleaseRetry.java").read_text(encoding="utf-8")
+        self.assertIn("if (lockAcquired && attempts < Integer.MAX_VALUE) attempts++;", retry)
+
     def test_failover_diagnostics_remain_bounded_without_limiting_attempts(self):
         connect = SERVICE[SERVICE.index("private boolean connectFrom(int first)"):
                           SERVICE.index("private boolean bringUpWithTimeout")]

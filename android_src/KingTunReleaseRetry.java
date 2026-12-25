@@ -122,7 +122,7 @@ final class KingTunReleaseRetry {
             lastReason = "";
             return Action.RELEASED;
         }
-        if (lockAcquired) attempts++;
+        if (lockAcquired && attempts < Integer.MAX_VALUE) attempts++;
         final long deadline = KingDeadlineMath.addSaturated(startedAtMs, windowMs);
         if (effectiveNowMs >= deadline) {
             state = State.BLOCKED;

@@ -50,6 +50,15 @@ public final class KingTunReleaseRetryCheck {
         check(KingTunReleaseRetry.delayFor(3) == 4_000L, "backoff level 3 is 4 s");
         check(KingTunReleaseRetry.delayFor(7) == 60_000L, "backoff capped at MAX_MS");
         check(KingTunReleaseRetry.delayFor(500) == 60_000L, "very large attempt count does not overflow");
+        KingTunReleaseRetry saturatedAttempts = new KingTunReleaseRetry(window);
+        saturatedAttempts.request(0L, "attempt counter boundary");
+        java.lang.reflect.Field attemptsField = KingTunReleaseRetry.class.getDeclaredField("attempts");
+        attemptsField.setAccessible(true);
+        attemptsField.setInt(saturatedAttempts, Integer.MAX_VALUE);
+        check(saturatedAttempts.onAttempt(1L, true, false) == Action.RETRY_AFTER,
+                "attempt counter saturation does not interrupt retry scheduling");
+        check(saturatedAttempts.attempts() == Integer.MAX_VALUE,
+                "attempt counter saturates instead of wrapping negative");
         check(KingTunReleaseRetry.delayFor(0) == 1_000L, "attempt 0 treated as level 1");
 
         // Verified stop releases exactly once and clears the cycle.
