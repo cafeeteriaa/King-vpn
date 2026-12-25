@@ -226,6 +226,25 @@ public final class KingResourceRegistryCheck {
         all.addAll(third.resourceIds);
         check(third.nextCursor == null && all.size() == 5, "all five paged, last page has no cursor");
         check(new java.util.HashSet<>(all).size() == 5, "no duplicates across pages");
+
+        KingResourceRegistry.CheckedSelectableBatch checkedFirst =
+                p.selectableBatchChecked("xray", null, 2, NOW);
+        check(checkedFirst.status == KingResourceRegistry.PageStatus.OK
+                        && checkedFirst.resources.size() == 2 && checkedFirst.scanned == 2
+                        && checkedFirst.nextCursor != null,
+                "signed selectable batch returns candidates and a bounded continuation cursor");
+        KingResourceRegistry.CheckedSelectableBatch checkedSecond =
+                p.selectableBatchChecked("xray", checkedFirst.nextCursor, 2, NOW);
+        check(checkedSecond.status == KingResourceRegistry.PageStatus.OK
+                        && checkedSecond.scanned == 2,
+                "signed selectable batch resumes after its authenticated anchor");
+        String tamperedCursor = checkedFirst.nextCursor.substring(0, checkedFirst.nextCursor.length() - 1)
+                + (checkedFirst.nextCursor.endsWith("0") ? "1" : "0");
+        KingResourceRegistry.CheckedSelectableBatch rejectedCursor =
+                p.selectableBatchChecked("xray", tamperedCursor, 2, NOW);
+        check(rejectedCursor.status == KingResourceRegistry.PageStatus.TAMPERED_CURSOR
+                        && rejectedCursor.resources.isEmpty() && rejectedCursor.nextCursor == null,
+                "tampered selectable cursor fails closed without restarting");
         expectIae(() -> p.page("xray", null, 0), "page limit zero rejected");
         expectIae(() -> p.page("xray", null, 501), "page limit above 500 rejected");
 

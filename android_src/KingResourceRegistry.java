@@ -755,6 +755,49 @@ public final class KingResourceRegistry {
         return new SelectableBatch(out, p.nextCursor, p.resourceIds.size());
     }
 
+    /** Result of a signed-cursor selectable batch. Invalid cursors never restart the scan. */
+    public static final class CheckedSelectableBatch {
+        public final PageStatus status;
+        public final List<Selectable> resources;
+        public final String nextCursor;
+        public final int scanned;
+        public final boolean snapshotChanged;
+        public final String reason;
+
+        CheckedSelectableBatch(PageStatus status, List<Selectable> resources, String nextCursor,
+                               int scanned, boolean snapshotChanged, String reason) {
+            this.status = status;
+            this.resources = Collections.unmodifiableList(resources);
+            this.nextCursor = nextCursor;
+            this.scanned = scanned;
+            this.snapshotChanged = snapshotChanged;
+            this.reason = reason;
+        }
+    }
+
+    /**
+     * Resource-budgeted selectable scan using authenticated, registry-bound cursors.
+     * The scan budget counts every examined listing entry, not only usable candidates.
+     */
+    public synchronized CheckedSelectableBatch selectableBatchChecked(
+            String core, String token, int limit, long nowMs) {
+        CursorPage page = pageChecked(core, token, limit, nowMs);
+        if (page.status != PageStatus.OK) {
+            return new CheckedSelectableBatch(page.status, new ArrayList<Selectable>(),
+                    null, 0, false, page.reason);
+        }
+        List<Selectable> out = new ArrayList<>();
+        for (String id : page.resourceIds) {
+            Entry e = byId.get(id);
+            if (selectableAt(e, nowMs)) {
+                out.add(new Selectable(e.id, KingFailoverPlanner.Candidate.create(
+                        e.raw, "", e.host, Integer.toString(e.port), e.core)));
+            }
+        }
+        return new CheckedSelectableBatch(PageStatus.OK, out, page.nextCursor,
+                page.resourceIds.size(), page.snapshotChanged, null);
+    }
+
     /** Selectable resources (VERIFIED or RECOVERED, not expired) in listing order, with their candidates. */
     public synchronized List<Selectable> selectableResources(String core, int limit, long nowMs) {
         return selectableBatch(core, null, Math.max(1, Math.min(limit, MAX_PAGE)), nowMs).resources;
