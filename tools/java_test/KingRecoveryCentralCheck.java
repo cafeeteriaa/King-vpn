@@ -187,18 +187,28 @@ public final class KingRecoveryCentralCheck {
         check(shortRejected, "short checkpoint key is rejected");
     }
 
-    private static void storageFailure() {
-        File unwritable = new File(new File(System.getProperty("java.io.tmpdir"), "king-missing-" + System.nanoTime()),
-                "q.chk");
+    private static void storageFailure() throws IOException {
+        File parent = Files.createTempDirectory("king-recovery-storage").toFile();
+        File checkpoint = new File(parent, "q.chk");
         KingResourceRegistry r = new KingResourceRegistry();
         String id = tempFailed(r, "storage");
-        KingRecoveryQueue q = new KingRecoveryQueue(r, unwritable, 3, freshKey());
-        q.enqueue(id, NOW);
+        KingRecoveryQueue q = new KingRecoveryQueue(r, checkpoint, 3, freshKey());
+        check(q.enqueue(id, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "keyed queue persists its initial item");
+        long due = q.get(id).nextAttemptAt;
+
+        // Force the next checkpoint reservation to fail after the initial durable enqueue.
+        if (!checkpoint.delete() || !parent.delete()) throw new IOException("unable to prepare storage-failure fixture");
+        Files.write(parent.toPath(), new byte[] {1});
         int[] probes = new int[1];
-        KingRecoveryQueue.DrainResult d = q.drain(q.get(id).nextAttemptAt, null,
+        KingRecoveryQueue.DrainResult d = q.drain(due, null,
                 (i, n) -> { probes[0]++; return KingRecoveryQueue.Attempt.recovered(FULL); }, new KingStageBudget());
-        check("STORAGE_FAILED".equals(d.status) && probes[0] == 0, "keyed storage failure runs no probe");
-        check(!"RECOVERED".equals(r.view(id).state), "no recovery without a durable attempt");
+        check("STORAGE_FAILED".equals(d.status) && probes[0] == 0,
+                "keyed storage failure refuses the attempt reservation before probing");
+        check("TEMPORARILY_FAILED".equals(r.view(id).state)
+                        && q.get(id) != null && q.get(id).attempts == 0,
+                "failed durable reservation rolls registry and queue state back");
+        parent.delete();
     }
 
     private static void concurrency(File dir) throws Exception {

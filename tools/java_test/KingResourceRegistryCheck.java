@@ -57,6 +57,7 @@ public final class KingResourceRegistryCheck {
         check(KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "xray")), "id is stable");
         check(!KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "sing_box")), "id depends on core");
 
+        KingResourceRegistry r = new KingResourceRegistry();
         String badTimeId = r.add(vless("bad-time.example"), "xray",
                 KingResourceRegistry.Kind.ONLINE, "bad-time", NOW).resourceIds.get(0);
         check(!r.markVerified(badTimeId, FULL, -1L)
@@ -101,7 +102,6 @@ public final class KingResourceRegistryCheck {
                 "registry revision saturates instead of wrapping");
 
         // Add: one resource per compatible core; invalid input creates nothing.
-        KingResourceRegistry r = new KingResourceRegistry();
         KingResourceRegistry.AddResult add = r.add(VLESS_A, null, KingResourceRegistry.Kind.ONLINE, "src1", NOW);
         check(add.status == KingResourceRegistry.AddStatus.ADDED && add.resourceIds.size() == 2, "vless adds two core records");
         check(r.stats().total == 2, "two resources recorded");

@@ -218,7 +218,7 @@ class Session19Mutations(unittest.TestCase):
     def test_removing_the_evidence_gate_is_caught(self):
         self._mutant_fails(
             "KingRecoveryQueue.java",
-            "if (a.outcome == Outcome.RECOVERED && (a.evidence == null || !a.evidence.isComplete())) {",
+            "if (a.outcome == Outcome.RECOVERED) {",
             "if (false) {",
             "KingRecoveryQueueCheck")
 
