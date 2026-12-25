@@ -355,6 +355,31 @@ shutil.copy('android_src/KingFailoverShadow.java', ja)
 shutil.copy('android_src/KingRunIds.java', ja)
 shutil.copy('android_src/KingRunLedger.java', ja)
 shutil.copy('android_src/KingShadowRunOwner.java', ja)
+# Unified resource/selection owner dependency closure. Keep every source file in the
+# generated Android app so the service's shadow ingestion path compiles in production.
+for source in (
+    'KingAtomicFile.java',
+    'KingConfigDocument.java',
+    'KingConfigIntelligence.java',
+    'KingConfigModel.java',
+    'KingCursorCodec.java',
+    'KingEvidenceEvaluator.java',
+    'KingEvidencePolicy.java',
+    'KingEvidenceRepository.java',
+    'KingJsonNumber.java',
+    'KingJsonParser.java',
+    'KingJsonWriter.java',
+    'KingOutboundCandidates.java',
+    'KingResourceRegistry.java',
+    'KingResourceVerifier.java',
+    'KingSelectionGate.java',
+    'KingSelectionOwner.java',
+    'KingSelectionPipeline.java',
+    'KingStageBudget.java',
+    'KingTransportAnalyzers.java',
+    'KingTransportMeasurement.java',
+):
+    shutil.copy(os.path.join('android_src', source), ja)
 old_java_main = os.path.join(ja, 'MainActivity.java')
 if os.path.exists(old_java_main):
     os.remove(old_java_main)
