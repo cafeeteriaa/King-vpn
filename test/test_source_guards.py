@@ -2788,7 +2788,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("S7 native stop must not begin while the earlier state query is in flight", harness)
         self.assertIn("S7 state query and native stop never overlap", harness)
         self.assertIn("public boolean isV2rayCoreRunning(){queryCalls++; enter(); try {", stubs)
-        self.assertIn("public volatile int inFlight, maxInFlight;", stubs)
+        self.assertIn("public volatile int inFlight, maxInFlight, queryCalls;", stubs)
         self.assertIn("public volatile int stopCalls;", stubs)
         workflow = (ROOT / ".github" / "workflows" / "xray-plugin-import-regression.yml").read_text(encoding="utf-8")
         self.assertEqual(workflow.count('"tools/java_test/KingXrayConcurrencyCheck.java"'), 2)
