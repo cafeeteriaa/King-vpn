@@ -104,6 +104,16 @@ public final class KingXrayCoreAdapterCheck {
         m.startResult = true; m.running = false;
         KingXrayCoreAdapter fresh = newAdapter(service, listener);
         check(fresh.lifecycleState().equals("IDLE"), "fresh adapter is IDLE");
+        java.util.Map<String, Object> initialRuntime = fresh.runtimeSnapshot();
+        check("xray".equals(initialRuntime.get("coreId"))
+                        && "IDLE".equals(initialRuntime.get("lifecycleState"))
+                        && Boolean.FALSE.equals(initialRuntime.get("listenerBound"))
+                        && ((Integer) initialRuntime.get("pendingNativeOps")) == 0,
+                "runtime snapshot reports truthful initial Xray ownership and lifecycle");
+        boolean runtimeSnapshotImmutable = false;
+        try { initialRuntime.put("lifecycleState", "RUNNING"); }
+        catch (UnsupportedOperationException expected) { runtimeSnapshotImmutable = true; }
+        check(runtimeSnapshotImmutable, "runtime snapshot cannot be mutated by diagnostics consumers");
         check(fresh.start(session, 17), "fresh start succeeds");
         check(fresh.lifecycleState().equals("RUNNING"), "successful start is RUNNING");
         check(!fresh.start(session, 17), "start while RUNNING refused");
