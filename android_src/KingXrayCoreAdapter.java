@@ -353,10 +353,10 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             lastDiagnostic = "native operation rejected: pending counter exhausted";
             throw new IllegalStateException(lastDiagnostic);
         }
-        Thread worker = new Thread(task, name);
-        worker.setDaemon(true);
-        incrementSaturated(workersStarted);
         try {
+            Thread worker = new Thread(task, name);
+            worker.setDaemon(true);
+            incrementSaturated(workersStarted);
             workerStarter.start(worker);
             incrementSaturated(workersLaunchAccepted);
         } catch (Throwable startError) {
