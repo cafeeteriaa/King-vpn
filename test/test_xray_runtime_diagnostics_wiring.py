@@ -19,6 +19,13 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
         self.assertIn('out.put("xrayRuntime", xrayCore.runtimeSnapshot())', SERVICE)
         self.assertIn("private final KingXrayCoreAdapter xrayCore", SERVICE)
         self.assertIn("public Map<String, Object> getResourceSnapshot()", SERVICE)
+        self.assertIn('out.put("tunOwnership", LEDGER.snapshot(generation))', SERVICE)
+        ledger = (ROOT / "android_src/KingTunGenerationLedger.java").read_text(encoding="utf-8")
+        for field in ("generationLive", "tunOwner", "nativeOwner", "nativeState",
+                      "ownsTun", "ownsNativeCore", "orphanedTun", "nativeHeldByOther",
+                      "mayAttemptRelease"):
+            self.assertIn('out.put("' + field + '"', ledger)
+        self.assertIn("Collections.unmodifiableMap(out)", ledger)
 
 
 if __name__ == "__main__":
