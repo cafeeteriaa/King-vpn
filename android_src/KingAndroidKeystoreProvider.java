@@ -12,26 +12,32 @@ import javax.crypto.SecretKey;
 public final class KingAndroidKeystoreProvider implements KingKeyProvider {
     private static final String ALIAS = "king_config_key_v1";
     private static final String ANDROID_KEYSTORE = "AndroidKeyStore";
+    private static final Object KEY_LOCK = new Object();
 
     @Override
     public SecretKey key() throws KingStorageException {
-        try {
-            KeyStore store = KeyStore.getInstance(ANDROID_KEYSTORE);
-            store.load(null);
-            if (!store.containsAlias(ALIAS)) generate();
-            SecretKey key = (SecretKey) store.getKey(ALIAS, null);
-            if (key == null || !"AES".equals(key.getAlgorithm())) {
-                throw new KingStorageException("Android Keystore AES key unavailable");
+        synchronized (KEY_LOCK) {
+            try {
+                KeyStore store = KeyStore.getInstance(ANDROID_KEYSTORE);
+                store.load(null);
+                if (!store.containsAlias(ALIAS)) {
+                    generate();
+                    store.load(null);
+                }
+                SecretKey key = (SecretKey) store.getKey(ALIAS, null);
+                if (key == null || !"AES".equals(key.getAlgorithm())) {
+                    throw new KingStorageException("Android Keystore AES key unavailable");
+                }
+                byte[] encoded = key.getEncoded();
+                if (encoded != null && encoded.length != 32) {
+                    throw new KingStorageException("Android Keystore key is not AES-256");
+                }
+                return key;
+            } catch (KingStorageException failure) {
+                throw failure;
+            } catch (Exception failure) {
+                throw new KingStorageException("Android Keystore unavailable");
             }
-            byte[] encoded = key.getEncoded();
-            if (encoded != null && encoded.length != 32) {
-                throw new KingStorageException("Android Keystore key is not AES-256");
-            }
-            return key;
-        } catch (KingStorageException failure) {
-            throw failure;
-        } catch (Exception failure) {
-            throw new KingStorageException("Android Keystore unavailable");
         }
     }
 
