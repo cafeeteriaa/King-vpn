@@ -115,6 +115,11 @@ public final class KingXrayCoreAdapterCheck {
         catch (UnsupportedOperationException expected) { runtimeSnapshotImmutable = true; }
         check(runtimeSnapshotImmutable, "runtime snapshot cannot be mutated by diagnostics consumers");
         check(fresh.start(session, 17), "fresh start succeeds");
+        java.util.Map<String, Object> runningRuntime = fresh.runtimeSnapshot();
+        check(Boolean.TRUE.equals(runningRuntime.get("listenerBound"))
+                        && "RUNNING".equals(runningRuntime.get("lifecycleState"))
+                        && ((Integer) runningRuntime.get("workersStarted")) >= 1,
+                "runtime snapshot reflects bound listener, committed start and native worker evidence");
         check(fresh.lifecycleState().equals("RUNNING"), "successful start is RUNNING");
         check(!fresh.start(session, 17), "start while RUNNING refused");
         check(fresh.lifecycleState().equals("RUNNING"), "refused start leaves RUNNING intact");
