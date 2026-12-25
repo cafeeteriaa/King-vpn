@@ -456,6 +456,40 @@ public final class KingResourceRegistryCheck {
         check(chosen.size() == 2, "failover keeps both verified candidates");
         check(chosen.get(0).config.equals(VLESS_A), "candidate with real evidence is tried first");
 
+
+        // One owner exposes a complete immutable health snapshot for every source folder.
+        KingResourceRegistry healthRegistry = new KingResourceRegistry();
+        KingSelectionOwner healthOwner = new KingSelectionOwner(
+                healthRegistry, new KingEvidenceRepository(), false);
+        String onlineHealth = healthRegistry.add(vless("health-online.example"), "xray",
+                KingResourceRegistry.Kind.ONLINE, "feed", NOW).resourceIds.get(0);
+        healthRegistry.add(vless("health-offline.example"), "xray",
+                KingResourceRegistry.Kind.OFFLINE, "file", NOW);
+        healthRegistry.add(vless("health-personal.example"), "xray",
+                KingResourceRegistry.Kind.PERSONAL, "user", NOW);
+        healthRegistry.add(vless("health-scanner.example"), "xray",
+                KingResourceRegistry.Kind.SCANNER, "scan", NOW);
+        verify(healthRegistry, onlineHealth, NOW);
+        Map<KingResourceRegistry.Kind, KingResourceRegistry.FolderStats> health =
+                healthOwner.folderHealth("xray", NOW);
+        check(health.size() == KingResourceRegistry.Kind.values().length
+                        && health.get(KingResourceRegistry.Kind.ONLINE).total == 1
+                        && health.get(KingResourceRegistry.Kind.ONLINE).selectable == 1
+                        && health.get(KingResourceRegistry.Kind.OFFLINE).total == 1
+                        && health.get(KingResourceRegistry.Kind.PERSONAL).total == 1
+                        && health.get(KingResourceRegistry.Kind.SCANNER).total == 1,
+                "all source folders have an immutable health snapshot");
+        check(health.get(KingResourceRegistry.Kind.ONLINE).verified == 1
+                        && health.get(KingResourceRegistry.Kind.OFFLINE).unverified == 1,
+                "folder health preserves independent verification states");
+        boolean healthImmutable = false;
+        try {
+            health.clear();
+        } catch (UnsupportedOperationException expected) {
+            healthImmutable = true;
+        }
+        check(healthImmutable, "folder health snapshot cannot be mutated by callers");
+
         System.out.println("KingResourceRegistryCheck OK: " + checks + " checks");
     }
 }

@@ -191,6 +191,22 @@ public final class KingSelectionOwner {
         return registry.folderStats(core, kind, nowMs);
     }
 
+
+    /**
+     * Atomic read-only health view for every source folder. All counts come from the
+     * same registry owner, and callers receive an immutable enum-keyed snapshot.
+     */
+    public Map<KingResourceRegistry.Kind, KingResourceRegistry.FolderStats> folderHealth(
+            String core, long nowMs) {
+        if (nowMs < 0L) throw new IllegalArgumentException("timestamp must be non-negative");
+        Map<KingResourceRegistry.Kind, KingResourceRegistry.FolderStats> snapshot =
+                new java.util.EnumMap<>(KingResourceRegistry.Kind.class);
+        for (KingResourceRegistry.Kind kind : KingResourceRegistry.Kind.values()) {
+            snapshot.put(kind, registry.folderStats(core, kind, nowMs));
+        }
+        return java.util.Collections.unmodifiableMap(snapshot);
+    }
+
     /** Convenience entry point for source-folder resource browsing. */
     public KingResourceRegistry.CheckedSelectableBatch onlineResources(
             String core, String cursor, int scanLimit, long nowMs) {
