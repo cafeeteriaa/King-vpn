@@ -29,6 +29,11 @@ public final class KingCoreLifecycle {
             lastReason = "runtime busy in state " + state;
             return false;
         }
+        // Attempt IDs fence late native callbacks. Never wrap and reuse an ID.
+        if (lastIssuedAttempt == Long.MAX_VALUE) {
+            lastReason = "attempt id space exhausted; start refused";
+            return false;
+        }
         lastIssuedAttempt++;
         currentAttempt = lastIssuedAttempt;
         state = State.STARTING;

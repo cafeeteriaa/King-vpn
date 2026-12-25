@@ -96,6 +96,17 @@ public final class KingCoreLifecycleCheck {
         expect(unc.confirmNativeStopped(false), "recovery only with stopped evidence");
         expect(unc.beginStart(), "start allowed after evidence-based recovery");
 
+        // Exhaustion must fail closed; a stale callback ID is never reused.
+        KingCoreLifecycle exhausted = new KingCoreLifecycle();
+        java.lang.reflect.Field issuedField = KingCoreLifecycle.class.getDeclaredField("lastIssuedAttempt");
+        issuedField.setAccessible(true);
+        issuedField.setLong(exhausted, Long.MAX_VALUE);
+        expect(!exhausted.beginStart(), "attempt ID exhaustion refuses a new start");
+        expect(exhausted.state() == KingCoreLifecycle.State.IDLE
+                        && exhausted.currentAttempt() == 0L
+                        && exhausted.lastReason().contains("exhausted"),
+                "failed attempt allocation leaves lifecycle idle and unowned");
+
         System.out.println("KingCoreLifecycleCheck OK: " + checks + " checks");
     }
 }
