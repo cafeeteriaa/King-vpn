@@ -117,6 +117,15 @@ public final class KingCoreLifecycleCheck {
                         && exhausted.lastReason().contains("exhausted"),
                 "failed attempt allocation leaves lifecycle idle and unowned");
 
+        KingCoreLifecycle revisionSaturated = new KingCoreLifecycle();
+        java.lang.reflect.Field revisionField = KingCoreLifecycle.class.getDeclaredField("stateRevision");
+        revisionField.setAccessible(true);
+        revisionField.setLong(revisionSaturated, Long.MAX_VALUE);
+        expect(revisionSaturated.beginStart(), "state transition remains available at revision saturation");
+        expect(((Number) revisionSaturated.diagnosticsSnapshot().get("stateRevision")).longValue()
+                        == Long.MAX_VALUE,
+                "lifecycle revision saturates instead of wrapping negative");
+
         KingStartBackoff saturatedBackoff = new KingStartBackoff();
         java.lang.reflect.Field failuresField = KingStartBackoff.class.getDeclaredField("consecutiveFailures");
         failuresField.setAccessible(true);

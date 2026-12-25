@@ -39,7 +39,7 @@ public final class KingCoreLifecycle {
         lastIssuedAttempt++;
         currentAttempt = lastIssuedAttempt;
         state = State.STARTING;
-        stateRevision++;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         lastReason = "";
         return true;
     }
@@ -48,7 +48,7 @@ public final class KingCoreLifecycle {
     public synchronized boolean startSucceeded(long attempt) {
         if (state != State.STARTING || attempt != currentAttempt) return false;
         state = State.RUNNING;
-        stateRevision++;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         return true;
     }
 
@@ -60,7 +60,7 @@ public final class KingCoreLifecycle {
         if (state != State.STARTING || attempt != currentAttempt) return false;
         lastReason = reason == null ? "" : reason;
         state = nativeConfirmedStopped ? State.FAILED : State.UNCERTAIN;
-        stateRevision++;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         return true;
     }
 
@@ -72,7 +72,7 @@ public final class KingCoreLifecycle {
         if (state == State.UNCERTAIN) return false; // recovery is driven by confirmNativeStopped()
         currentAttempt = 0L; // any late result from the superseded attempt is now stale
         state = State.STOPPING;
-        stateRevision++;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         return true;
     }
 
@@ -80,7 +80,7 @@ public final class KingCoreLifecycle {
     public synchronized boolean stopConfirmed() {
         if (state != State.STOPPING) return false;
         state = State.STOPPED;
-        stateRevision++;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         return true;
     }
 
@@ -89,7 +89,7 @@ public final class KingCoreLifecycle {
         if (state != State.STOPPING) return false;
         lastReason = reason == null ? "" : reason;
         state = State.UNCERTAIN;
-        stateRevision++;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         return true;
     }
 
@@ -105,7 +105,7 @@ public final class KingCoreLifecycle {
             return false;
         }
         state = State.STOPPED;
-        stateRevision++;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         lastReason = "";
         return true;
     }
