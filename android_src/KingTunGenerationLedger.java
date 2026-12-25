@@ -67,12 +67,14 @@ final class KingTunGenerationLedger {
         java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
         out.put("generation", gen);
         out.put("generationLive", live.contains(gen));
+        out.put("generationDestroyed", destroyed.contains(gen));
         out.put("tunOwner", tunOwner);
         out.put("nativeOwner", nativeOwner);
         out.put("nativeState", nativeState.name());
         out.put("ownsTun", gen != 0L && tunOwner == gen);
         out.put("ownsNativeCore", gen != 0L && nativeOwner == gen);
         out.put("orphanedTun", tunOwner != 0L && destroyed.contains(tunOwner));
+        out.put("orphanedNativeCore", nativeOwner != 0L && destroyed.contains(nativeOwner));
         out.put("nativeHeldByOther", nativeOwner != 0L && nativeOwner != gen);
         out.put("mayAttemptRelease", gen != 0L && live.contains(gen) && tunOwner == gen);
         return java.util.Collections.unmodifiableMap(out);
