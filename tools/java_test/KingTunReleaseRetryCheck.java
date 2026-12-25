@@ -11,7 +11,7 @@ public final class KingTunReleaseRetryCheck {
         if (!value) throw new AssertionError(message);
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         final long window = 45_000L;
 
         // Constructor rejects a non-positive window.
