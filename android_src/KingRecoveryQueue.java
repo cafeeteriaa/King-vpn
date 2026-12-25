@@ -546,7 +546,7 @@ public final class KingRecoveryQueue {
             try {
                 switch (a.outcome) {
                     case RECOVERED: {
-                        if (registry.recovered(id, nowMs)) {
+                        if (registry.recovered(id, a.evidence, nowMs)) {
                             e.status = Status.DONE;
                             e.reason = "RECOVERED";
                             remember(new Record(id, e.attempts, Outcome.RECOVERED, "RECOVERED", nowMs,

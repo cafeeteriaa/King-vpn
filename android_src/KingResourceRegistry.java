@@ -457,15 +457,35 @@ public final class KingResourceRegistry {
     }
 
     /**
-     * Marks a recovery as done. The caller must have checked complete evidence first: this method does not, and
-     * RECOVERED makes a resource selectable. KingRecoveryQueue is the only caller that does this check.
+     * Compatibility entry point retained for existing callers. New recovery code must use the evidence-bearing
+     * overload so the registry never refreshes the age of an older measurement.
      */
+    @Deprecated
     public synchronized boolean recovered(String id, long nowMs) {
         if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         if (e == null || !e.cap.recoveredOk()) return false;
         e.lastValidatedAt = nowMs;
         e.evidenceObservedAt = nowMs;
+        e.expired = false;
+        e.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
+        e.failures = 0;
+        e.event("recovered-legacy");
+        bumpRevision();
+        return true;
+    }
+
+    /**
+     * Promotes a recovery only with complete, fresh evidence. The evidence observation time is preserved exactly;
+     * a later queue settlement must never make an old measurement appear newer than it is.
+     */
+    public synchronized boolean recovered(String id, KingCapabilityState.Evidence evidence, long nowMs) {
+        if (nowMs < 0L || evidence == null || !evidence.isComplete()
+                || !KingEvidencePolicy.isFresh(evidence.observedAtMs, nowMs)) return false;
+        Entry e = byId.get(id);
+        if (e == null || !e.cap.recoveredOk()) return false;
+        e.lastValidatedAt = nowMs;
+        e.evidenceObservedAt = evidence.observedAtMs;
         e.expired = false;
         e.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
         e.failures = 0;
