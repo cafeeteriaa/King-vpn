@@ -230,6 +230,11 @@ public final class KingXrayConcurrencyCheck {
                 "S9 failed-start verification query is in flight before cancellation");
         Thread cancellationStop = new Thread(a9::stop);
         cancellationStop.start();
+        long stopAdmissionDeadlineS9 = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!"STOPPING".equals(a9.lifecycleState())
+                && System.nanoTime() < stopAdmissionDeadlineS9) Thread.sleep(2L);
+        check("STOPPING".equals(a9.lifecycleState()),
+                "S9 stop supersedes the failed-start attempt while verification is pending");
         joinAll(new ArrayList<>(List.of(failedStarter, cancellationStop)));
         check("STOPPED".equals(a9.lifecycleState()),
                 "S9 stop supersedes failed-start verification and confirms stopped");
