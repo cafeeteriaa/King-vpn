@@ -56,6 +56,29 @@ public final class KingXrayConfigPreflight {
                     if (settingsValue instanceof Map) {
                         String protocolName = ((String) protocol).trim().toLowerCase(java.util.Locale.ROOT);
                         Map<?, ?> settings = (Map<?, ?>) settingsValue;
+                        if ("wireguard".equals(protocolName) && "outbounds".equals(section)) {
+                            Object secretKey = settings.get("secretKey");
+                            if (settings.containsKey("secretKey")
+                                    && (!(secretKey instanceof String)
+                                        || ((String) secretKey).trim().isEmpty())) {
+                                return "Xray outbounds[" + i
+                                        + "].settings.secretKey must be a non-empty string";
+                            }
+                            if (settings.containsKey("address")) {
+                                Object addressesValue = settings.get("address");
+                                if (!isStringList(addressesValue)) {
+                                    return "Xray outbounds[" + i
+                                            + "].settings.address must be an array of strings";
+                                }
+                                List<?> addresses = (List<?>) addressesValue;
+                                for (int address = 0; address < addresses.size(); address++) {
+                                    if (((String) addresses.get(address)).trim().isEmpty()) {
+                                        return "Xray outbounds[" + i
+                                                + "].settings.address[" + address + "] must not be empty";
+                                    }
+                                }
+                            }
+                        }
                         String[] arrayFields = "inbounds".equals(section)
                                 ? inboundArrayFields(protocolName) : outboundArrayFields(protocolName);
                         for (String field : arrayFields) {
