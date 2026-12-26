@@ -604,9 +604,12 @@ public final class KingXrayConfigPreflight {
         if (option.containsKey("header")) {
             if (!(header instanceof Map)) return prefix + "header must be an object";
             Map<?, ?> headerObject = (Map<?, ?>) header;
-            if (headerObject.containsKey("type")
-                    && !(headerObject.get("type") instanceof String)) {
-                return prefix + "header.type must be a string";
+            if (headerObject.containsKey("type")) {
+                Object headerType = headerObject.get("type");
+                if (!(headerType instanceof String)
+                        || ((String) headerType).trim().isEmpty()) {
+                    return prefix + "header.type must be a non-empty string";
+                }
             }
         }
         Object extra = option.get("extra");
