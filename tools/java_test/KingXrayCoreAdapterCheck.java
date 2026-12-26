@@ -726,4 +726,8 @@ public final class KingXrayCoreAdapterCheck {
 
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"  \"}}]}").isEmpty(),
+                "Xray preflight rejects a blank stream network");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"\"}}]}").isEmpty(),
+                "Xray preflight rejects a blank stream security mode");
 }

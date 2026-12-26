@@ -176,10 +176,14 @@ public final class KingXrayConfigPreflight {
                     if (streamSettings instanceof Map) {
                         Map<?, ?> stream = (Map<?, ?>) streamSettings;
                         for (String stringField : new String[] {"network", "security"}) {
-                            if (stream.containsKey(stringField)
-                                    && !(stream.get(stringField) instanceof String)) {
-                                return "Xray " + section + "[" + i
-                                        + "].streamSettings." + stringField + " must be a string";
+                            if (stream.containsKey(stringField)) {
+                                Object setting = stream.get(stringField);
+                                if (!(setting instanceof String)
+                                        || ((String) setting).trim().isEmpty()) {
+                                    return "Xray " + section + "[" + i
+                                            + "].streamSettings." + stringField
+                                            + " must be a non-empty string";
+                                }
                             }
                         }
                         for (String objectField : new String[] {"sockopt", "tlsSettings",
