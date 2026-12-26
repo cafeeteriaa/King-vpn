@@ -846,6 +846,14 @@ public final class KingXrayConfigPreflight {
                         + "[" + item + "]." + name + " must be a string";
             }
         }
+        for (String name : new String[] {"password", "method", "preSharedKey"}) {
+            Object credential = endpoint.get(name);
+            if (endpoint.containsKey(name)
+                    && (!(credential instanceof String) || ((String) credential).trim().isEmpty())) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "]." + name + " must be a non-empty string";
+            }
+        }
         Object address = endpoint.get("address");
         if (endpoint.containsKey("address")
                 && (!(address instanceof String) || ((String) address).trim().isEmpty())) {

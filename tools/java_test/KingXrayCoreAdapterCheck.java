@@ -901,6 +901,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects blank WireGuard allowed-IP entries");
         check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"peer.example:51820\\",\\"allowedIPs\\":[\\"0.0.0.0/0\\",\\"::/0\\"]}]}}]}")),
                 "Xray preflight accepts populated WireGuard peer configuration");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"trojan\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"vpn.example\\",\\"port\\":443,\\"password\\":\\"  \\"}]}}]}").isEmpty(),
+                "Xray preflight rejects blank outbound server passwords");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"shadowsocks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"vpn.example\\",\\"port\\":8388,\\"method\\":\\"\\"}]}}]}").isEmpty(),
+                "Xray preflight rejects blank outbound cipher methods");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"peer.example:51820\\",\\"preSharedKey\\":\\"\\"}]}}]}").isEmpty(),
+                "Xray preflight rejects explicitly empty WireGuard pre-shared keys");
         check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"secretKey\\":\\"  \\",\\"address\\":[\\"10.0.0.2/32\\"]}}]}").isEmpty(),
                 "Xray preflight rejects a blank WireGuard secret key");
         check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"secretKey\\":\\"private-key\\",\\"address\\":[\\"10.0.0.2/32\\",\\"  \\"]}}]}").isEmpty(),
