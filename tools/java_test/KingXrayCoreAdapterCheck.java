@@ -873,6 +873,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts minimum valid endpoint port");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":65535}]}}]}")),
                 "Xray preflight accepts maximum valid endpoint port");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\" \\",\\"port\\":1080}]}}]}").isEmpty(),
+                "Xray preflight rejects blank endpoint addresses");
+        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"proxy.example\\",\\"port\\":1080}]}}]}")),
+                "Xray preflight accepts non-empty domain endpoint addresses");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

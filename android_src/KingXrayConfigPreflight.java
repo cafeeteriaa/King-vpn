@@ -819,6 +819,12 @@ public final class KingXrayConfigPreflight {
                         + "[" + item + "]." + name + " must be a string";
             }
         }
+        Object address = endpoint.get("address");
+        if (endpoint.containsKey("address")
+                && (!(address instanceof String) || ((String) address).trim().isEmpty())) {
+            return "Xray " + section + "[" + entry + "].settings." + field
+                    + "[" + item + "].address must be a non-empty string";
+        }
         Object port = endpoint.get("port");
         if (endpoint.containsKey("port")) {
             if (!(port instanceof Number)) {
