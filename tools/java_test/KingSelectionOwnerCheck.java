@@ -105,7 +105,7 @@ public final class KingSelectionOwnerCheck {
         check(o0.registry().revision() == rev0,
                 "invalid later provenance leaves registry unchanged");
         expectIae(() -> o0.ingest("[" + entry(valid, "ok", "xray")
-                + ",{\\"config\\":\\"valid\\",\\"coreId\\":42}]", "xray", NOW),
+                + ",{\"config\":\"valid\",\"coreId\":42}]", "xray", NOW),
                 "invalid later coreId");
         check(o0.registry().revision() == rev0,
                 "invalid later coreId leaves registry unchanged");
