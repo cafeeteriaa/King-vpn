@@ -3694,6 +3694,25 @@ void main() {
       );
     });
 
+    test('parses valid integer-string TCP profile values without losing them', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'tcpMaxSeg': '1460',
+        'tcpKeepAliveInterval': '30',
+        'tcpKeepAliveIdle': '60',
+        'tcpUserTimeout': '120000',
+        'tcpWindowClamp': '65535',
+      });
+      expect(profile.tcpMaxSeg, 1460);
+      expect(profile.tcpKeepAliveInterval, 30);
+      expect(profile.tcpKeepAliveIdle, 60);
+      expect(profile.tcpUserTimeout, 120000);
+      expect(profile.tcpWindowClamp, 65535);
+      expect(
+        KingConfigTransformationProfile.fromJson(profile.toJson()).toJson(),
+        profile.toJson(),
+      );
+    });
+
     test('rejects out-of-range persisted ports, ranges and TCP socket values', () {
       final invalidProfiles = <Map<String, dynamic>>[
         {'endpointPort': 0},

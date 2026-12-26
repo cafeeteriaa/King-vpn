@@ -3395,6 +3395,12 @@ class KingConfigTransformationProfile {
     final parsedOffset = int.tryParse(rawOffset ?? '');
     final rawLimit = value['ipRangeLimit']?.toString();
     final parsedLimit = int.tryParse(rawLimit ?? '');
+    int? parseOptionalInt(String key) {
+      final raw = value[key];
+      if (raw is int) return raw;
+      if (raw is String) return int.tryParse(raw);
+      return null;
+    }
     final rawEndpointPort = value['endpointPort']?.toString();
     final rawCdnEndpointPort = value['cdnEndpointPort']?.toString();
     final parsedEndpointPort = int.tryParse(rawEndpointPort ?? '');
@@ -3437,16 +3443,12 @@ class KingConfigTransformationProfile {
       fragmentPackets: value['fragmentPackets']?.toString(),
       packetSegmentation: value['packetSegmentation'] is bool
           ? value['packetSegmentation'] as bool : null,
-      tcpMaxSeg: value['tcpMaxSeg'] is num ? (value['tcpMaxSeg'] as num).toInt() : null,
+      tcpMaxSeg: parseOptionalInt('tcpMaxSeg'),
       tcpFastOpen: value['tcpFastOpen'] is bool ? value['tcpFastOpen'] as bool : null,
-      tcpKeepAliveInterval: value['tcpKeepAliveInterval'] is num
-          ? (value['tcpKeepAliveInterval'] as num).toInt() : null,
-      tcpKeepAliveIdle: value['tcpKeepAliveIdle'] is num
-          ? (value['tcpKeepAliveIdle'] as num).toInt() : null,
-      tcpUserTimeout: value['tcpUserTimeout'] is num
-          ? (value['tcpUserTimeout'] as num).toInt() : null,
-      tcpWindowClamp: value['tcpWindowClamp'] is num
-          ? (value['tcpWindowClamp'] as num).toInt() : null,
+      tcpKeepAliveInterval: parseOptionalInt('tcpKeepAliveInterval'),
+      tcpKeepAliveIdle: parseOptionalInt('tcpKeepAliveIdle'),
+      tcpUserTimeout: parseOptionalInt('tcpUserTimeout'),
+      tcpWindowClamp: parseOptionalInt('tcpWindowClamp'),
       tcpMptcp: value['tcpMptcp'] is bool ? value['tcpMptcp'] as bool : null,
       tcpCongestion: value['tcpcongestion']?.toString(),
       transportProfile: value['transportProfile']?.toString(),
