@@ -976,7 +976,20 @@ public final class KingResourceRegistry {
         try {
             try (FileOutputStream out = new FileOutputStream(tmp);
                  BufferedWriter w = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8))) {
-                w.write(serialize());
+                // Stream deterministic records instead of constructing a second full-size
+                // serialized copy of the registry in one StringBuilder.
+                w.write(HEADER);
+                w.newLine();
+                List<Entry> ordered = new ArrayList<>(byId.values());
+                Collections.sort(ordered, new Comparator<Entry>() {
+                    @Override public int compare(Entry left, Entry right) {
+                        return left.id.compareTo(right.id);
+                    }
+                });
+                for (Entry entry : ordered) {
+                    w.write(encode(entry));
+                    w.newLine();
+                }
                 w.flush();
                 // The rename is the commit point. Force the complete staged bytes to storage first.
                 out.getFD().sync();
