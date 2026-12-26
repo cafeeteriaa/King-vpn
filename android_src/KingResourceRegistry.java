@@ -1069,28 +1069,36 @@ public final class KingResourceRegistry {
         if (skippedOut == null || skippedOut.length == 0) {
             throw new IllegalArgumentException("skipped counter output is required");
         }
-        if (text == null || (long) text.length() > MAX_RAW_BYTES + (long) MAX_RESOURCES * 4096L + 1024L
-                || !(text.startsWith(HEADER + "\n") || text.equals(HEADER))) {
+        if (text == null || !(text.startsWith(HEADER + "\\n") || text.equals(HEADER))) {
             throw new IllegalArgumentException("not a registry");
         }
         KingResourceRegistry reg = new KingResourceRegistry();
         int skipped = 0;
-        String[] lines = text.split("\n", -1);
-        for (int i = 1; i < lines.length; i++) {
-            String line = lines[i];
-            if (line.isEmpty()) continue;
-            try {
-                Entry decoded = decode(line);
-                if (reg.byId.containsKey(decoded.id)
-                        || reg.byId.size() >= MAX_RESOURCES
-                        || reg.totalRawBytes + rawBytes(decoded) > MAX_RAW_BYTES) {
-                    skipped++;
-                    continue;
+        // Parse one persisted record at a time; split("\\n") would allocate an
+        // additional array containing every line of a large registry.
+        try (BufferedReader reader = new BufferedReader(new java.io.StringReader(text))) {
+            String header = reader.readLine();
+            if (!HEADER.equals(header)) throw new IllegalArgumentException("not a registry");
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isEmpty()) continue;
+                try {
+                    Entry decoded = decode(line);
+                    long bytes = rawBytes(decoded);
+                    if (reg.byId.containsKey(decoded.id)
+                            || reg.byId.size() >= MAX_RESOURCES
+                            || bytes < 0L || reg.totalRawBytes < 0L
+                            || bytes > MAX_RAW_BYTES - reg.totalRawBytes) {
+                        if (skipped < Integer.MAX_VALUE) skipped++;
+                        continue;
+                    }
+                    reg.put(decoded);
+                } catch (RuntimeException ex) {
+                    if (skipped < Integer.MAX_VALUE) skipped++;
                 }
-                reg.put(decoded);
-            } catch (RuntimeException ex) {
-                skipped++;
             }
+        } catch (IOException impossible) {
+            throw new IllegalStateException("in-memory registry reader failed", impossible);
         }
         skippedOut[0] = skipped;
         return reg;
