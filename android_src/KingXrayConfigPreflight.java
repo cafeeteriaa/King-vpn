@@ -410,8 +410,16 @@ public final class KingXrayConfigPreflight {
                 if (api.containsKey("tag") && !(api.get("tag") instanceof String)) {
                     return "Xray api.tag must be a string";
                 }
-                if (api.containsKey("services") && !isStringList(api.get("services"))) {
-                    return "Xray api.services must be an array of strings";
+                if (api.containsKey("services")) {
+                    if (!isStringList(api.get("services"))) {
+                        return "Xray api.services must be an array of strings";
+                    }
+                    List<?> services = (List<?>) api.get("services");
+                    for (int service = 0; service < services.size(); service++) {
+                        if (((String) services.get(service)).trim().isEmpty()) {
+                            return "Xray api.services[" + service + "] must not be empty";
+                        }
+                    }
                 }
             }
             if ("dns".equals(section)) {
@@ -452,9 +460,18 @@ public final class KingXrayConfigPreflight {
                                 return "Xray dns.servers[" + i + "].address must not be empty";
                             }
                             for (String field : new String[] {"domains", "expectIPs"}) {
-                                if (server.containsKey(field) && !isStringList(server.get(field))) {
-                                    return "Xray dns.servers[" + i + "]." + field
-                                            + " must be an array of strings";
+                                if (server.containsKey(field)) {
+                                    if (!isStringList(server.get(field))) {
+                                        return "Xray dns.servers[" + i + "]." + field
+                                                + " must be an array of strings";
+                                    }
+                                    List<?> values = (List<?>) server.get(field);
+                                    for (int item = 0; item < values.size(); item++) {
+                                        if (((String) values.get(item)).trim().isEmpty()) {
+                                            return "Xray dns.servers[" + i + "]." + field
+                                                    + "[" + item + "] must not be empty";
+                                        }
+                                    }
                                 }
                             }
                             if (server.containsKey("skipFallback")

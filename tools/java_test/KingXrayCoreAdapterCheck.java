@@ -758,6 +758,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an empty DNS host address entry");
         check("".equals(KingXrayConfigPreflight.validate("{\"dns\":{\"hosts\":{\"example.com\":[\"1.1.1.1\",\"2606:4700:4700::1111\"]}}}")),
                 "Xray preflight accepts IPv4 and IPv6 DNS host mappings");
+        check(!KingXrayConfigPreflight.validate("{\"api\":{\"services\":[\"HandlerService\",\"  "]}}").isEmpty(),
+                "Xray preflight rejects an empty API service name");
+        check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"expectIPs\":[\"geoip:private\",\"\"]}]}}").isEmpty(),
+                "Xray preflight rejects an empty DNS expected-IP entry");
+        check("".equals(KingXrayConfigPreflight.validate("{\"api\":{\"services\":[\"HandlerService\",\"StatsService\"]},\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"domains\":[\"domain:example.com\"],\"expectIPs\":[\"geoip:private\"]}]}}")),
+                "Xray preflight accepts populated API and DNS selector lists");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
