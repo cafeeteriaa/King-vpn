@@ -538,6 +538,37 @@ public final class KingResourceRegistryCheck {
         catch (UnsupportedOperationException expected) { checkedImmutable = true; }
         check(checkedImmutable, "checked selectable batch snapshot is immutable");
 
+        // Pagination result objects also own their IDs, including signed-cursor
+        // responses; later mutation of the producer list cannot rewrite a page.
+        List<String> mutablePageIds = new ArrayList<>();
+        mutablePageIds.add("page-resource-a");
+        KingResourceRegistry.Page immutablePage =
+                new KingResourceRegistry.Page(mutablePageIds, "next-page");
+        mutablePageIds.add("page-resource-b");
+        check(immutablePage.resourceIds.size() == 1
+                        && immutablePage.resourceIds.get(0).equals("page-resource-a"),
+                "page defensively snapshots its resource IDs");
+        boolean pageImmutable = false;
+        try { immutablePage.resourceIds.add("page-resource-c"); }
+        catch (UnsupportedOperationException expected) { pageImmutable = true; }
+        check(pageImmutable, "page resource IDs are immutable");
+
+        List<String> mutableCursorIds = new ArrayList<>();
+        mutableCursorIds.add("cursor-resource-a");
+        KingResourceRegistry.CursorPage immutableCursorPage =
+                new KingResourceRegistry.CursorPage(
+                        KingResourceRegistry.PageStatus.OK, mutableCursorIds,
+                        "signed-next", true, null);
+        mutableCursorIds.clear();
+        check(immutableCursorPage.resourceIds.size() == 1
+                        && immutableCursorPage.resourceIds.get(0).equals("cursor-resource-a")
+                        && immutableCursorPage.snapshotChanged,
+                "cursor page defensively snapshots IDs and metadata");
+        boolean cursorPageImmutable = false;
+        try { immutableCursorPage.resourceIds.add("cursor-resource-b"); }
+        catch (UnsupportedOperationException expected) { cursorPageImmutable = true; }
+        check(cursorPageImmutable, "cursor page resource IDs are immutable");
+
         System.out.println("KingResourceRegistryCheck OK: " + checks + " checks");
     }
 }
