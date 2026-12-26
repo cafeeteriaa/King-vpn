@@ -851,7 +851,7 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts fractional non-negative Reality maxTimeDiff values");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"0123456789abcdef\"]}}}]}")),
                 "Xray preflight accepts populated TLS pinned peer certificate fingerprints");
-        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"sha256\"]}}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"  \"]}}}]}").isEmpty(),
                 "Xray preflight rejects blank TLS pinned peer certificate fingerprints");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
