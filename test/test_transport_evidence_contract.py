@@ -31,7 +31,7 @@ CHECKS = [
     ("KingTransportProbeCheck", "KingTransportProbeCheck OK"),
 ]
 
-TTL_LINE = "        return age >= 0L && age <= TTL_MS;\n"
+TTL_LINE = "        if (observedAtMs <= 0L || nowMs < observedAtMs) return false;\\n        return nowMs - observedAtMs <= TTL_MS;\\n"
 DNS_LEAK_LINE = '        if (latest.dnsLeakPassed == null || !latest.dnsLeakPassed) missing.add("dns-leak");\n'
 MIX_THROW = '                throw new IllegalArgumentException("evidence mixes configurations or cores");\n'
 KEY_LINE = r'        return configKey + "\u0000" + KingCoreIds.normalize(coreId);' + "\n"
