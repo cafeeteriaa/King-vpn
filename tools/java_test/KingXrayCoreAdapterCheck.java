@@ -773,7 +773,7 @@ public final class KingXrayCoreAdapterCheck {
         check("".equals(KingXrayConfigPreflight.validate("{\"api\":{\"tag\":\"api\"},\"dns\":{\"queryStrategy\":\"UseIP\",\"clientIp\":\"1.2.3.4\"}}")),
                 "Xray preflight accepts populated API tag and DNS scalar options");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"destOverride\":[\"http\",\"  "]}}]}").isEmpty(),
-                "Xray preflight rejects an empty sniffing destination override");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"destOverride\":[\"http\",\"  \"]}}]}").isEmpty(),
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\"]}}]}")),
                 "Xray preflight accepts populated sniffing destination overrides");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"alpn\":[\"h2\",\"  \" ]}}}]}").isEmpty(),
@@ -790,6 +790,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an empty TCP HTTP response path entry");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"http\",\"response\":{\"path\":[\"/\",\"/status\"]}}}}}]}")),
                 "Xray preflight accepts populated TCP HTTP response paths");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"  \",\"security\":\"tls\"}}]}").isEmpty(),
+                "Xray preflight rejects a blank transport network");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"tcp\",\"security\":\"  \"}}]}").isEmpty(),
+                "Xray preflight rejects a blank transport security mode");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"grpc\",\"security\":\"reality\"}}]}")),
+                "Xray preflight accepts populated transport network and security modes");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
