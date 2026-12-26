@@ -304,6 +304,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects scalar routing domain matchers");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"outboundTag\":42}]}}").isEmpty(),
                 "Xray preflight rejects non-string routing destinations");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":null}}}}]}").isEmpty(),
+                "Xray preflight rejects an explicitly null TCP header type");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"none\"}}}}]}")),
+                "Xray preflight accepts a valid TCP header type");
         check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":null}}").isEmpty(),
                 "Xray preflight rejects an explicitly null DNS servers list");
         check(!KingXrayConfigPreflight.validate("{\"dns\":{\"hosts\":null}}").isEmpty(),
