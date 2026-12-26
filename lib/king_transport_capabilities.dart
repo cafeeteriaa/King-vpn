@@ -534,7 +534,52 @@ Map<String, Object> kingTransportCapabilityAuditSnapshot() {
   final malformedIds = <String>[];
   for (final item in kingTransportCapabilities) {
     final id = item.id.trim().toLowerCase();
-    if (id.isEmpty || id != item.id || !RegExp(r'^[a-z0-9_]+
+    if (id.isEmpty || id != item.id ||
+        !RegExp(r'^[a-z0-9_]+$').hasMatch(id)) {
+      malformedIds.add(item.id);
+    }
+    idCounts.update(id, (count) => count + 1, ifAbsent: () => 1);
+    final layer = item.layer.trim().toLowerCase();
+    layerCounts.update(layer, (count) => count + 1, ifAbsent: () => 1);
+    final state = item.state.statusName;
+    stateCounts.update(state, (count) => count + 1, ifAbsent: () => 1);
+    for (final rawAlias in item.aliases) {
+      final alias = rawAlias.trim().toLowerCase();
+      if (alias.isNotEmpty) {
+        aliasOwners.putIfAbsent(alias, () => <String>{}).add(id);
+      }
+    }
+  }
+  final duplicateIds = idCounts.entries
+      .where((entry) => entry.value > 1)
+      .map((entry) => entry.key)
+      .toList()..sort();
+  final aliasCollisions = <String>[];
+  for (final entry in aliasOwners.entries) {
+    final idOwners = <String>{...entry.value};
+    if (idCounts.containsKey(entry.key)) idOwners.add(entry.key);
+    if (idOwners.length > 1) aliasCollisions.add(entry.key);
+  }
+  aliasCollisions.sort();
+  malformedIds.sort();
+  final integrityStatus = duplicateIds.isEmpty &&
+          aliasCollisions.isEmpty && malformedIds.isEmpty
+      ? 'STRUCTURALLY_UNIQUE'
+      : 'COLLISIONS_FOUND';
+  return Map<String, Object>.unmodifiable(<String, Object>{
+    'schemaVersion': 1,
+    'entryCount': kingTransportCapabilities.length,
+    'uniqueIdCount': idCounts.length,
+    'duplicateIds': List<String>.unmodifiable(duplicateIds),
+    'aliasCollisions': List<String>.unmodifiable(aliasCollisions),
+    'malformedIds': List<String>.unmodifiable(malformedIds),
+    'layerCounts': Map<String, int>.unmodifiable(layerCounts),
+    'stateCounts': Map<String, int>.unmodifiable(stateCounts),
+    'aliasCount': aliasOwners.length,
+    'integrityStatus': integrityStatus,
+  });
+}
+
 List<KingTransportCapability> kingTransportCapabilitiesForLayer(String layer) {
   final normalized = layer.trim().toLowerCase();
   if (normalized.isEmpty) return const <KingTransportCapability>[];
