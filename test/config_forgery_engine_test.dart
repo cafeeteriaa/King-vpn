@@ -3694,6 +3694,37 @@ void main() {
       );
     });
 
+    test('rejects oversized, duplicate, blank and control-bearing profile lists', () {
+      final cases = <Map<String, dynamic>>[
+        {'alpn': List<String>.filled(33, 'h2')},
+        {'alpn': ['h2', 'h2']},
+        {'alpn': ['h2${String.fromCharCodes([13, 10])}malicious']},
+        {'domainPool': ['']},
+        {'ipPool': ['203.0.113.1', '203.0.113.1']},
+        {'dnsServers': List<String>.filled(129, '1.1.1.1')},
+      ];
+      for (final invalidFields in cases) {
+        expect(
+          KingConfigTransformationProfile.validationErrors(invalidFields),
+          isNotEmpty,
+          reason: 'Expected rejection for $invalidFields',
+        );
+      }
+    });
+
+    test('accepts bounded unique profile list values and preserves them', () {
+      final profile = <String, dynamic>{
+        'ipPool': ['203.0.113.1', '203.0.113.2'],
+        'domainPool': ['example.com', 'edge.example.net'],
+        'alpn': ['h2', 'http/1.1'],
+        'dnsServers': ['1.1.1.1', 'https://dns.example/dns-query'],
+      };
+      expect(KingConfigTransformationProfile.validationErrors(profile), isEmpty);
+      final decoded = KingConfigTransformationProfile.fromJson(profile);
+      expect(decoded.alpn, ['h2', 'http/1.1']);
+      expect(decoded.domainPool, ['example.com', 'edge.example.net']);
+    });
+
     test('parses valid integer-string TCP profile values without losing them', () {
       final profile = KingConfigTransformationProfile.fromJson({
         'tcpMaxSeg': '1460',
