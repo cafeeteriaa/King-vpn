@@ -144,6 +144,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects unsupported routing domain strategy values");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"direct\",\"balancerTag\":\"pool\"}]}}").isEmpty(),
                 "Xray preflight rejects mutually exclusive routing targets");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"random\",\"outboundTag\":\"direct\"}]}}").isEmpty(),
+                "Xray preflight rejects unsupported routing rule types");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"domain\":[\"\"]}]}}").isEmpty(),
+                "Xray preflight rejects empty routing domain selectors");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"\"}]}}").isEmpty(),
                 "Xray preflight rejects an empty routing outbound target");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"path\":\"/edge\",\"headers\":{\"Host\":\"edge.example\"}}}}]}")),
