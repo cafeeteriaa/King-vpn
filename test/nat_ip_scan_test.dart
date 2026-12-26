@@ -53,7 +53,7 @@ void main() {
       expect(natAdaptiveConcurrency(0), isA<int>());
       expect(natAdaptiveConcurrency(0), inInclusiveRange(8, 64));
       expect(natAdaptiveConcurrency(1), 1);
-      expect(natAdaptiveConcurrency(999999), lessThanOrEqualTo(256));
+      expect(natAdaptiveConcurrency(999999), lessThanOrEqualTo(4096));
     });
 
     test('cancelled NAT scan exits without opening sockets', () async {

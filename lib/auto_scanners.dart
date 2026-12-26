@@ -21,7 +21,7 @@ const List<String> kAutoFallbackIps = [
 
 // Scale parallelism with available CPU while retaining a finite socket fan-out.
 final int _autoScanConcurrency =
-    (Platform.numberOfProcessors * 8).clamp(32, 256).toInt();
+    (Platform.numberOfProcessors * 16).clamp(32, 4096).toInt();
 
 Future<bool> _autoAny<T>(
   Iterable<T> items,

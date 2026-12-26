@@ -137,11 +137,11 @@ int natAdaptiveConcurrency(int requested) {
   } catch (_) {
     cores = 4; // conservative fallback
   }
-  // Safe ceiling: 4 × CPU cores. 8-core phone → 32. 4-core → 16. 2-core → 8.
-  // Absolute ceiling: 256 (never reasonable on a phone, but respected if asked).
-  final safeMax = (cores * 4).clamp(16, 256).toInt();
+  // Scale the safety envelope with the actual processor count; do not impose
+  // a device-independent 256-worker ceiling on caller-selected scan parallelism.
+  final safeMax = (cores * 32).clamp(16, 4096).toInt();
   if (requested <= 0) {
-    return (cores * 2).clamp(8, 64).toInt();
+    return (cores * 4).clamp(8, safeMax).toInt();
   }
   return requested.clamp(1, safeMax).toInt();
 }
