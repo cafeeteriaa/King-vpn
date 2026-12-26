@@ -58,6 +58,9 @@ class XrayCoreAdapterJvmTest(unittest.TestCase):
             sources += [
                 str(ROOT / "android_src/KingCoreAdapter.java"),
                 str(ROOT / "android_src/KingCoreSession.java"),
+                str(ROOT / "android_src/KingJsonNumber.java"),
+                str(ROOT / "android_src/KingJsonParser.java"),
+                str(ROOT / "android_src/KingXrayConfigPreflight.java"),
                 str(ROOT / "android_src/KingCoreLifecycle.java"),
                 str(ROOT / "android_src/KingStartBackoff.java"),
                 str(ROOT / "android_src/KingDeadlineMath.java"),
