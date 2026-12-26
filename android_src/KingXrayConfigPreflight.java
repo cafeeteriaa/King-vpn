@@ -579,6 +579,39 @@ public final class KingXrayConfigPreflight {
                 return prefix + field + " must be a number";
             }
         }
+
+        if ("tlsSettings".equals(name) && option.containsKey("certificates")) {
+            Object certificatesValue = option.get("certificates");
+            if (!(certificatesValue instanceof List)) {
+                return prefix + "certificates must be an array";
+            }
+            List<?> certificates = (List<?>) certificatesValue;
+            for (int i = 0; i < certificates.size(); i++) {
+                Object certificateValue = certificates.get(i);
+                if (!(certificateValue instanceof Map)) {
+                    return prefix + "certificates[" + i + "] must be an object";
+                }
+                Map<?, ?> certificate = (Map<?, ?>) certificateValue;
+                for (String field : new String[] {"usage", "key", "certificateFile", "keyFile"}) {
+                    if (certificate.containsKey(field) && !(certificate.get(field) instanceof String)) {
+                        return prefix + "certificates[" + i + "]." + field + " must be a string";
+                    }
+                }
+                if (certificate.containsKey("certificate")
+                        && !isStringList(certificate.get("certificate"))) {
+                    return prefix + "certificates[" + i + "].certificate must be an array of strings";
+                }
+                for (String field : new String[] {"oneTimeLoading", "buildChain"}) {
+                    if (certificate.containsKey(field) && !(certificate.get(field) instanceof Boolean)) {
+                        return prefix + "certificates[" + i + "]." + field + " must be a boolean";
+                    }
+                }
+                if (certificate.containsKey("ocspStapling")
+                        && !isIntegerInRange(certificate.get("ocspStapling"), 0L, Integer.MAX_VALUE)) {
+                    return prefix + "certificates[" + i + "].ocspStapling must be a non-negative integer";
+                }
+            }
+        }
         if ("realitySettings".equals(name)) {
             Object xver = option.get("xver");
             if (option.containsKey("xver") && !isIntegerInRange(xver, 0L, 255L)) {

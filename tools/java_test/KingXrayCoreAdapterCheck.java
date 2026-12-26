@@ -139,6 +139,15 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-string stream transport");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":[]}}]}").isEmpty(),
                 "Xray preflight rejects a non-object TLS settings block");
+
+        check(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[{\"usage\":\"encipherment\",\"certificate\":[\"-----BEGIN CERTIFICATE-----\"],\"key\":\"private-key\",\"oneTimeLoading\":true,\"buildChain\":false,\"ocspStapling\":3600}]}}}]}").isEmpty(),
+                "Xray preflight accepts structured TLS certificate entries");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[null]}}}]}").isEmpty(),
+                "Xray preflight rejects null TLS certificate entries");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[{\"certificate\":\"not-an-array\"}]}}}]}").isEmpty(),
+                "Xray preflight rejects malformed TLS certificate chains");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[{\"oneTimeLoading\":\"yes\"}]}}}]}").isEmpty(),
+                "Xray preflight rejects invalid TLS certificate boolean options");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"tcp\",\"tcpSettings\":{\"header\":null}}}]}").isEmpty(),
                 "Xray preflight rejects explicitly null transport header objects");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"headers\":null}}}]}").isEmpty(),
