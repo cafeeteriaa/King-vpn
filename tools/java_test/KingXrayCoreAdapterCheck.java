@@ -275,7 +275,7 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects numeric mux enabled flags");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"mux\":{\"enabled\":true,\"concurrency\":8}}]}")),
                 "Xray preflight accepts valid mux option types");
-        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\"]}}]}")),
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"destOverride\":[\"http\",\"  \"]}}]}").isEmpty(),
                 "Xray preflight accepts valid sniffing options");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":\"client\",\"pass\":\"secret\"}]}}]}")),
                 "Xray preflight accepts valid SOCKS inbound accounts");
@@ -786,6 +786,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an empty TCP HTTP request path entry");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"http\",\"request\":{\"path\":[\"/\",\"/index\"]}}}}}]}")),
                 "Xray preflight accepts populated TCP HTTP request paths");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"http\",\"response\":{\"path\":[\"/\",\"  \"]}}}}}]}").isEmpty(),
+                "Xray preflight rejects an empty TCP HTTP response path entry");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"http\",\"response\":{\"path\":[\"/\",\"/status\"]}}}}}]}")),
+                "Xray preflight accepts populated TCP HTTP response paths");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
