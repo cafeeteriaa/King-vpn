@@ -70,6 +70,12 @@ public final class KingSelectionGateCheck {
         KingSelectionGate on = new KingSelectionGate(p, ev, true);
         KingSelectionGate.Decision d1 = on.choose("xray", 500, NOW, null, legacyOrder);
         check(d1.source == KingSelectionGate.Source.PIPELINE, "flag on uses the pipeline");
+        final int[] gateLatePolls = {0};
+        KingSelectionGate.Decision lateCancelled = on.choose("xray", 499, NOW + 1,
+                () -> ++gateLatePolls[0] >= 9, legacyOrder);
+        check(lateCancelled.source == KingSelectionGate.Source.LEGACY_FALLBACK
+                        && "CANCELLED".equals(lateCancelled.reason) && lateCancelled.order == legacyOrder,
+                "cancellation during post-pipeline evidence filtering returns the untouched legacy order");
         check(d1.order.size() == 2, "only the two verified resources are offered");
         check(contains(d1.order, uri("v1")) && contains(d1.order, uri("v2")), "eligible candidates are offered");
         check(!contains(d1.order, uri("discovered")), "unverified resource is never offered");
@@ -161,6 +167,22 @@ public final class KingSelectionGateCheck {
         KingSelectionGate.Decision d9 = g3.choose("xray", 407, NOW + 20, null, legacyOrder);
         check(d9.source == KingSelectionGate.Source.LEGACY_FALLBACK && d9.order == legacyOrder,
                 "verified but unmeasured is not offered; the gate falls back");
+        Map<String, Object> gateStats = on.diagnosticsSnapshot();
+        check(((Long) gateStats.get("totalDecisions")) == 7L,
+                "gate telemetry counts every returned decision, including rollback and fallback");
+        check(((Long) gateStats.get("pipelineDecisions")) >= 2L
+                        && ((Long) gateStats.get("legacyFlagOffDecisions")) >= 1L
+                        && ((Long) gateStats.get("fallbackDecisions")) >= 1L,
+                "gate telemetry separates pipeline, flag-off, and legacy-fallback decisions");
+        check(((Map<?, ?>) gateStats.get("fallbackReasons")).containsKey("CANCELLED"),
+                "gate telemetry retains the fallback reason without changing the legacy order");
+        boolean immutableGateStats = false;
+        try {
+            ((Map<?, ?>) gateStats).clear();
+        } catch (UnsupportedOperationException expected) {
+            immutableGateStats = true;
+        }
+        check(immutableGateStats, "gate diagnostics snapshot is immutable");
 
         System.out.println("OK KingSelectionGateCheck " + checks + " checks");
     }

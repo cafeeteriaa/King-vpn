@@ -130,6 +130,14 @@ public final class KingCursorIntegrityCheck {
         check(r.pageChecked("xray", token, 2, NOW + KingCursorCodec.TTL_MS).status == KingResourceRegistry.PageStatus.OK,
                 "cursor valid at exactly the TTL");
 
+        assertFailed(r.pageChecked("xray", token, 2, -1L),
+                KingResourceRegistry.PageStatus.CORRUPTED_CURSOR, "negative verification clock rejected");
+
+        // Authenticated but malformed payloads must not exploit signed numeric overflow or future timestamps.
+        KingCursorCodec codec = new KingCursorCodec(new SecureRandom());
+        String future = codec.issue("registry", "xray", 1L, "r-000000000000000000000001", NOW + 1L);
+        check(codec.verify(future, "registry", "xray", NOW).status == KingCursorCodec.Status.CORRUPTED,
+                "future-issued cursor is rejected");
         // Registry mismatch: wrong core for the same registry, and another registry sharing the same codec key.
         assertFailed(r.pageChecked("sing_box", token, 2, NOW), KingResourceRegistry.PageStatus.REGISTRY_MISMATCH,
                 "cursor used on another core");

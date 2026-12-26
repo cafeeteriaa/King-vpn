@@ -10,6 +10,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -21,6 +22,17 @@ public final class KingLiveMeasurementCheck {
     private static int checks = 0;
     private static final String UUID = "11111111-2222-3333-4444-555555555555";
     private static final int BODY = 512 * 1024;
+
+    private interface IoAction { void run() throws IOException; }
+
+    private static void expectIOException(IoAction action, String name) {
+        try {
+            action.run();
+            check(false, name);
+        } catch (IOException expected) {
+            check(true, name);
+        }
+    }
 
     private static void check(boolean cond, String name) {
         checks++;
@@ -63,9 +75,59 @@ public final class KingLiveMeasurementCheck {
     }
 
     public static void main(String[] args) throws Exception {
+        try {
+            check("status".equals(KingLiveMeasurement.readHeaderLine(
+                    new java.io.ByteArrayInputStream(new byte[] {115, 116, 97, 116, 117, 115, 13, 10}))),
+                    "HTTP lines accept strict CRLF");
+        } catch (IOException e) { check(false, "HTTP lines accept strict CRLF"); }
+        expectIOException(() -> KingLiveMeasurement.readHeaderLine(
+                new java.io.ByteArrayInputStream(new byte[] {115, 116, 97, 116, 117, 115, 10})),
+                "bare LF is rejected in HTTP lines");
+        expectIOException(() -> KingLiveMeasurement.readHeaderLine(
+                new java.io.ByteArrayInputStream(new byte[] {115, 116, 97, 116, 117, 115, 13, 88})),
+                "bare CR is rejected in HTTP lines");
+        try {
+            check(KingLiveMeasurement.parseChunkSize("a;extension=value") == 10L,
+                    "hex chunk size with extension is parsed");
+        } catch (IOException e) { check(false, "hex chunk size with extension is parsed"); }
+        expectIOException(() -> KingLiveMeasurement.parseChunkSize("+a"), "signed chunk size is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseChunkSize(" a"), "whitespace in chunk size is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseChunkSize(""), "empty chunk size is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseChunkSize("fffffffffffffffff"),
+                "overflowing chunk size is rejected");
+        check(!KingLiveMeasurement.parseResponseFraming(java.util.Arrays.asList("Content-Length: 12")).chunked,
+                "content-length response framing is accepted");
+        check(KingLiveMeasurement.parseResponseFraming(java.util.Arrays.asList("Transfer-Encoding: chunked")).chunked,
+                "chunked response framing is accepted");
+        check(KingLiveMeasurement.parseResponseFraming(java.util.Arrays.asList("X-Test: value")).contentLength == -1L,
+                "response without framing retains close-delimited semantics");
+        expectIOException(() -> KingLiveMeasurement.parseResponseFraming(
+                java.util.Arrays.asList("Content-Length: 12", "Content-Length: 12")),
+                "duplicate content-length is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseResponseFraming(
+                java.util.Arrays.asList("Transfer-Encoding: chunked", "Content-Length: 12")),
+                "transfer-encoding plus content-length is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseResponseFraming(
+                java.util.Arrays.asList("Transfer-Encoding: notchunked")),
+                "unsupported transfer-encoding is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseResponseFraming(
+                java.util.Arrays.asList(" Content-Length: 12")),
+                "obsolete folded header is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseResponseFraming(
+                java.util.Arrays.asList("Content-Length: +12")),
+                "signed content-length is rejected");
+
+        check(KingLiveMeasurement.containsHttpControl("/safe/path?x=1") == false,
+                "ordinary request target contains no HTTP controls");
+        check(KingLiveMeasurement.containsHttpControl("/safe\r\nInjected: yes"),
+                "CRLF in a request target is rejected");
+        check(KingLiveMeasurement.containsHttpControl("host" + (char) 0 + "name"),
+                "NUL in an authority is rejected");
+
         AtomicInteger hits = new AtomicInteger();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(Executors.newCachedThreadPool());
+        ExecutorService serverExecutor = Executors.newCachedThreadPool();
+        server.setExecutor(serverExecutor);
         byte[] payload = body(BODY);
         server.createContext("/ok", ex -> {
             hits.incrementAndGet();
@@ -98,6 +160,16 @@ public final class KingLiveMeasurementCheck {
         KingLiveMeasurement.Route down = new KingLiveMeasurement.Route(null, false);
         String rid = "res-1";
         String cfg = wrap(vlessOut("lm", "lm.example"));
+        KingLiveMeasurement.Result callbackFailure = KingLiveMeasurement.run(rid, rid + "/callback-error", cfg,
+                "xray", new URL(base + "/ok"), up, System.currentTimeMillis(), 2_000, 2_000,
+                Long.MAX_VALUE / 4, 10_000, () -> { throw new IllegalStateException("cancel callback failed"); }, null);
+        check(callbackFailure.status == KingLiveMeasurement.Status.CANCELLED && hits.get() == 0,
+                "throwing cancellation callback fails closed before network I/O");
+        KingLiveMeasurement.Result callbackError = KingLiveMeasurement.run(rid, rid + "/callback-error-2", cfg,
+                "xray", new URL(base + "/ok"), up, System.currentTimeMillis(), 2_000, 2_000,
+                Long.MAX_VALUE / 4, 10_000, () -> { throw new AssertionError("cancel callback error"); }, null);
+        check(callbackError.status == KingLiveMeasurement.Status.CANCELLED && hits.get() == 0,
+                "cancellation callback errors also fail closed before network I/O");
 
         // 1. A complete live run: real bytes, runtime observed, bound to the resource and the run.
         long now = System.currentTimeMillis();
@@ -132,6 +204,16 @@ public final class KingLiveMeasurementCheck {
         check(unbound.status == KingLiveMeasurement.Status.INVALID && hits.get() == before, "unbound run id is refused before any request");
 
         // 5. Invalid parameters are refused.
+        before = hits.get();
+        KingLiveMeasurement.Result zeroTimestamp = KingLiveMeasurement.run(rid, rid + "/bad-time", cfg, "xray",
+                new URL(base + "/ok"), up, 0L, 2_000, 2_000, Long.MAX_VALUE / 4, 10_000, null, null);
+        check(zeroTimestamp.status == KingLiveMeasurement.Status.INVALID && hits.get() == before,
+                "zero observation timestamp is refused before network I/O");
+        KingLiveMeasurement.Result missingConfig = KingLiveMeasurement.run(rid, rid + "/bad-config", "",
+                "xray", new URL(base + "/ok"), up, now, 2_000, 2_000, Long.MAX_VALUE / 4, 10_000, null, null);
+        check(missingConfig.status == KingLiveMeasurement.Status.INVALID && hits.get() == before,
+                "empty config key is refused before network I/O");
+
         KingLiveMeasurement.Result zeroCap = KingLiveMeasurement.run(rid, rid + "/r5", cfg, "xray", new URL(base + "/ok"),
                 up, now, 2_000, 2_000, 0, 10_000, null, null);
         check(zeroCap.status == KingLiveMeasurement.Status.INVALID, "zero byte cap is invalid");
@@ -217,6 +299,7 @@ public final class KingLiveMeasurementCheck {
         check(!"VERIFIED".equals(owner.registry().view(id).state), "live runs alone never produce VERIFIED");
 
         server.stop(0);
+        serverExecutor.shutdownNow();
         System.out.println("OK KingLiveMeasurementCheck " + checks + " checks");
     }
 }

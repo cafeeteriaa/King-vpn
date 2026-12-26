@@ -29,8 +29,8 @@ import java.util.Set;
  */
 public final class KingResourceRegistry {
 
-    public static final int MAX_RESOURCES = 20000;
-    public static final long MAX_RAW_BYTES = 64L * 1024L * 1024L;
+    public static final int MAX_RESOURCES = Integer.MAX_VALUE;
+    public static final long MAX_RAW_BYTES = Long.MAX_VALUE;
     public static final long RESOURCE_TTL_MS = 7L * 24L * 60L * 60L * 1000L;
     public static final int MAX_EVENTS = 20;
     private static final String HEADER = "KING-RESOURCES v1";
@@ -46,8 +46,8 @@ public final class KingResourceRegistry {
 
         AddResult(AddStatus status, List<String> resourceIds, List<String> issues) {
             this.status = status;
-            this.resourceIds = Collections.unmodifiableList(resourceIds);
-            this.issues = Collections.unmodifiableList(issues);
+            this.resourceIds = Collections.unmodifiableList(new ArrayList<>(resourceIds));
+            this.issues = Collections.unmodifiableList(new ArrayList<>(issues));
         }
     }
 
@@ -89,19 +89,50 @@ public final class KingResourceRegistry {
         public int duplicates;
     }
 
+    /** Immutable counts for one core's source folder, including currently evidence-selectable resources. */
+    public static final class FolderStats {
+        public final int total;
+        public final int selectable;
+        public final int verified;
+        public final int unverified;
+        public final int failed;
+        public final int expired;
+        public final int discovered;
+        public final int pendingVerification;
+        public final int degraded;
+        public final int temporarilyFailed;
+        public final int recoveryPending;
+
+        FolderStats(int total, int selectable, int verified, int unverified, int failed, int expired,
+                    int discovered, int pendingVerification, int degraded,
+                    int temporarilyFailed, int recoveryPending) {
+            this.total = total;
+            this.selectable = selectable;
+            this.verified = verified;
+            this.unverified = unverified;
+            this.failed = failed;
+            this.expired = expired;
+            this.discovered = discovered;
+            this.pendingVerification = pendingVerification;
+            this.degraded = degraded;
+            this.temporarilyFailed = temporarilyFailed;
+            this.recoveryPending = recoveryPending;
+        }
+    }
+
     public static final class Page {
         public final List<String> resourceIds;
         public final String nextCursor;
 
         Page(List<String> ids, String next) {
-            this.resourceIds = Collections.unmodifiableList(ids);
+            this.resourceIds = Collections.unmodifiableList(new ArrayList<>(ids));
             this.nextCursor = next;
         }
     }
 
     /** Outcome of a checked page request. Only OK carries resources; a failed page is never the first page. */
     public enum PageStatus {
-        OK, INVALID_PAGE_SIZE, UNKNOWN_CURSOR, CORRUPTED_CURSOR, TAMPERED_CURSOR, EXPIRED_CURSOR,
+        OK, INVALID_PAGE_SIZE, INVALID_TIMESTAMP, UNKNOWN_CURSOR, CORRUPTED_CURSOR, TAMPERED_CURSOR, EXPIRED_CURSOR,
         REGISTRY_MISMATCH, ANCHOR_GONE, DUPLICATE_CURSOR
     }
 
@@ -115,7 +146,7 @@ public final class KingResourceRegistry {
 
         CursorPage(PageStatus status, List<String> ids, String next, boolean snapshotChanged, String reason) {
             this.status = status;
-            this.resourceIds = Collections.unmodifiableList(ids);
+            this.resourceIds = Collections.unmodifiableList(new ArrayList<>(ids));
             this.nextCursor = next;
             this.snapshotChanged = snapshotChanged;
             this.reason = reason;
@@ -137,7 +168,7 @@ public final class KingResourceRegistry {
         }
     }
 
-    public static final int MAX_PAGE = 500;
+    public static final int MAX_PAGE = Integer.MAX_VALUE;
 
     private static final class Entry {
         String id;
@@ -192,6 +223,11 @@ public final class KingResourceRegistry {
         return revision;
     }
 
+    /** Revision is monotonic: saturation is safer than wrapping and reviving an old cursor snapshot. */
+    private void bumpRevision() {
+        if (revision < Long.MAX_VALUE) revision++;
+    }
+
     private static long rawBytes(Entry e) {
         return e.raw.getBytes(StandardCharsets.UTF_8).length;
     }
@@ -199,20 +235,35 @@ public final class KingResourceRegistry {
     private void put(Entry e) {
         Entry old = byId.put(e.id, e);
         if (old != null) totalRawBytes -= rawBytes(old);
-        totalRawBytes += rawBytes(e);
-        revision++;
+        totalRawBytes = saturatedAddNonNegative(totalRawBytes, rawBytes(e));
+        bumpRevision();
     }
 
     private void remove(String id) {
         Entry old = byId.remove(id);
         if (old != null) {
             totalRawBytes -= rawBytes(old);
-            revision++;
+            bumpRevision();
         }
     }
 
+    /** Multiplies non-negative byte counts without allowing overflow to bypass capacity checks. */
+    static long saturatedMultiplyNonNegative(long value, int count) {
+        if (value < 0L || count < 0) return Long.MAX_VALUE;
+        if (value == 0L || count == 0) return 0L;
+        return value > Long.MAX_VALUE / (long) count
+                ? Long.MAX_VALUE : value * (long) count;
+    }
+
+    /** Adds non-negative accounting values without wrapping into available capacity. */
+    static long saturatedAddNonNegative(long left, long right) {
+        if (left < 0L || right < 0L) return Long.MAX_VALUE;
+        return left > Long.MAX_VALUE - right ? Long.MAX_VALUE : left + right;
+    }
+
     private boolean wouldExceed(long extraBytes) {
-        return byId.size() >= MAX_RESOURCES || totalRawBytes + extraBytes > MAX_RAW_BYTES;
+        if (extraBytes < 0L || totalRawBytes < 0L || totalRawBytes > MAX_RAW_BYTES) return true;
+        return byId.size() >= MAX_RESOURCES || extraBytes > MAX_RAW_BYTES - totalRawBytes;
     }
 
     /** Stable id: the same config and core always produce the same id. */
@@ -222,6 +273,14 @@ public final class KingResourceRegistry {
 
     public synchronized AddResult add(String rawConfig, String coreHint, Kind kind, String sourceId, long nowMs) {
         List<String> issues = new ArrayList<>();
+        if (rawConfig == null || kind == null || nowMs < 0L) {
+            issues.add("INVALID_ARGUMENT");
+            return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
+        }
+        if (sourceId != null && sourceId.getBytes(StandardCharsets.UTF_8).length > 4096) {
+            issues.add("SOURCE_ID_TOO_LARGE");
+            return new AddResult(AddStatus.INVALID, new ArrayList<String>(), issues);
+        }
         KingConfigIntelligence.Analysis a = KingConfigIntelligence.analyze(rawConfig);
         if (!a.valid()) {
             for (KingConfigIntelligence.Issue i : a.issues) issues.add(i.toString());
@@ -239,27 +298,58 @@ public final class KingResourceRegistry {
             targets = Collections.singletonList(wanted);
         }
         String fp = model.fingerprint();
+        // Plan the complete multi-core insertion before mutating anything. A VLESS/Trojan/
+        // VMess import must never leave only a subset of its compatible core records because
+        // the registry ran out of capacity halfway through the operation.
         List<String> ids = new ArrayList<>();
+        List<String> missingCores = new ArrayList<>();
+        int duplicateCount = 0;
+        for (String core : targets) {
+            String id = idOf(fp, core);
+            if (byId.containsKey(id)) duplicateCount++;
+            else missingCores.add(core);
+        }
+        long requiredBytes = saturatedMultiplyNonNegative(rawLen, missingCores.size());
+        int requiredSlots = missingCores.size();
+        List<String> evictionIds = new ArrayList<>();
+        int reclaimSlots = 0;
+        long reclaimBytes = 0L;
+        if (requiredSlots > 0) {
+            List<Entry> rejected = new ArrayList<>();
+            for (Entry candidate : byId.values()) {
+                if (candidate.cap.state() == KingCapabilityState.State.REJECTED) rejected.add(candidate);
+            }
+            Collections.sort(rejected, new Comparator<Entry>() {
+                @Override public int compare(Entry a, Entry b) { return a.id.compareTo(b.id); }
+            });
+            for (Entry candidate : rejected) {
+                if (byId.size() - reclaimSlots + requiredSlots <= MAX_RESOURCES
+                        && totalRawBytes - reclaimBytes + requiredBytes <= MAX_RAW_BYTES) break;
+                evictionIds.add(candidate.id);
+                reclaimSlots++;
+                reclaimBytes = saturatedAddNonNegative(reclaimBytes, rawBytes(candidate));
+            }
+            if (byId.size() - reclaimSlots + requiredSlots > MAX_RESOURCES
+                    || totalRawBytes - reclaimBytes + requiredBytes > MAX_RAW_BYTES) {
+                issues.add("REGISTRY_FULL");
+                return new AddResult(AddStatus.FULL, ids, issues);
+            }
+        }
+        for (String victimId : evictionIds) remove(victimId);
         boolean anyNew = false;
-        boolean anyMerged = false;
         for (String core : targets) {
             String id = idOf(fp, core);
             Entry e = byId.get(id);
             if (e != null) {
-                e.duplicates++;
-                e.sources.add(sourceLabel(kind, sourceId));
-                e.kinds.add(kind.name());
+                if (e.duplicates < Integer.MAX_VALUE) e.duplicates++;
+                boolean changed = e.sources.add(sourceLabel(kind, sourceId));
+                changed |= e.kinds.add(kind.name());
                 e.event("duplicate-merged");
-                anyMerged = true;
+                // Duplicate/provenance changes are visible in views and exports and must
+                // invalidate revision-bound cursors just like insertion or state changes.
+                bumpRevision();
                 ids.add(id);
                 continue;
-            }
-            while (wouldExceed(rawLen) && evictOne()) {
-                continue;
-            }
-            if (wouldExceed(rawLen)) {
-                issues.add("REGISTRY_FULL");
-                return new AddResult(anyNew || anyMerged ? AddStatus.ADDED : AddStatus.FULL, ids, issues);
             }
             Entry n = new Entry();
             n.id = id;
@@ -273,8 +363,7 @@ public final class KingResourceRegistry {
             n.kinds.add(kind.name());
             n.createdAt = nowMs;
             n.lastValidatedAt = 0L;
-            n.expiresAt = nowMs + RESOURCE_TTL_MS;
-            // A newly discovered resource starts DISCOVERED. Verification begins only through beginVerification.
+            n.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
             n.cap = new KingCapabilityState();
             n.event("added");
             put(n);
@@ -290,6 +379,7 @@ public final class KingResourceRegistry {
      * DISCOVERED resource starts verification first, so no path skips the evidence gate.
      */
     public synchronized boolean markVerified(String id, KingCapabilityState.Evidence ev, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         if (e == null) return false;
         if (ev == null || !ev.isComplete()) return false;
@@ -303,26 +393,37 @@ public final class KingResourceRegistry {
             e.lastValidatedAt = nowMs;
             e.evidenceObservedAt = ev.observedAtMs;
             e.expired = false;
-            e.expiresAt = nowMs + RESOURCE_TTL_MS;
+            e.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
             e.failures = 0;
             e.event("verified");
-            revision++;
+            bumpRevision();
         }
         return ok;
     }
 
     public synchronized boolean recordTransientFailure(String id, String reason, long nowMs) {
+        if (nowMs < 0L || reason == null || reason.trim().isEmpty()) return false;
         Entry e = byId.get(id);
         if (e == null) return false;
-        e.failures++;
-        e.nextRetryAt = nowMs + KingCapabilityState.retryDelayMs(e.failures);
         KingCapabilityState.State s = e.cap.state();
         if (s == KingCapabilityState.State.TEMPORARILY_FAILED) {
+            if (e.failures < Integer.MAX_VALUE) e.failures++;
+            e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
             e.event("failure-repeated");
+            bumpRevision();
             return true;
         }
+        // Refuse illegal transitions before touching retry metadata. In particular, a REJECTED
+        // resource is terminal and must not accumulate retries or change the registry revision.
+        if (!KingCapabilityState.isTransitionAllowed(s, KingCapabilityState.State.TEMPORARILY_FAILED)) {
+            return false;
+        }
         boolean ok = e.cap.markTransientFailure(reason);
-        if (ok) revision++;
+        if (ok) {
+            if (e.failures < Integer.MAX_VALUE) e.failures++;
+            e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
+        }
+        if (ok) bumpRevision();
         if (ok) e.event("transient-failure");
         return ok;
     }
@@ -333,20 +434,23 @@ public final class KingResourceRegistry {
      * so recovery has exactly one owner and the queue's retry budget cannot be bypassed.
      */
     public synchronized List<String> startDueRecoveries(long nowMs) {
+        if (nowMs < 0L) return new ArrayList<>();
         if (recoveryQueueAttached) {
-            legacyScheduleRefusals++;
+            if (legacyScheduleRefusals < Long.MAX_VALUE) legacyScheduleRefusals++;
             return new ArrayList<>();
         }
         List<String> due = new ArrayList<>();
+        boolean changed = false;
         for (Entry e : byId.values()) {
             if (e.cap.state() == KingCapabilityState.State.TEMPORARILY_FAILED && e.nextRetryAt <= nowMs) {
                 if (e.cap.scheduleRecovery()) {
                     e.event("recovery-scheduled");
                     due.add(e.id);
-                    revision++;
+                    changed = true;
                 }
             }
         }
+        if (changed) bumpRevision();
         Collections.sort(due);
         return due;
     }
@@ -366,40 +470,72 @@ public final class KingResourceRegistry {
      * which schedules each item on its own budget. Returns false for any other state or an item not yet due.
      */
     public synchronized boolean startRecovery(String id, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         if (e == null || e.cap.state() != KingCapabilityState.State.TEMPORARILY_FAILED || e.nextRetryAt > nowMs) {
             return false;
         }
         if (!e.cap.scheduleRecovery()) return false;
         e.event("recovery-scheduled");
-        revision++;
+        bumpRevision();
+        return true;
+    }
+
+    /** Reverses a just-started recovery when its durable attempt reservation failed. */
+    public synchronized boolean abortRecoveryStart(String id) {
+        Entry e = byId.get(id);
+        if (e == null || !e.cap.recoveryRetryFailed("RECOVERY_RESERVATION_ABORTED")) return false;
+        e.event("recovery-start-aborted");
+        bumpRevision();
         return true;
     }
 
     public synchronized boolean recoveryFailed(String id, String reason, long nowMs) {
+        if (nowMs < 0L || reason == null || reason.trim().isEmpty()) return false;
         Entry e = byId.get(id);
         if (e == null || !e.cap.recoveryRetryFailed(reason)) return false;
-        e.failures++;
-        e.nextRetryAt = nowMs + KingCapabilityState.retryDelayMs(e.failures);
+        if (e.failures < Integer.MAX_VALUE) e.failures++;
+        e.nextRetryAt = KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.failures));
         e.event("recovery-failed");
-        revision++;
+        bumpRevision();
         return true;
     }
 
     /**
-     * Marks a recovery as done. The caller must have checked complete evidence first: this method does not, and
-     * RECOVERED makes a resource selectable. KingRecoveryQueue is the only caller that does this check.
+     * Compatibility entry point retained for existing callers. New recovery code must use the evidence-bearing
+     * overload so the registry never refreshes the age of an older measurement.
      */
+    @Deprecated
     public synchronized boolean recovered(String id, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         if (e == null || !e.cap.recoveredOk()) return false;
         e.lastValidatedAt = nowMs;
         e.evidenceObservedAt = nowMs;
         e.expired = false;
-        e.expiresAt = nowMs + RESOURCE_TTL_MS;
+        e.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
+        e.failures = 0;
+        e.event("recovered-legacy");
+        bumpRevision();
+        return true;
+    }
+
+    /**
+     * Promotes a recovery only with complete, fresh evidence. The evidence observation time is preserved exactly;
+     * a later queue settlement must never make an old measurement appear newer than it is.
+     */
+    public synchronized boolean recovered(String id, KingCapabilityState.Evidence evidence, long nowMs) {
+        if (nowMs < 0L || evidence == null || !evidence.isComplete()
+                || !KingEvidencePolicy.isFresh(evidence.observedAtMs, nowMs)) return false;
+        Entry e = byId.get(id);
+        if (e == null || !e.cap.recoveredOk()) return false;
+        e.lastValidatedAt = nowMs;
+        e.evidenceObservedAt = evidence.observedAtMs;
+        e.expired = false;
+        e.expiresAt = KingDeadlineMath.addSaturated(nowMs, RESOURCE_TTL_MS);
         e.failures = 0;
         e.event("recovered");
-        revision++;
+        bumpRevision();
         return true;
     }
 
@@ -408,7 +544,7 @@ public final class KingResourceRegistry {
         Entry e = byId.get(id);
         if (e == null || !e.cap.markInvalid(reason)) return false;
         e.event("invalid");
-        revision++;
+        bumpRevision();
         return true;
     }
 
@@ -419,23 +555,29 @@ public final class KingResourceRegistry {
      * resources newly flagged expired.
      */
     public synchronized int expire(long nowMs) {
+        if (nowMs < 0L) throw new IllegalArgumentException("negative expiry time");
         int n = 0;
+        boolean changed = false;
         for (Entry e : byId.values()) {
-            KingCapabilityState.State s = e.cap.state();
-            boolean verified = s == KingCapabilityState.State.VERIFIED || s == KingCapabilityState.State.RECOVERED;
+            KingCapabilityState.State state = e.cap.state();
+            boolean verified = state == KingCapabilityState.State.VERIFIED
+                    || state == KingCapabilityState.State.RECOVERED;
             boolean ttlPassed = e.expiresAt <= nowMs;
             boolean evidenceStale = verified && isEvidenceStale(e, nowMs);
             if (!e.expired && (ttlPassed || evidenceStale)) {
                 e.expired = true;
                 e.event("expired");
                 n++;
+                changed = true;
             }
             if (e.expired && verified && e.cap.markDegraded("expired: evidence or resource TTL passed")) {
                 e.event("degraded-expired");
-                revision++;
+                changed = true;
             }
         }
-        if (n > 0) revision++;
+        // One atomic expiry sweep is one observable registry revision, regardless of how many
+        // records changed or whether a record was both newly expired and degraded.
+        if (changed) bumpRevision();
         return n;
     }
 
@@ -452,6 +594,7 @@ public final class KingResourceRegistry {
 
     /** Whether a resource may be selected right now. Historical VERIFIED alone is not enough. */
     public synchronized boolean isSelectable(String id, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         return e != null && selectableAt(e, nowMs);
     }
@@ -461,15 +604,16 @@ public final class KingResourceRegistry {
      * record is kept. Returns false when the resource is not verified or is still selectable.
      */
     public synchronized boolean degradeExpired(String id, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         if (e == null) return false;
         KingCapabilityState.State s = e.cap.state();
         boolean verified = s == KingCapabilityState.State.VERIFIED || s == KingCapabilityState.State.RECOVERED;
         if (!verified || selectableAt(e, nowMs)) return false;
-        e.expired = true;
         if (!e.cap.markDegraded("expired: evidence or resource TTL passed")) return false;
+        e.expired = true;
         e.event("degraded-expired");
-        revision++;
+        bumpRevision();
         return true;
     }
 
@@ -484,15 +628,25 @@ public final class KingResourceRegistry {
      * nothing, when the transition is not allowed or the resource is unknown.
      */
     public synchronized boolean beginVerification(String id, long nowMs) {
+        if (nowMs < 0L) return false;
         Entry e = byId.get(id);
         if (e == null) return false;
         if (e.cap.state() == KingCapabilityState.State.PENDING_VERIFICATION) return true;
         boolean ok = e.cap.startVerification();
         if (ok) {
             e.event("verification-started");
-            revision++;
+            bumpRevision();
         }
         return ok;
+    }
+
+    /** Rolls back a verifier-owned PENDING_VERIFICATION transition without erasing retry history. */
+    public synchronized boolean cancelVerification(String id, KingCapabilityState.State previousState) {
+        Entry e = byId.get(id);
+        if (e == null || !e.cap.cancelVerification(previousState)) return false;
+        e.event("verification-cancelled");
+        bumpRevision();
+        return true;
     }
 
     public synchronized View view(String id) {
@@ -502,7 +656,7 @@ public final class KingResourceRegistry {
 
     /** Selectable resources first (verified and not expired), then the rest; REJECTED never appears. */
     public synchronized Page page(String core, String cursor, int limit) {
-        if (limit < 1 || limit > MAX_PAGE) throw new IllegalArgumentException("limit 1..500");
+        if (limit < 1) throw new IllegalArgumentException("limit must be positive");
         List<Entry> all = sortedListing(KingCoreIds.normalize(core));
         int start = 0;
         if (cursor != null) {
@@ -511,7 +665,7 @@ public final class KingResourceRegistry {
             start = idx + 1;
         }
         List<String> out = new ArrayList<>();
-        int end = Math.min(all.size(), start + limit);
+        int end = (int) Math.min((long) all.size(), (long) start + (long) limit);
         for (int i = start; i < end; i++) out.add(all.get(i).id);
         String next = end < all.size() && !out.isEmpty() ? out.get(out.size() - 1) : null;
         return new Page(out, next);
@@ -523,14 +677,26 @@ public final class KingResourceRegistry {
      * A cursor that was issued before a change resumes after its anchor and reports snapshotChanged.
      */
     public synchronized CursorPage pageChecked(String core, String token, int limit, long nowMs) {
+        return pageChecked(core, token, limit, nowMs, null);
+    }
+
+    /**
+     * Kind-scoped authenticated pagination. The scope is included in the cursor MAC context,
+     * so a continuation token cannot be replayed against another resource folder.
+     */
+    public synchronized CursorPage pageChecked(String core, String token, int limit, long nowMs, Kind kind) {
+        if (nowMs < 0L) {
+            return CursorPage.failed(PageStatus.INVALID_TIMESTAMP, "negative verification clock");
+        }
         if (limit < 1 || limit > MAX_PAGE) {
             return CursorPage.failed(PageStatus.INVALID_PAGE_SIZE, "limit must be 1..500");
         }
         String want = KingCoreIds.normalize(core);
+        String scope = kind == null ? want : want + ":" + kind.name();
         String anchor = null;
         boolean changed = false;
         if (token != null) {
-            KingCursorCodec.Decoded d = cursors.verify(token, instanceId, want, nowMs);
+            KingCursorCodec.Decoded d = cursors.verify(token, instanceId, scope, nowMs);
             switch (d.status) {
                 case OK:
                     break;
@@ -550,7 +716,7 @@ public final class KingResourceRegistry {
             anchor = d.anchor;
             changed = d.revision != revision;
         }
-        List<Entry> all = sortedListing(want);
+        List<Entry> all = sortedListing(want, kind);
         int start = 0;
         if (anchor != null) {
             int idx = indexOf(all, anchor);
@@ -570,15 +736,20 @@ public final class KingResourceRegistry {
             if (last.equals(anchor)) {
                 return CursorPage.failed(PageStatus.DUPLICATE_CURSOR, "cursor did not advance");
             }
-            next = cursors.issue(instanceId, want, revision, last, nowMs);
+            next = cursors.issue(instanceId, scope, revision, last, nowMs);
         }
         return new CursorPage(PageStatus.OK, out, next, changed, null);
     }
 
     private List<Entry> sortedListing(String want) {
+        return sortedListing(want, null);
+    }
+
+    private List<Entry> sortedListing(String want, Kind kind) {
         List<Entry> all = new ArrayList<>();
         for (Entry e : byId.values()) {
-            if (e.core.equals(want) && e.cap.state() != KingCapabilityState.State.REJECTED) all.add(e);
+            if (e.core.equals(want) && e.cap.state() != KingCapabilityState.State.REJECTED
+                    && (kind == null || e.kinds.contains(kind.name()))) all.add(e);
         }
         Collections.sort(all, new Comparator<Entry>() {
             @Override
@@ -627,7 +798,7 @@ public final class KingResourceRegistry {
         public final int scanned;
 
         SelectableBatch(List<Selectable> resources, String nextCursor, int scanned) {
-            this.resources = Collections.unmodifiableList(resources);
+            this.resources = Collections.unmodifiableList(new ArrayList<>(resources));
             this.nextCursor = nextCursor;
             this.scanned = scanned;
         }
@@ -652,6 +823,55 @@ public final class KingResourceRegistry {
         return new SelectableBatch(out, p.nextCursor, p.resourceIds.size());
     }
 
+    /** Result of a signed-cursor selectable batch. Invalid cursors never restart the scan. */
+    public static final class CheckedSelectableBatch {
+        public final PageStatus status;
+        public final List<Selectable> resources;
+        public final String nextCursor;
+        public final int scanned;
+        public final boolean snapshotChanged;
+        public final String reason;
+
+        CheckedSelectableBatch(PageStatus status, List<Selectable> resources, String nextCursor,
+                               int scanned, boolean snapshotChanged, String reason) {
+            this.status = status;
+            this.resources = Collections.unmodifiableList(new ArrayList<>(resources));
+            this.nextCursor = nextCursor;
+            this.scanned = scanned;
+            this.snapshotChanged = snapshotChanged;
+            this.reason = reason;
+        }
+    }
+
+    /**
+     * Resource-budgeted selectable scan using authenticated, registry-bound cursors.
+     * The scan budget counts every examined listing entry, not only usable candidates.
+     */
+    public synchronized CheckedSelectableBatch selectableBatchChecked(
+            String core, String token, int limit, long nowMs) {
+        return selectableBatchChecked(core, token, limit, nowMs, null);
+    }
+
+    /** Returns only resources carrying the requested source kind, with a scope-bound signed cursor. */
+    public synchronized CheckedSelectableBatch selectableBatchChecked(
+            String core, String token, int limit, long nowMs, Kind kind) {
+        CursorPage page = pageChecked(core, token, limit, nowMs, kind);
+        if (page.status != PageStatus.OK) {
+            return new CheckedSelectableBatch(page.status, new ArrayList<Selectable>(),
+                    null, 0, false, page.reason);
+        }
+        List<Selectable> out = new ArrayList<>();
+        for (String id : page.resourceIds) {
+            Entry e = byId.get(id);
+            if (selectableAt(e, nowMs)) {
+                out.add(new Selectable(e.id, KingFailoverPlanner.Candidate.create(
+                        e.raw, "", e.host, Integer.toString(e.port), e.core)));
+            }
+        }
+        return new CheckedSelectableBatch(PageStatus.OK, out, page.nextCursor,
+                page.resourceIds.size(), page.snapshotChanged, null);
+    }
+
     /** Selectable resources (VERIFIED or RECOVERED, not expired) in listing order, with their candidates. */
     public synchronized List<Selectable> selectableResources(String core, int limit, long nowMs) {
         return selectableBatch(core, null, Math.max(1, Math.min(limit, MAX_PAGE)), nowMs).resources;
@@ -661,7 +881,7 @@ public final class KingResourceRegistry {
         Stats s = new Stats();
         for (Entry e : byId.values()) {
             s.total++;
-            s.duplicates += e.duplicates;
+            s.duplicates = saturatedAdd(s.duplicates, e.duplicates);
             KingCapabilityState.State st = e.cap.state();
             if (st == KingCapabilityState.State.VERIFIED || st == KingCapabilityState.State.RECOVERED) s.verified++;
             else s.unverified++;
@@ -675,9 +895,68 @@ public final class KingResourceRegistry {
         return s;
     }
 
+    /** Counts a source folder without exposing mutable registry entries. A null kind means all folders. */
+    public synchronized FolderStats folderStats(String core, Kind kind, long nowMs) {
+        if (core == null || core.trim().isEmpty() || nowMs < 0L) {
+            throw new IllegalArgumentException("valid core and non-negative timestamp are required");
+        }
+        int total = 0, selectable = 0, verified = 0, unverified = 0, failed = 0, expired = 0;
+        int discovered = 0, pending = 0, degraded = 0, temporary = 0, recovery = 0;
+        for (Entry e : byId.values()) {
+            if (!core.equals(e.core) || (kind != null && !e.kinds.contains(kind.name()))) continue;
+            KingCapabilityState.State state = e.cap.state();
+            if (state == KingCapabilityState.State.REJECTED) continue;
+            total = saturatedAdd(total, 1);
+            if (state == KingCapabilityState.State.VERIFIED || state == KingCapabilityState.State.RECOVERED) {
+                verified = saturatedAdd(verified, 1);
+            } else {
+                unverified = saturatedAdd(unverified, 1);
+            }
+            switch (state) {
+                case DISCOVERED: discovered = saturatedAdd(discovered, 1); break;
+                case PENDING_VERIFICATION: pending = saturatedAdd(pending, 1); break;
+                case DEGRADED: degraded = saturatedAdd(degraded, 1); break;
+                case TEMPORARILY_FAILED:
+                    temporary = saturatedAdd(temporary, 1);
+                    failed = saturatedAdd(failed, 1);
+                    break;
+                case RECOVERY_PENDING:
+                    recovery = saturatedAdd(recovery, 1);
+                    failed = saturatedAdd(failed, 1);
+                    break;
+                default: break;
+            }
+            if (e.expired) expired = saturatedAdd(expired, 1);
+            if (selectableAt(e, nowMs)) selectable = saturatedAdd(selectable, 1);
+        }
+        return new FolderStats(total, selectable, verified, unverified, failed, expired,
+                discovered, pending, degraded, temporary, recovery);
+    }
+
+    /**
+     * Captures all source-folder counts under one registry monitor. A caller never observes
+     * ONLINE from one revision and OFFLINE/PERSONAL/SCANNER from a later concurrent revision.
+     */
+    public synchronized Map<Kind, FolderStats> folderHealth(String core, long nowMs) {
+        if (core == null || core.trim().isEmpty() || nowMs < 0L) {
+            throw new IllegalArgumentException("valid core and non-negative timestamp are required");
+        }
+        Map<Kind, FolderStats> snapshot = new java.util.EnumMap<>(Kind.class);
+        for (Kind kind : Kind.values()) {
+            snapshot.put(kind, folderStats(core, kind, nowMs));
+        }
+        return Collections.unmodifiableMap(snapshot);
+    }
+
+    private static int saturatedAdd(int left, int right) {
+        if (right > 0 && left > Integer.MAX_VALUE - right) return Integer.MAX_VALUE;
+        if (right < 0 && left < Integer.MIN_VALUE - right) return Integer.MIN_VALUE;
+        return left + right;
+    }
+
     private static void bump(Map<String, Integer> m, String k) {
         Integer v = m.get(k);
-        m.put(k, v == null ? 1 : v + 1);
+        m.put(k, v == null ? 1 : saturatedAdd(v, 1));
     }
 
     private boolean evictOne() {
@@ -705,53 +984,135 @@ public final class KingResourceRegistry {
      * KingSecureRegistryStore, which never writes plaintext. Do not call this from production code.
      */
     public synchronized void save(File file) throws IOException {
+        if (file == null) throw new IOException("invalid registry file");
         File tmp = new File(file.getPath() + ".tmp");
-        try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
-            w.write(serialize());
+        boolean staged = false;
+        try {
+            try (FileOutputStream out = new FileOutputStream(tmp);
+                 BufferedWriter w = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8))) {
+                // Stream deterministic records instead of constructing a second full-size
+                // serialized copy of the registry in one StringBuilder.
+                w.write(HEADER);
+                w.newLine();
+                List<Entry> ordered = new ArrayList<>(byId.values());
+                Collections.sort(ordered, new Comparator<Entry>() {
+                    @Override public int compare(Entry left, Entry right) {
+                        return left.id.compareTo(right.id);
+                    }
+                });
+                for (Entry entry : ordered) {
+                    w.write(encode(entry));
+                    w.newLine();
+                }
+                w.flush();
+                // The rename is the commit point. Force the complete staged bytes to storage first.
+                out.getFD().sync();
+            }
+            staged = true;
+            KingAtomicFile.replace(tmp, file);
+        } catch (IOException | RuntimeException ex) {
+            // Keep a fully staged file when replacement fails: it is recoverable and may be retried.
+            // A partial file from a failed write must never be mistaken for a valid checkpoint.
+            if (!staged && tmp.exists()) tmp.delete();
+            if (ex instanceof IOException) throw (IOException) ex;
+            throw new IOException("registry save failed", ex);
         }
-        KingAtomicFile.replace(tmp, file);
     }
 
     /** Loads a registry. A file with an unknown header is moved aside as .corrupt and the registry starts empty. */
     public static KingResourceRegistry load(File file, int[] skippedOut) throws IOException {
+        if (file == null) throw new IOException("registry file is required");
+        if (skippedOut == null || skippedOut.length == 0) {
+            throw new IOException("skipped counter output is required");
+        }
         if (!file.exists()) {
             skippedOut[0] = 0;
             return new KingResourceRegistry();
         }
-        String text;
-        try (InputStreamReader in = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
-            StringBuilder sb = new StringBuilder();
-            char[] buf = new char[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) sb.append(buf, 0, n);
-            text = sb.toString();
+
+        // Restore one record at a time. The previous whole-file byte buffer + String[]
+        // duplicated the complete registry in memory and made large registries fail
+        // long before the registry's actual addressable capacity was reached.
+        KingResourceRegistry reg = new KingResourceRegistry();
+        int skipped = 0;
+        boolean validHeader;
+        java.nio.charset.CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT);
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                new FileInputStream(file), decoder), 64 * 1024)) {
+            String header = reader.readLine();
+            validHeader = HEADER.equals(header);
+            if (validHeader) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.isEmpty()) continue;
+                    try {
+                        Entry decoded = decode(line);
+                        long bytes = rawBytes(decoded);
+                        if (reg.byId.containsKey(decoded.id)
+                                || reg.byId.size() >= MAX_RESOURCES
+                                || bytes < 0L || reg.totalRawBytes < 0L
+                                || bytes > MAX_RAW_BYTES - reg.totalRawBytes) {
+                            if (skipped < Integer.MAX_VALUE) skipped++;
+                            continue;
+                        }
+                        reg.put(decoded);
+                    } catch (RuntimeException ex) {
+                        if (skipped < Integer.MAX_VALUE) skipped++;
+                    }
+                }
+            }
+        } catch (java.nio.charset.CharacterCodingException ex) {
+            throw new IOException("registry file is not valid UTF-8", ex);
         }
-        if (!text.startsWith(HEADER + "\n") && !text.equals(HEADER)) {
+
+        if (!validHeader) {
             File aside = new File(file.getPath() + ".corrupt");
             if (aside.exists() && !aside.delete()) throw new IOException("cannot replace corrupt copy");
             if (!file.renameTo(aside)) throw new IOException("cannot move corrupt registry aside");
             skippedOut[0] = 0;
             return new KingResourceRegistry();
         }
-        return parse(text, skippedOut);
+        skippedOut[0] = skipped;
+        return reg;
     }
 
     /** Parses registry text. Throws IllegalArgumentException when the header is not a registry header. */
     public static KingResourceRegistry parse(String text, int[] skippedOut) {
-        if (text == null || !(text.startsWith(HEADER + "\n") || text.equals(HEADER))) {
+        if (skippedOut == null || skippedOut.length == 0) {
+            throw new IllegalArgumentException("skipped counter output is required");
+        }
+        if (text == null || !((text.startsWith(HEADER + "\n") || text.startsWith(HEADER + "\r\n") || text.equals(HEADER)))) {
             throw new IllegalArgumentException("not a registry");
         }
         KingResourceRegistry reg = new KingResourceRegistry();
         int skipped = 0;
-        String[] lines = text.split("\n", -1);
-        for (int i = 1; i < lines.length; i++) {
-            String line = lines[i];
-            if (line.isEmpty()) continue;
-            try {
-                reg.put(decode(line));
-            } catch (RuntimeException ex) {
-                skipped++;
+        // Parse one persisted record at a time; split("\\n") would allocate an
+        // additional array containing every line of a large registry.
+        try (BufferedReader reader = new BufferedReader(new java.io.StringReader(text))) {
+            String header = reader.readLine();
+            if (!HEADER.equals(header)) throw new IllegalArgumentException("not a registry");
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isEmpty()) continue;
+                try {
+                    Entry decoded = decode(line);
+                    long bytes = rawBytes(decoded);
+                    if (reg.byId.containsKey(decoded.id)
+                            || reg.byId.size() >= MAX_RESOURCES
+                            || bytes < 0L || reg.totalRawBytes < 0L
+                            || bytes > MAX_RAW_BYTES - reg.totalRawBytes) {
+                        if (skipped < Integer.MAX_VALUE) skipped++;
+                        continue;
+                    }
+                    reg.put(decoded);
+                } catch (RuntimeException ex) {
+                    if (skipped < Integer.MAX_VALUE) skipped++;
+                }
             }
+        } catch (IOException impossible) {
+            throw new IllegalStateException("in-memory registry reader failed", impossible);
         }
         skippedOut[0] = skipped;
         return reg;
@@ -760,9 +1121,15 @@ public final class KingResourceRegistry {
     /** The whole registry as text: header plus one line per record. Round-trips through parse(). */
     public synchronized String serialize() {
         StringBuilder sb = new StringBuilder(HEADER).append('\n');
-        for (Entry e : byId.values()) {
-            sb.append(encode(e)).append('\n');
-        }
+        // HashMap iteration order is not a persistence contract. Stable ordering makes
+        // exports reproducible, minimizes diffs, and gives identical registries identical bytes.
+        List<Entry> ordered = new ArrayList<>(byId.values());
+        Collections.sort(ordered, new Comparator<Entry>() {
+            @Override public int compare(Entry left, Entry right) {
+                return left.id.compareTo(right.id);
+            }
+        });
+        for (Entry e : ordered) sb.append(encode(e)).append('\n');
         return sb.toString();
     }
 
@@ -774,16 +1141,39 @@ public final class KingResourceRegistry {
     public synchronized int importFrom(File file) throws IOException {
         int[] skipped = new int[1];
         KingResourceRegistry other = load(file, skipped);
-        int added = 0;
-        for (Entry e : other.byId.values()) {
-            if (byId.containsKey(e.id)) {
-                byId.get(e.id).duplicates++;
-            } else if (!wouldExceed(rawBytes(e))) {
-                put(e);
-                added++;
+        List<Entry> additions = new ArrayList<>();
+        long requiredBytes = 0L;
+        for (Entry incoming : other.byId.values()) {
+            if (byId.containsKey(incoming.id)) continue;
+            additions.add(incoming);
+            requiredBytes += rawBytes(incoming);
+        }
+        if ((long) byId.size() + additions.size() > MAX_RESOURCES
+                || requiredBytes < 0L || totalRawBytes < 0L || totalRawBytes > MAX_RAW_BYTES
+                || requiredBytes > MAX_RAW_BYTES - totalRawBytes) {
+            throw new IOException("registry import exceeds available capacity; no records were imported");
+        }
+        // Capacity is checked for the complete import before either new records or provenance
+        // on existing records is changed. Publish one revision for the entire import transaction.
+        boolean changed = false;
+        for (Entry incoming : other.byId.values()) {
+            Entry existing = byId.get(incoming.id);
+            if (existing != null) {
+                boolean merged = existing.duplicates < Integer.MAX_VALUE;
+                if (merged) existing.duplicates++;
+                merged |= existing.sources.addAll(incoming.sources);
+                merged |= existing.kinds.addAll(incoming.kinds);
+                for (String event : incoming.events) merged |= existing.events.add(event);
+                merged |= existing.events.add("import-merged");
+                changed |= merged;
+            } else {
+                byId.put(incoming.id, incoming);
+                totalRawBytes += rawBytes(incoming);
+                changed = true;
             }
         }
-        return added;
+        if (changed) bumpRevision();
+        return additions.size();
     }
 
     private String encode(Entry e) {
@@ -797,16 +1187,21 @@ public final class KingResourceRegistry {
             if (ev.length() > 0) ev.append(',');
             ev.append(hex(s));
         }
+        StringBuilder kinds = new StringBuilder();
+        for (String kind : e.kinds) {
+            if (kinds.length() > 0) kinds.append(',');
+            kinds.append(kind);
+        }
         return String.join("\t", hex(e.id), hex(e.fingerprint), e.core, e.protocol, hex(e.host),
                 Integer.toString(e.port), hex(e.raw), src.toString(), ev.toString(),
                 Long.toString(e.createdAt), Long.toString(e.lastValidatedAt), Long.toString(e.expiresAt),
                 Long.toString(e.nextRetryAt), Integer.toString(e.failures), Integer.toString(e.duplicates),
-                e.expired ? "1" : "0", e.cap.state().name());
+                e.expired ? "1" : "0", e.cap.state().name(), kinds.toString());
     }
 
     private static Entry decode(String line) {
         String[] f = line.split("\t", -1);
-        if (f.length != 17) throw new IllegalArgumentException("field count");
+        if (f.length != 17 && f.length != 18) throw new IllegalArgumentException("field count");
         Entry e = new Entry();
         e.id = unhex(f[0]);
         e.fingerprint = unhex(f[1]);
@@ -815,8 +1210,19 @@ public final class KingResourceRegistry {
         e.host = unhex(f[4]);
         e.port = Integer.parseInt(f[5]);
         e.raw = unhex(f[6]);
-        if (!f[7].isEmpty()) for (String s : f[7].split(",")) e.sources.add(unhex(s));
-        if (!f[8].isEmpty()) for (String s : f[8].split(",")) e.events.addLast(unhex(s));
+        if (!f[7].isEmpty()) {
+            for (String encoded : f[7].split(",", -1)) {
+                String source = unhex(encoded);
+                if (source.isEmpty() || !e.sources.add(source)) throw new IllegalArgumentException("invalid or duplicate source");
+            }
+        }
+        if (!f[8].isEmpty()) {
+            for (String encoded : f[8].split(",", -1)) {
+                String event = unhex(encoded);
+                if (event.isEmpty() || e.events.size() >= MAX_EVENTS) throw new IllegalArgumentException("invalid event history");
+                e.events.addLast(event);
+            }
+        }
         e.createdAt = Long.parseLong(f[9]);
         e.lastValidatedAt = Long.parseLong(f[10]);
         e.expiresAt = Long.parseLong(f[11]);
@@ -824,6 +1230,25 @@ public final class KingResourceRegistry {
         e.failures = Integer.parseInt(f[13]);
         e.duplicates = Integer.parseInt(f[14]);
         e.expired = "1".equals(f[15]);
+        if (f.length == 18 && !f[17].isEmpty()) {
+            for (String kind : f[17].split(",", -1)) {
+                Kind.valueOf(kind);
+                if (!e.kinds.add(kind)) throw new IllegalArgumentException("duplicate kind");
+            }
+        }
+        if (e.id.isEmpty() || e.fingerprint.isEmpty() || e.host.isEmpty() || e.raw.isEmpty()
+                || e.port < 1 || e.port > 65535 || e.createdAt < 0L || e.lastValidatedAt < 0L
+                || e.expiresAt < 0L || e.nextRetryAt < 0L || e.failures < 0 || e.duplicates < 0
+                || !("0".equals(f[15]) || "1".equals(f[15]))) {
+            throw new IllegalArgumentException("invalid resource metadata");
+        }
+        KingConfigIntelligence.Analysis analysis = KingConfigIntelligence.analyze(e.raw);
+        if (!analysis.valid() || !e.fingerprint.equals(analysis.model.fingerprint())
+                || !e.protocol.equals(analysis.model.protocol.name()) || !e.host.equals(analysis.model.host)
+                || e.port != analysis.model.port
+                || !KingConfigIntelligence.compatibleCores(analysis.model.protocol).contains(e.core)) {
+            throw new IllegalArgumentException("resource config mismatch");
+        }
         e.cap = restore(KingCapabilityState.State.valueOf(f[16]), e);
         if (!e.id.equals(idOf(e.fingerprint, e.core))) throw new IllegalArgumentException("id does not match fingerprint");
         return e;
@@ -883,6 +1308,13 @@ public final class KingResourceRegistry {
             if (hi < 0 || lo < 0) throw new IllegalArgumentException("bad hex");
             b[i] = (byte) ((hi << 4) | lo);
         }
-        return new String(b, StandardCharsets.UTF_8);
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(b)).toString();
+        } catch (java.nio.charset.CharacterCodingException ex) {
+            throw new IllegalArgumentException("invalid UTF-8 in hex field", ex);
+        }
     }
 }

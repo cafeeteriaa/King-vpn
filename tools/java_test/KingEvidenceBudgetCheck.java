@@ -33,7 +33,18 @@ public final class KingEvidenceBudgetCheck {
         return r;
     }
 
+    private static KingTransportMeasurement unrelatedEvidence(String runId, long at) {
+        return new KingTransportMeasurement("unrelated-config", "xray", runId, at,
+                KingTransportMeasurement.Failure.NONE, Double.NaN, 0L, 0L,
+                0, 0, false, false, false, false, null, null);
+    }
+
     public static void main(String[] args) {
+        check(KingStageBudget.saturatingIncrement(Integer.MAX_VALUE) == Integer.MAX_VALUE,
+                "refusal telemetry saturates instead of overflowing");
+        check(KingStageBudget.saturatingIncrement(Integer.MAX_VALUE - 1) == Integer.MAX_VALUE,
+                "refusal telemetry reaches its maximum exactly");
+
         // Legacy: no budget at all behaves exactly as before.
         KingResourceRegistry r0 = registryWithThreeProxies();
         KingSelectionPipeline.Result legacy =
@@ -79,6 +90,24 @@ public final class KingEvidenceBudgetCheck {
         check("CANCELLED".equals(cancelled.status), "cancellation returns CANCELLED");
         KingSelectionPipeline.Result after = p3.run("xray", 500, NOW, null, big);
         check("OK".equals(after.status) && !after.fromCache, "cancelled run is not cached");
+
+        // Evidence mutation must invalidate cached selection even when the per-key run count is capped.
+        KingResourceRegistry r4 = registryWithThreeProxies();
+        KingEvidenceRepository changingEvidence = new KingEvidenceRepository();
+        KingSelectionPipeline p4 = new KingSelectionPipeline(r4, changingEvidence);
+        KingSelectionPipeline.Result initial = p4.run("xray", 500, NOW, null);
+        check("OK".equals(initial.status) && !initial.fromCache, "initial selection computes without evidence");
+        for (int i = 0; i < KingEvidencePolicy.MAX_RUNS_PER_KEY; i++) {
+            changingEvidence.record(unrelatedEvidence("fill-" + i, NOW + i));
+        }
+        KingSelectionPipeline.Result afterFill = p4.run("xray", 500, NOW + 100, null);
+        check(!afterFill.fromCache, "evidence additions invalidate cached selection");
+        int cappedCount = changingEvidence.runCount();
+        changingEvidence.record(unrelatedEvidence("replacement", NOW + 101));
+        check(changingEvidence.runCount() == cappedCount, "evidence queue remains capped after replacement");
+        KingSelectionPipeline.Result afterReplacement = p4.run("xray", 500, NOW + 102, null);
+        check(!afterReplacement.fromCache,
+                "same-count evidence replacement invalidates cached selection");
 
         System.out.println("OK KingEvidenceBudgetCheck " + checks + " checks");
     }

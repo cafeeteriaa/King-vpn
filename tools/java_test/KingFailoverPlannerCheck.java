@@ -63,14 +63,16 @@ public final class KingFailoverPlannerCheck {
         expect(!unk.isKnownCore(), "unknown core is detected");
         expect(render(KingFailoverPlanner.plan(PRIMARY, list(unk, c("B", "xray"))))
                 .equals("cfgA:xray U:unknownx B:xray"), "unknown core stays in plan, not promoted");
-        // 10. MAX_BACKUPS exact: 12 valid backups -> 8 accepted, total cap MAX_BACKUPS + 1
+        // 10. All 12 valid backups are retained; there is no legacy eight-backup truncation.
         List<KingFailoverPlanner.Candidate> many = new ArrayList<>();
         for (int i = 0; i < 12; i++) many.add(c("n" + i, "xray"));
-        List<KingFailoverPlanner.Candidate> capped = KingFailoverPlanner.plan(PRIMARY, many);
-        expect(capped.size() == KingFailoverPlanner.MAX_BACKUPS + 1, "total cap is MAX_BACKUPS + 1");
-        expect(capped.get(8).config.equals("n7"), "exactly the first 8 accepted backups are considered");
-        // 11. oversized input does not overflow into the plan
-        expect(capped.size() <= KingFailoverPlanner.MAX_BACKUPS + 1, "oversized input bounded");
+        List<KingFailoverPlanner.Candidate> complete = KingFailoverPlanner.plan(PRIMARY, many);
+        expect(complete.size() == 13, "all 12 distinct backups are retained");
+        expect(complete.get(12).config.equals("n11"), "last backup is not silently truncated");
+        // 11. Large input remains complete; explicit work ceilings live in the evidence pipeline, not this planner.
+        List<KingFailoverPlanner.Candidate> large = new ArrayList<>();
+        for (int i = 0; i < 2500; i++) large.add(c("large" + i, "xray"));
+        expect(KingFailoverPlanner.plan(PRIMARY, large).size() == 2501, "2500 distinct backups retained");
         // 12. input is not mutated
         List<KingFailoverPlanner.Candidate> input = list(c("B", "xray"), c("B", "xray"));
         String before = render(input);
@@ -89,10 +91,9 @@ public final class KingFailoverPlannerCheck {
         edge.add(c("e6", "xray"));
         edge.add(c("e7", "xray"));
         List<KingFailoverPlanner.Candidate> edgePlan = KingFailoverPlanner.plan(PRIMARY, edge);
-        // Source-faithful outcome: parseBackups counts every non-empty backup against the cap,
-        // duplicates included, so the 8 accepted entries are [cfgA, e0..e5, e0]; e6/e7 are cut.
-        expect(render(edgePlan).equals("cfgA:xray e0:xray e1:xray e2:xray e3:xray e4:xray e5:xray"),
-                "boundary: primary pair skipped, duplicates consume cap slots as in parseBackups");
+        // Every distinct target survives; the primary pair and repeated e0 pair are deduplicated.
+        expect(render(edgePlan).equals("cfgA:xray e0:xray e1:xray e2:xray e3:xray e4:xray e5:xray e6:xray e7:xray"),
+                "no count cap: only identical (config, core) pairs are deduplicated");
         // 15. backup blank core inherits primary core (parseBackups default)
         expect(c("B", "").coreId.equals("xray"), "blank backup core inherits default");
         expect(KingFailoverPlanner.Candidate.createBackup("B", "", "", "", "", "sing_box").coreId.equals("sing_box"),
@@ -122,12 +123,22 @@ public final class KingFailoverPlannerCheck {
                 x -> { throw new IllegalStateException("prefs unavailable"); });
         expect(render(failing).equals(render(scored)), "score failure keeps original order");
 
-        // Documented source behaviour: duplicates consume backup cap slots (parseBackups).
+        // Duplicate entries do not consume a count budget or hide a later distinct target.
         List<KingFailoverPlanner.Candidate> dupHeavy = new ArrayList<>();
-        for (int i = 0; i < 8; i++) dupHeavy.add(c("same", "xray"));
+        for (int i = 0; i < 80; i++) dupHeavy.add(c("same", "xray"));
         dupHeavy.add(c("fresh", "xray"));
-        expect(render(KingFailoverPlanner.plan(PRIMARY, dupHeavy)).equals("cfgA:xray same:xray"),
-                "duplicates occupy the 8 accepted slots; later fresh backup is cut (current source behaviour)");
+        expect(render(KingFailoverPlanner.plan(PRIMARY, dupHeavy)).equals("cfgA:xray same:xray fresh:xray"),
+                "80 duplicates merge and the later distinct backup is retained");
+
+        KingFailoverPlanner.WindowedPlan immutableWindow =
+                KingFailoverPlanner.planWindow(PRIMARY,
+                        java.util.Collections.singletonList(c("window-backup", "xray")), 4);
+        expect(immutableWindow.ordered.size() == 2,
+                "windowed plan retains the primary and eligible backup");
+        boolean windowImmutable = false;
+        try { immutableWindow.ordered.add(c("mutated", "xray")); }
+        catch (UnsupportedOperationException expected) { windowImmutable = true; }
+        expect(windowImmutable, "windowed plan exposes an immutable ordered snapshot");
 
         System.out.println("KingFailoverPlannerCheck OK: " + checks + " checks");
     }

@@ -4,6 +4,7 @@ import android.app.Service;
 import dev.amirzr.flutter_v2ray_client.v2ray.core.V2rayCoreManager;
 import dev.amirzr.flutter_v2ray_client.v2ray.interfaces.V2rayServicesListener;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Deadline, stale-result, pending-call, backoff and state-query checks for KingXrayCoreAdapter.
@@ -21,8 +22,8 @@ public final class KingXrayDeadlineCheck {
             new KingCoreSession("xray", "{\"outbounds\":[]}", "test", "example.org", "443");
 
     private static boolean waitFor(java.util.function.BooleanSupplier condition, long timeoutMs) throws InterruptedException {
-        long end = System.currentTimeMillis() + timeoutMs;
-        while (System.currentTimeMillis() < end) {
+        long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        while (System.nanoTime() < end) {
             if (condition.getAsBoolean()) return true;
             Thread.sleep(10);
         }
@@ -60,6 +61,7 @@ public final class KingXrayDeadlineCheck {
         check("UNCERTAIN".equals(a.lifecycleState()), "start deadline leaves UNCERTAIN (not STOPPED or FAILED)");
         check(a.diagnostic().contains("deadline"), "start deadline diagnosed");
         check(a.restartFailures() == 1, "start deadline recorded as a restart failure");
+        check(((Long) a.runtimeSnapshot().get("startTimeouts")) == 1L, "start timeout counter records exactly one deadline");
         check(m.startCalls == callsBefore + 1, "exactly one native start issued");
 
         // C. The timed-out native call is still pending: no second native start may be issued.
@@ -82,6 +84,7 @@ public final class KingXrayDeadlineCheck {
         a.stop();
         check("UNCERTAIN".equals(a.lifecycleState()), "stop deadline leaves UNCERTAIN");
         check(a.diagnostic().contains("stop deadline"), "stop deadline diagnosed");
+        check(((Long) a.runtimeSnapshot().get("stopTimeouts")) == 1L, "stop timeout counter records exactly one deadline");
         boolean queryRefused = false;
         try { a.isRunning(); } catch (IllegalStateException expected) { queryRefused = true; }
         check(queryRefused, "state query during the in-flight stop is refused (unknown, not stopped)");
@@ -106,6 +109,7 @@ public final class KingXrayDeadlineCheck {
         try { a.isRunning(); } catch (IllegalStateException expected) { threw = true; }
         check(threw, "query past its deadline throws instead of returning false");
         check(a.diagnostic().contains("deadline"), "query deadline diagnosed");
+        check(((Long) a.runtimeSnapshot().get("queryTimeouts")) == 1L, "query timeout counter records exactly one deadline");
         check("STOPPED".equals(a.lifecycleState()), "query timeout does not change lifecycle");
         check(waitFor(() -> a.pendingNativeOps() == 0, 5_000L), "timed-out query returned");
         m.queryDelayMs = 0;

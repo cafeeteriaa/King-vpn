@@ -11,7 +11,7 @@ public final class KingTunReleaseRetryCheck {
         if (!value) throw new AssertionError(message);
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         final long window = 45_000L;
 
         // Constructor rejects a non-positive window.
@@ -22,12 +22,31 @@ public final class KingTunReleaseRetryCheck {
         // Idempotent request.
         KingTunReleaseRetry r = new KingTunReleaseRetry(window);
         check(r.state() == State.IDLE, "starts IDLE");
+        r.request(100L, "snapshot");
+        java.util.Map<String, Object> initialSnapshot = r.snapshot(100L);
+        check(((Long) initialSnapshot.get("windowMs")) == window,
+                "retry snapshot exposes its configured hard window");
+        check(((Long) initialSnapshot.get("startedAtMs")) == 100L
+                        && ((Long) initialSnapshot.get("deadlineAtMs")) == 100L + window,
+                "retry snapshot exposes cycle start and saturated deadline");
+        check(((Long) initialSnapshot.get("nextAtMs")) == 100L
+                        && ((Long) initialSnapshot.get("remainingWindowMs")) == window,
+                "retry snapshot exposes next due time and remaining window");
+        check("RETRY_AFTER".equals(initialSnapshot.get("lastAction")),
+                "retry snapshot records the action that opened the cycle");
+        r.abandon("reset test setup");
+        r = new KingTunReleaseRetry(window);
+
         check(r.onAttempt(0L, true, true) == Action.NOOP, "attempt while IDLE is NOOP");
         check(r.request(1_000L, "stop failed"), "first request starts a cycle");
         check(!r.request(2_000L, "again"), "second request while pending is a no-op");
         check(r.isPending(), "pending after request");
         check(r.delayUntilNextMs(1_000L) == 0L, "first attempt is due immediately");
         check(r.lastReason().equals("stop failed"), "reason of the first request is kept");
+        check(r.onAttempt(-1L, true, true) == Action.NOOP,
+                "negative callback timestamp cannot release the TUN");
+        check(r.isPending() && r.attempts() == 0,
+                "invalid callback timestamp leaves the retry cycle unchanged");
 
         // No premature release: unverified attempts never release, however many.
         Action last = null;
@@ -36,9 +55,19 @@ public final class KingTunReleaseRetryCheck {
             last = r.onAttempt(now, true, false);
             check(last == Action.RETRY_AFTER, "unverified attempt schedules a retry (attempt " + i + ")");
             check(r.isPending(), "still pending after unverified attempt " + i);
-            now += r.delayUntilNextMs(now) == 0L ? 1L : 0L;
+            long delay = r.delayUntilNextMs(now);
+            if (i < 2) {
+                int attemptsBeforeEarlyCallback = r.attempts();
+                check(r.onAttempt(now + Math.max(1L, delay - 1L), true, false) == Action.RETRY_AFTER,
+                        "early duplicate callback is deferred until its scheduled due time");
+                check(r.attempts() == attemptsBeforeEarlyCallback,
+                        "early callback does not consume a native retry attempt");
+            }
+            now += delay;
         }
         check(r.attempts() == 3, "three native attempts counted (got " + r.attempts() + ")");
+        check("RETRY_AFTER".equals(r.snapshot(now).get("lastAction")),
+                "retry snapshot retains the latest retry decision");
 
         // Backoff doubles: 1 s, 2 s, 4 s from the attempt count.
         check(KingTunReleaseRetry.delayFor(1) == 1_000L, "backoff level 1 is 1 s");
@@ -46,6 +75,15 @@ public final class KingTunReleaseRetryCheck {
         check(KingTunReleaseRetry.delayFor(3) == 4_000L, "backoff level 3 is 4 s");
         check(KingTunReleaseRetry.delayFor(7) == 60_000L, "backoff capped at MAX_MS");
         check(KingTunReleaseRetry.delayFor(500) == 60_000L, "very large attempt count does not overflow");
+        KingTunReleaseRetry saturatedAttempts = new KingTunReleaseRetry(window);
+        saturatedAttempts.request(0L, "attempt counter boundary");
+        java.lang.reflect.Field attemptsField = KingTunReleaseRetry.class.getDeclaredField("attempts");
+        attemptsField.setAccessible(true);
+        attemptsField.setInt(saturatedAttempts, Integer.MAX_VALUE);
+        check(saturatedAttempts.onAttempt(1L, true, false) == Action.RETRY_AFTER,
+                "attempt counter saturation does not interrupt retry scheduling");
+        check(saturatedAttempts.attempts() == Integer.MAX_VALUE,
+                "attempt counter saturates instead of wrapping negative");
         check(KingTunReleaseRetry.delayFor(0) == 1_000L, "attempt 0 treated as level 1");
 
         // Verified stop releases exactly once and clears the cycle.
@@ -54,6 +92,8 @@ public final class KingTunReleaseRetryCheck {
         check(v.onAttempt(0L, true, true) == Action.RELEASED, "verified stop releases the TUN");
         check(v.state() == State.IDLE, "IDLE after release");
         check(v.attempts() == 0, "attempt count reset after release");
+        check("RELEASED".equals(v.snapshot(1L).get("lastAction")),
+                "completed cycle retains verified release outcome for diagnostics");
         check(v.onAttempt(10L, true, true) == Action.NOOP, "second release is a NOOP");
         check(v.request(20L, "later"), "a new failure after release starts a new cycle");
 
@@ -102,12 +142,30 @@ public final class KingTunReleaseRetryCheck {
         check(bw.attempts() == 0, "busy-only cycle counts no native attempts");
         check(bt == window, "busy-only cycle blocks exactly at the window");
 
+        // Cycle identifiers must fail closed at exhaustion rather than alias stale callbacks.
+        KingTunReleaseRetry exhausted = new KingTunReleaseRetry(window);
+        java.lang.reflect.Field cycleField = KingTunReleaseRetry.class.getDeclaredField("cycle");
+        cycleField.setAccessible(true);
+        cycleField.setLong(exhausted, Long.MAX_VALUE);
+        check(!exhausted.request(0L, "exhausted"), "cycle ID exhaustion refuses a new request");
+        check(exhausted.state() == State.IDLE && exhausted.cycle() == Long.MAX_VALUE,
+                "failed request leaves retry state unchanged");
+        KingTunReleaseRetry exhaustedRearm = new KingTunReleaseRetry(window);
+        exhaustedRearm.request(0L, "initial");
+        exhaustedRearm.abandon("blocked");
+        cycleField.setLong(exhaustedRearm, Long.MAX_VALUE);
+        check(!exhaustedRearm.rearm(1L, "exhausted"), "cycle ID exhaustion refuses rearm");
+        check(exhaustedRearm.state() == State.BLOCKED && exhaustedRearm.cycle() == Long.MAX_VALUE,
+                "failed rearm preserves BLOCKED state");
+
         // abandon(): ends a pending cycle as BLOCKED; not allowed when not pending.
         KingTunReleaseRetry ab = new KingTunReleaseRetry(window);
         check(!ab.abandon("idle"), "abandon while IDLE is refused");
         ab.request(0L, "x");
         check(ab.abandon("service destroyed"), "abandon while pending succeeds");
         check(ab.state() == State.BLOCKED, "abandon yields BLOCKED");
+        check("BLOCKED".equals(ab.snapshot(1L).get("lastAction")),
+                "abandoned cycle exposes BLOCKED as its last action");
         check(ab.lastReason().contains("destroyed") || ab.lastReason().equals("service destroyed"),
                 "abandon keeps its reason");
         check(ab.onAttempt(1L, true, true) == Action.NOOP, "abandoned cycle ignores observations");

@@ -29,6 +29,19 @@ def pure_sources():
 
 @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "JDK not available")
 class EvidenceBudgetJavaTest(unittest.TestCase):
+    def test_evidence_expiry_check_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            check = os.path.join(ROOT, "tools", "java_test", "KingEvidenceExpiryCheck.java")
+            compile_run = subprocess.run(
+                ["javac", "-Xlint:none", "-d", tmp] + pure_sources() + [check],
+                capture_output=True, text=True, timeout=240)
+            self.assertEqual(compile_run.returncode, 0, compile_run.stderr[-3000:])
+            run = subprocess.run(
+                ["java", "-cp", tmp, "com.kingvpn.king_vpn.KingEvidenceExpiryCheck"],
+                capture_output=True, text=True, timeout=240)
+            self.assertEqual(run.returncode, 0, (run.stdout + run.stderr)[-3000:])
+            self.assertRegex(run.stdout, re.compile(r"OK KingEvidenceExpiryCheck \d+ checks"))
+
     def test_evidence_budget_check_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             check = os.path.join(ROOT, "tools", "java_test", "KingEvidenceBudgetCheck.java")

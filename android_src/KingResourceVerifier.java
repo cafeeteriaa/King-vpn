@@ -106,10 +106,19 @@ public final class KingResourceVerifier {
 
         // DEGRADED resources re-enter through markVerified, which accepts DEGRADED. Only DISCOVERED and TEMPORARILY_FAILED
         // need beginVerification.
-        if (!"PENDING_VERIFICATION".equals(state) && !"DEGRADED".equals(state)
-                && !registry.beginVerification(resourceId, nowMs)) {
-            reasons.add("state " + state + " cannot start verification");
-            return out(Status.STATE_REFUSED, resourceId, planned.size(), 0, reasons);
+        boolean startedHere = false;
+        KingCapabilityState.State previousState = null;
+        if (!"PENDING_VERIFICATION".equals(state) && !"DEGRADED".equals(state)) {
+            try { previousState = KingCapabilityState.State.valueOf(state); }
+            catch (IllegalArgumentException e) {
+                reasons.add("unknown resource state " + state);
+                return out(Status.STATE_REFUSED, resourceId, planned.size(), 0, reasons);
+            }
+            if (!registry.beginVerification(resourceId, nowMs)) {
+                reasons.add("state " + state + " cannot start verification");
+                return out(Status.STATE_REFUSED, resourceId, planned.size(), 0, reasons);
+            }
+            startedHere = true;
         }
 
         int verified = 0;
@@ -117,10 +126,12 @@ public final class KingResourceVerifier {
         int pending = 0;
         KingCapabilityState.Evidence weakest = null;
         for (KingFailoverPlanner.Candidate p : planned) {
-            if (cancel != null && cancel.isCancelled()) {
+            if (isCancelled(cancel)) {
+                if (startedHere) registry.cancelVerification(resourceId, previousState);
                 return out(Status.CANCELLED, resourceId, planned.size(), verified, reasons);
             }
             if (budget != null && !budget.tryCharge(KingStageBudget.Stage.EVIDENCE, 1)) {
+                if (startedHere) registry.cancelVerification(resourceId, previousState);
                 reasons.add("EVIDENCE budget exhausted after " + verified + " of " + planned.size());
                 return out(Status.BUDGET_EXHAUSTED, resourceId, planned.size(), verified, reasons);
             }
@@ -145,6 +156,11 @@ public final class KingResourceVerifier {
             }
         }
 
+        if (isCancelled(cancel)) {
+            if (startedHere) registry.cancelVerification(resourceId, previousState);
+            return out(Status.CANCELLED, resourceId, planned.size(), verified, reasons);
+        }
+
         if (transientCount > 0) {
             String why = "transient failure in " + transientCount + " candidate(s)";
             registry.recordTransientFailure(resourceId, why, nowMs);
@@ -158,6 +174,16 @@ public final class KingResourceVerifier {
             return out(Status.STATE_REFUSED, resourceId, planned.size(), verified, reasons);
         }
         return out(Status.PENDING_EVIDENCE, resourceId, planned.size(), verified, reasons);
+    }
+
+    private static boolean isCancelled(Cancellation cancel) {
+        if (cancel == null) return false;
+        try {
+            return cancel.isCancelled();
+        } catch (RuntimeException | AssertionError callbackFailure) {
+            // Cancellation callbacks are external; callback failure must not leave verification half-owned.
+            return true;
+        }
     }
 
     private static Outcome out(Status s, String id, int candidates, int verified, List<String> reasons) {

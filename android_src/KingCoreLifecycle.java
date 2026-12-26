@@ -16,6 +16,8 @@ public final class KingCoreLifecycle {
     private State state = State.IDLE;
     private long currentAttempt = 0L;
     private long lastIssuedAttempt = 0L;
+    /** Monotonic revision of accepted lifecycle state transitions (not rejected requests). */
+    private long stateRevision = 0L;
     private String lastReason = "";
 
     public synchronized State state() { return state; }
@@ -29,9 +31,15 @@ public final class KingCoreLifecycle {
             lastReason = "runtime busy in state " + state;
             return false;
         }
+        // Attempt IDs fence late native callbacks. Never wrap and reuse an ID.
+        if (lastIssuedAttempt == Long.MAX_VALUE) {
+            lastReason = "attempt id space exhausted; start refused";
+            return false;
+        }
         lastIssuedAttempt++;
         currentAttempt = lastIssuedAttempt;
         state = State.STARTING;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         lastReason = "";
         return true;
     }
@@ -40,6 +48,10 @@ public final class KingCoreLifecycle {
     public synchronized boolean startSucceeded(long attempt) {
         if (state != State.STARTING || attempt != currentAttempt) return false;
         state = State.RUNNING;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
+        // A committed start is a clean lifecycle outcome; do not expose an earlier
+        // transient diagnostic as if it still described the running runtime.
+        lastReason = "";
         return true;
     }
 
@@ -51,6 +63,7 @@ public final class KingCoreLifecycle {
         if (state != State.STARTING || attempt != currentAttempt) return false;
         lastReason = reason == null ? "" : reason;
         state = nativeConfirmedStopped ? State.FAILED : State.UNCERTAIN;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         return true;
     }
 
@@ -62,6 +75,7 @@ public final class KingCoreLifecycle {
         if (state == State.UNCERTAIN) return false; // recovery is driven by confirmNativeStopped()
         currentAttempt = 0L; // any late result from the superseded attempt is now stale
         state = State.STOPPING;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         return true;
     }
 
@@ -69,6 +83,8 @@ public final class KingCoreLifecycle {
     public synchronized boolean stopConfirmed() {
         if (state != State.STOPPING) return false;
         state = State.STOPPED;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
+        lastReason = "";
         return true;
     }
 
@@ -77,6 +93,7 @@ public final class KingCoreLifecycle {
         if (state != State.STOPPING) return false;
         lastReason = reason == null ? "" : reason;
         state = State.UNCERTAIN;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         return true;
     }
 
@@ -92,6 +109,7 @@ public final class KingCoreLifecycle {
             return false;
         }
         state = State.STOPPED;
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         lastReason = "";
         return true;
     }
@@ -99,5 +117,17 @@ public final class KingCoreLifecycle {
     /** True only when no native runtime can still use the TUN descriptor. */
     public synchronized boolean canReleaseTun() {
         return state == State.IDLE || state == State.STOPPED || state == State.FAILED;
+    }
+
+    /** Coherent immutable lifecycle evidence for diagnostics and audit consumers. */
+    public synchronized java.util.Map<String, Object> diagnosticsSnapshot() {
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("state", state.name());
+        out.put("currentAttempt", currentAttempt);
+        out.put("lastIssuedAttempt", lastIssuedAttempt);
+        out.put("stateRevision", stateRevision);
+        out.put("lastReason", lastReason);
+        out.put("canReleaseTun", canReleaseTun());
+        return java.util.Collections.unmodifiableMap(out);
     }
 }

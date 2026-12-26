@@ -1,6 +1,7 @@
 package com.kingvpn.king_vpn;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -8,6 +9,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
+import java.nio.ByteBuffer;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -37,9 +40,9 @@ import java.util.regex.Pattern;
  * - Checkpoints are written atomically (temp file, sync, rename). Each attempt is written to the checkpoint before
  *   its probe runs, so the retry budget survives a hard kill. If that write fails, the probe does not run.
  *   Nothing falls back to another storage format.
- * - The checkpoint is plaintext and has no integrity tag. It holds only ids, codes, counts and times, never configs,
- *   addresses or secrets. Tampering can reset a retry budget or delay an item, but cannot make a resource selectable,
- *   since selection is decided by the registry and the evidence. Owner decision: accept, or add a MAC.
+ * - Checkpoints contain only ids, codes, counts and times, never configs, addresses or secrets. The legacy v1 format
+ *   is unauthenticated; deployments that need tamper resistance must provide a Keystore-backed MAC key, which writes
+ *   v2 HMAC-SHA256 checkpoints and refuses unsigned or unverifiable files.
  * - Known limits: EXHAUSTED items stay in the queue until a restart, so at MAX_ITEMS exhausted items the queue reports
  *   FULL. The registry's own startDueRecoveries is a separate schedule the queue does not control; it must not be
  *   called on a registry that a live queue is using.
@@ -57,6 +60,8 @@ public final class KingRecoveryQueue {
     public static final int DEFAULT_MAX_ATTEMPTS = 5;
     public static final int MAX_ATTEMPTS_CEILING = 20;
     public static final int MAX_EVIDENCE = 200;
+    /** Maximum serialized size for 1,000 bounded queue records plus the format header and MAC. */
+    public static final int MAX_CHECKPOINT_BYTES = 256 * 1024;
     static final String HEADER = "KING-RECOVERY-QUEUE v1";
     /** Header of an authenticated checkpoint (HMAC-SHA256 over every line before the trailing MAC line). */
     static final String HEADER_AUTH = "KING-RECOVERY-QUEUE v2";
@@ -67,13 +72,17 @@ public final class KingRecoveryQueue {
 
     public enum Status { QUEUED, EXHAUSTED, DONE, DROPPED }
 
-    public enum EnqueueStatus { ENQUEUED, ALREADY_QUEUED, EXHAUSTED, NOT_RECOVERABLE, UNKNOWN_RESOURCE, FULL, CHECKPOINT_REFUSED }
+    public enum EnqueueStatus { ENQUEUED, ALREADY_QUEUED, EXHAUSTED, NOT_RECOVERABLE, UNKNOWN_RESOURCE, INVALID_TIME, FULL, CHECKPOINT_REFUSED, STORAGE_FAILED }
 
     public enum Outcome { RECOVERED, FAILED, INVALID }
 
     /** Performs one recovery probe for a resource. Implementations must not throw for ordinary failures. */
     public interface Probe {
         Attempt attempt(String resourceId, long nowMs);
+    }
+
+    interface FailureRecorder {
+        boolean recoveryFailed(String resourceId, String reason, long nowMs);
     }
 
     public static final class Attempt {
@@ -178,6 +187,7 @@ public final class KingRecoveryQueue {
     private final File checkpoint;
     private final int maxAttempts;
     private final KingCheckpointMac mac;
+    private final FailureRecorder failureRecorder;
     private final Map<String, Entry> items = new TreeMap<>();
     private final ArrayDeque<Record> evidence = new ArrayDeque<>();
     private boolean draining = false;
@@ -212,6 +222,11 @@ public final class KingRecoveryQueue {
      * falls back to an unauthenticated checkpoint. The existing file is left untouched in that case.
      */
     public KingRecoveryQueue(KingResourceRegistry registry, File checkpoint, int maxAttempts, KingCheckpointMac mac) {
+        this(registry, checkpoint, maxAttempts, mac, null);
+    }
+
+    KingRecoveryQueue(KingResourceRegistry registry, File checkpoint, int maxAttempts, KingCheckpointMac mac,
+                      FailureRecorder failureRecorder) {
         if (registry == null) throw new IllegalArgumentException("registry is required");
         if (maxAttempts < 1 || maxAttempts > MAX_ATTEMPTS_CEILING) {
             throw new IllegalArgumentException("retry budget 1.." + MAX_ATTEMPTS_CEILING);
@@ -220,6 +235,7 @@ public final class KingRecoveryQueue {
         this.checkpoint = checkpoint;
         this.maxAttempts = maxAttempts;
         this.mac = mac;
+        this.failureRecorder = failureRecorder == null ? registry::recoveryFailed : failureRecorder;
         // Ownership: from here on this queue is the only scheduler of recoveries on this registry.
         registry.attachRecoveryQueue();
         if (mac != null) {
@@ -230,7 +246,17 @@ public final class KingRecoveryQueue {
                 return;
             }
         }
-        if (checkpoint != null && checkpoint.exists()) load(checkpoint);
+        if (checkpoint != null) {
+            // Complete an interrupted fallback replacement before deciding whether the queue is empty.
+            // In particular, a crash after target -> .bak must restore the previous durable retry budget.
+            try {
+                KingAtomicFile.recoverBackup(checkpoint);
+            } catch (IOException | RuntimeException ex) {
+                checkpointRefused = true;
+                return;
+            }
+            if (checkpoint.exists()) load(checkpoint);
+        }
     }
 
     public KingRecoveryQueue(KingResourceRegistry registry, File checkpoint) {
@@ -240,6 +266,7 @@ public final class KingRecoveryQueue {
     /** Adds a temporarily failed resource. Idempotent for items already queued. */
     public synchronized EnqueueStatus enqueue(String resourceId, long nowMs) {
         if (checkpointRefused) return EnqueueStatus.CHECKPOINT_REFUSED;
+        if (nowMs < 0L) return EnqueueStatus.INVALID_TIME;
         if (resourceId == null || !ID.matcher(resourceId).matches()) return EnqueueStatus.UNKNOWN_RESOURCE;
         Entry existing = items.get(resourceId);
         if (existing != null) {
@@ -255,7 +282,13 @@ public final class KingRecoveryQueue {
         Entry e = new Entry(resourceId);
         e.nextAttemptAt = Math.max(nowMs, view.nextRetryAt);
         items.put(resourceId, e);
-        checkpointLocked();
+        if (!checkpointLocked()) {
+            // Do not acknowledge an item that cannot survive process death. Restore the exact prior queue state;
+            // a later enqueue/drain may retry after storage becomes available.
+            items.remove(resourceId);
+            checkpointLocked();
+            return EnqueueStatus.STORAGE_FAILED;
+        }
         return EnqueueStatus.ENQUEUED;
     }
 
@@ -266,7 +299,9 @@ public final class KingRecoveryQueue {
     public DrainResult drain(long nowMs, KingSelectionPipeline.Cancellation cancel, Probe probe,
                              KingStageBudget budget) {
         if (probe == null || budget == null) throw new IllegalArgumentException("probe and budget are required");
+        if (nowMs < 0L) return new DrainResult("INVALID_TIME", 0, 0, 0, 0, 0, 0, 0, true);
         List<String> due = new ArrayList<>();
+        List<String> exhaustedIds = new ArrayList<>();
         synchronized (this) {
             if (draining) return new DrainResult("BUSY", 0, 0, 0, 0, 0, 0, 0, true);
             if (checkpointRefused) return new DrainResult("CHECKPOINT_REFUSED", 0, 0, 0, 0, 0, 0, 0, false);
@@ -274,6 +309,7 @@ public final class KingRecoveryQueue {
             List<Entry> ready = new ArrayList<>();
             for (Entry e : items.values()) {
                 if (e.status == Status.QUEUED && e.nextAttemptAt <= nowMs) ready.add(e);
+                else if (e.status == Status.EXHAUSTED) exhaustedIds.add(e.id);
             }
             Collections.sort(ready, new Comparator<Entry>() {
                 @Override
@@ -289,16 +325,61 @@ public final class KingRecoveryQueue {
         int probed = 0, recovered = 0, failed = 0, invalid = 0, exhausted = 0, dropped = 0, skipped = 0;
         boolean saved = false;
         try {
-            for (String id : due) {
-                if (cancel != null && cancel.isCancelled()) {
+            // Cancellation is checked before even terminal reconciliation: a cancelled drain
+            // must not mutate persisted queue state as a side effect of housekeeping.
+            if (isCancelled(cancel)) status = "CANCELLED";
+            // Exhausted items are never probed again. Reconcile only terminal registry
+            // outcomes so stale checkpoints do not retain already rejected resources.
+            if (!"CANCELLED".equals(status)) for (String id : exhaustedIds) {
+                if (isCancelled(cancel)) {
+                    status = "CANCELLED";
+                    break;
+                }
+                final KingResourceRegistry.View view;
+                try {
+                    view = registry.view(id);
+                } catch (RuntimeException unavailable) {
+                    skipped++;
+                    continue;
+                }
+                if (view != null && !"REJECTED".equals(view.state)
+                        && !"VERIFIED".equals(view.state) && !"RECOVERED".equals(view.state)) {
+                    continue;
+                }
+                synchronized (this) {
+                    Entry e = items.get(id);
+                    if (e == null || e.status != Status.EXHAUSTED) continue;
+                    e.status = view == null || "REJECTED".equals(view.state)
+                            ? Status.DROPPED : Status.DONE;
+                    e.reason = view == null ? "UNKNOWN_RESOURCE"
+                            : "REJECTED".equals(view.state) ? "REJECTED" : "ALREADY_SELECTABLE";
+                }
+                if (view == null || "REJECTED".equals(view.state)) dropped++;
+                else recovered++;
+            }
+            if (!"CANCELLED".equals(status)) for (String id : due) {
+                if (isCancelled(cancel)) {
                     status = "CANCELLED";
                     break;
                 }
                 Step step = preflight(id, nowMs);
                 if (step.kind == StepKind.PROBE && !budget.tryCharge(KingStageBudget.Stage.RECOVERY, 1)) {
-                    // The registry may already be RECOVERY_PENDING; the next drain resumes from that state.
+                    // Do not move TEMPORARILY_FAILED to RECOVERY_PENDING until a probe has budget.
                     status = "BUDGET_EXHAUSTED";
                     break;
+                }
+                if (step.kind == StepKind.PROBE && step.startRecovery) {
+                    boolean started;
+                    try {
+                        started = registry.startRecovery(id, nowMs);
+                    } catch (RuntimeException ex) {
+                        started = false;
+                    }
+                    if (!started) {
+                        budget.refund(KingStageBudget.Stage.RECOVERY, 1);
+                        skipped++;
+                        continue;
+                    }
                 }
                 if (step.kind == StepKind.SKIP) {
                     skipped++;
@@ -308,19 +389,30 @@ public final class KingRecoveryQueue {
                     }
                     continue;
                 }
-                if (step.kind == StepKind.DONE || step.kind == StepKind.DROP) {
+                if (step.kind == StepKind.DONE || step.kind == StepKind.DROP
+                        || step.kind == StepKind.EXHAUST) {
                     synchronized (this) {
                         Entry e = items.get(id);
                         if (e != null) {
-                            e.status = step.kind == StepKind.DONE ? Status.DONE : Status.DROPPED;
+                            e.status = step.kind == StepKind.DONE ? Status.DONE
+                                    : step.kind == StepKind.EXHAUST ? Status.EXHAUSTED : Status.DROPPED;
                             e.reason = step.reason;
                         }
                     }
-                    if (step.kind == StepKind.DONE) recovered++; else dropped++;
+                    if (step.kind == StepKind.DONE) recovered++;
+                    else if (step.kind == StepKind.EXHAUST) exhausted++;
+                    else dropped++;
                     continue;
                 }
                 if (!reserve(id)) {
-                    // The attempt could not be recorded on disk, so it must not run: the budget has to survive a kill.
+                    // Undo the state transition as well: no durable reservation means no recovery attempt began.
+                    if (step.startRecovery) {
+                        try {
+                            registry.abortRecoveryStart(id);
+                        } catch (RuntimeException ignored) {
+                            // Keep the storage failure as the primary result; reconciliation runs on the next drain.
+                        }
+                    }
                     status = "STORAGE_FAILED";
                     break;
                 }
@@ -353,21 +445,37 @@ public final class KingRecoveryQueue {
         return new DrainResult(status, probed, recovered, failed, invalid, exhausted, dropped, skipped, saved);
     }
 
-    private enum StepKind { PROBE, DONE, DROP, SKIP }
+    private static boolean isCancelled(KingSelectionPipeline.Cancellation cancel) {
+        if (cancel == null) return false;
+        try {
+            return cancel.isCancelled();
+        } catch (RuntimeException | AssertionError callbackFailure) {
+            // Cancellation sources are external; callback failure must stop the drain before new work starts.
+            return true;
+        }
+    }
+
+    private enum StepKind { PROBE, DONE, DROP, EXHAUST, SKIP }
 
     private static final class Step {
         final StepKind kind;
         final String reason;
         final long dueAt;
+        final boolean startRecovery;
 
         Step(StepKind kind, String reason) {
-            this(kind, reason, 0L);
+            this(kind, reason, 0L, false);
         }
 
         Step(StepKind kind, String reason, long dueAt) {
+            this(kind, reason, dueAt, false);
+        }
+
+        Step(StepKind kind, String reason, long dueAt, boolean startRecovery) {
             this.kind = kind;
             this.reason = reason;
             this.dueAt = dueAt;
+            this.startRecovery = startRecovery;
         }
     }
 
@@ -382,39 +490,58 @@ public final class KingRecoveryQueue {
             return new Step(StepKind.SKIP, "REGISTRY_ERROR");
         }
         if (v == null) return new Step(StepKind.DROP, "UNKNOWN_RESOURCE");
+        // Resolve terminal registry states before considering the persisted attempt counter.
+        // A crash/restart must not turn a concurrently recovered or rejected resource into EXHAUSTED.
         switch (v.state) {
             case "VERIFIED":
             case "RECOVERED":
                 return new Step(StepKind.DONE, "ALREADY_SELECTABLE");
             case "REJECTED":
                 return new Step(StepKind.DROP, "REJECTED");
-            case "RECOVERY_PENDING":
-                return new Step(StepKind.PROBE, "");
-            case "TEMPORARILY_FAILED":
+            default:
+                break;
+        }
+
+        // A crash after reserving the final attempt leaves attempts == maxAttempts on disk.
+        // Never run an extra probe after restart: the durable reservation already consumed the budget.
+        Item queued = get(id);
+        if (queued != null && queued.attempts >= maxAttempts) {
+            if ("RECOVERY_PENDING".equals(v.state)) {
+                // Close the interrupted attempt in the registry before marking the queue item exhausted.
                 try {
-                    if (registry.startRecovery(id, nowMs)) return new Step(StepKind.PROBE, "");
+                    if (!failureRecorder.recoveryFailed(id, "RETRY_BUDGET_EXHAUSTED", nowMs)) {
+                        return new Step(StepKind.SKIP, "REGISTRY_ERROR");
+                    }
                 } catch (RuntimeException ex) {
                     return new Step(StepKind.SKIP, "REGISTRY_ERROR");
                 }
+            }
+            return new Step(StepKind.EXHAUST, "RETRY_BUDGET_EXHAUSTED");
+        }
+
+        switch (v.state) {
+            case "RECOVERY_PENDING":
+                return new Step(StepKind.PROBE, "");
+            case "TEMPORARILY_FAILED":
+                // Defer the state transition until the drain has reserved budget for the probe.
+                if (v.nextRetryAt <= nowMs) return new Step(StepKind.PROBE, "", 0L, true);
                 return new Step(StepKind.SKIP, "NOT_DUE_IN_REGISTRY", v.nextRetryAt);
             default:
-                // DISCOVERED, PENDING_VERIFICATION, DEGRADED: this resource needs verification, not recovery. It leaves
-                // the queue without being charged or rejected, so it cannot starve the items behind it.
+                // DISCOVERED, PENDING_VERIFICATION, DEGRADED: this resource needs verification, not recovery.
                 return new Step(StepKind.DROP, "NOT_RECOVERY_STATE");
         }
     }
 
-    /**
-     * Counts the attempt and writes the checkpoint before the probe runs. A hard kill during the probe therefore
-     * still leaves the attempt on disk, so the retry budget holds across restarts. Returns false when the checkpoint
-     * cannot be written, in which case the probe must not run.
-     */
     private boolean reserve(String id) {
         synchronized (this) {
             Entry e = items.get(id);
             if (e == null) return false;
             e.attempts++;
-            return checkpointLocked();
+            if (checkpointLocked()) return true;
+            // The durable reservation did not land, so no probe may run and no retry budget
+            // may be consumed in memory. Keep the prior count authoritative for a later retry.
+            e.attempts--;
+            return false;
         }
     }
 
@@ -425,13 +552,18 @@ public final class KingRecoveryQueue {
             if (e == null) return Settled.DROPPED_UNKNOWN;
             Attempt a = attempt;
             // A recovery without complete evidence is a failure: an unverified candidate is never promoted.
-            if (a.outcome == Outcome.RECOVERED && (a.evidence == null || !a.evidence.isComplete())) {
-                a = Attempt.failed("EVIDENCE_INCOMPLETE");
+            if (a.outcome == Outcome.RECOVERED) {
+                if (a.evidence == null || !a.evidence.isComplete()) {
+                    a = Attempt.failed("EVIDENCE_INCOMPLETE");
+                } else if (!KingEvidencePolicy.isFresh(a.evidence.observedAtMs, nowMs)) {
+                    // Complete but stale or future-dated measurements cannot promote a resource.
+                    a = Attempt.failed("EVIDENCE_STALE");
+                }
             }
             try {
                 switch (a.outcome) {
                     case RECOVERED: {
-                        if (registry.recovered(id, nowMs)) {
+                        if (registry.recovered(id, a.evidence, nowMs)) {
                             e.status = Status.DONE;
                             e.reason = "RECOVERED";
                             remember(new Record(id, e.attempts, Outcome.RECOVERED, "RECOVERED", nowMs,
@@ -461,10 +593,60 @@ public final class KingRecoveryQueue {
 
     private Settled failLocked(Entry e, String id, String reason, long nowMs) {
         e.reason = sanitize(reason);
-        registry.recoveryFailed(id, e.reason, nowMs);
-        KingResourceRegistry.View v = registry.view(id);
-        long registryDue = v == null ? 0L : v.nextRetryAt;
+        boolean registryTransitioned;
+        KingResourceRegistry.View v;
+        try {
+            registryTransitioned = failureRecorder.recoveryFailed(id, e.reason, nowMs);
+            v = registry.view(id);
+        } catch (RuntimeException ex) {
+            // A registry/storage fault must not escape settlement and strand the queue in an
+            // ambiguous in-flight state. Keep the durable item retryable; preflight will reconcile
+            // against the registry before any subsequent probe.
+            e.status = Status.QUEUED;
+            e.reason = "REGISTRY_TRANSITION_FAILED";
+            e.nextAttemptAt = KingDeadlineMath.addSaturated(
+                    nowMs, KingCapabilityState.retryDelayMs(Math.max(1, e.attempts)));
+            remember(new Record(id, e.attempts, Outcome.FAILED, e.reason, nowMs, null));
+            return Settled.FAILED;
+        }
         remember(new Record(id, e.attempts, Outcome.FAILED, e.reason, nowMs, null));
+
+        // Reconcile against the registry after every failed transition. It remains the authority:
+        // never leave a completed/rejected resource in the retry queue, and never exhaust an item
+        // while the registry is still RECOVERY_PENDING.
+        if (v == null) {
+            e.status = Status.DROPPED;
+            e.reason = "UNKNOWN_RESOURCE";
+            return Settled.DROPPED_UNKNOWN;
+        }
+        if ("VERIFIED".equals(v.state) || "RECOVERED".equals(v.state)) {
+            e.status = Status.DONE;
+            e.reason = "ALREADY_SELECTABLE";
+            return Settled.RECOVERED;
+        }
+        if ("REJECTED".equals(v.state)) {
+            e.status = Status.DROPPED;
+            e.reason = "REJECTED";
+            return Settled.INVALID;
+        }
+
+        if ("RECOVERY_PENDING".equals(v.state)) {
+            // The registry refused to settle the in-flight attempt. Keep the queue retryable,
+            // but defer it; preflight will reconcile again rather than silently exhausting it.
+            e.status = Status.QUEUED;
+            e.reason = registryTransitioned ? e.reason : "REGISTRY_TRANSITION_FAILED";
+            e.nextAttemptAt = KingDeadlineMath.addSaturated(
+                    nowMs, KingCapabilityState.retryDelayMs(Math.max(1, e.attempts)));
+            return Settled.FAILED;
+        }
+
+        if (!"TEMPORARILY_FAILED".equals(v.state)) {
+            e.status = Status.DROPPED;
+            e.reason = "NOT_RECOVERABLE";
+            return Settled.DROPPED_UNKNOWN;
+        }
+
+        long registryDue = v.nextRetryAt;
         if (e.attempts >= maxAttempts) {
             e.status = Status.EXHAUSTED;
             e.reason = "RETRY_BUDGET_EXHAUSTED";
@@ -472,7 +654,7 @@ public final class KingRecoveryQueue {
         }
         e.status = Status.QUEUED;
         // The later of the queue's backoff and the registry's schedule, so an item is never due before the registry allows.
-        e.nextAttemptAt = Math.max(nowMs + KingCapabilityState.retryDelayMs(e.attempts), registryDue);
+        e.nextAttemptAt = Math.max(KingDeadlineMath.addSaturated(nowMs, KingCapabilityState.retryDelayMs(e.attempts)), registryDue);
         return Settled.FAILED;
     }
 
@@ -523,8 +705,17 @@ public final class KingRecoveryQueue {
 
     private boolean checkpointLocked() {
         if (checkpoint == null) return true;
-        File tmp = new File(checkpoint.getParentFile(), checkpoint.getName() + ".tmp");
+        File absolute = checkpoint.getAbsoluteFile();
+        File parent = absolute.getParentFile();
+        if (parent == null) {
+            checkpointFailed = true;
+            return false;
+        }
+        File tmp = null;
         try {
+            // A fixed sibling name lets two queue instances overwrite each other's staged bytes.
+            // Use an exclusively-created sibling so every writer owns an isolated staging file.
+            tmp = File.createTempFile("king-", ".tmp", parent);
             StringBuilder sb = new StringBuilder(mac == null ? HEADER : HEADER_AUTH).append('\n');
             for (Entry e : items.values()) {
                 sb.append(e.id).append('\t').append(e.status.name()).append('\t').append(e.attempts).append('\t')
@@ -546,7 +737,7 @@ public final class KingRecoveryQueue {
             return true;
         } catch (IOException | KingStorageException | RuntimeException ex) {
             checkpointFailed = true;
-            tmp.delete();
+            if (tmp != null) tmp.delete();
             return false;
         }
     }
@@ -554,7 +745,33 @@ public final class KingRecoveryQueue {
     private void load(File file) {
         String body;
         try {
-            body = new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+            // Enforce the byte ceiling while reading, not only from the initial file length: the
+            // checkpoint may be replaced or grow between stat() and read().
+            if (file.length() > MAX_CHECKPOINT_BYTES) {
+                checkpointRefused = true;
+                items.clear();
+                return;
+            }
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream(Math.min(
+                    MAX_CHECKPOINT_BYTES, Math.max(32, (int) file.length())));
+            try (FileInputStream input = new FileInputStream(file)) {
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (bytes.size() > MAX_CHECKPOINT_BYTES - count) {
+                        checkpointRefused = true;
+                        items.clear();
+                        return;
+                    }
+                    bytes.write(buffer, 0, count);
+                }
+            }
+            // Replacement decoding can turn corrupted bytes into apparently valid queue fields.
+            // A checkpoint is state, not user text: malformed UTF-8 must fail closed.
+            body = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes.toByteArray())).toString();
         } catch (IOException | RuntimeException ex) {
             checkpointRefused = true;
             items.clear();
@@ -580,6 +797,11 @@ public final class KingRecoveryQueue {
             while ((line = r.readLine()) != null) {
                 String[] f = line.split("\t", -1);
                 if (f.length != 5 || !ID.matcher(f[0]).matches()) {
+                    if (mac != null) {
+                        checkpointRefused = true;
+                        items.clear();
+                        return;
+                    }
                     skippedOnLoad++;
                     continue;
                 }
@@ -591,11 +813,24 @@ public final class KingRecoveryQueue {
                     attempts = Integer.parseInt(f[2]);
                     due = Long.parseLong(f[3]);
                 } catch (IllegalArgumentException ex) {
+                    if (mac != null) {
+                        checkpointRefused = true;
+                        items.clear();
+                        return;
+                    }
                     skippedOnLoad++;
                     continue;
                 }
-                if (attempts < 0 || attempts > maxAttempts || items.size() >= MAX_ITEMS
-                        || st == Status.DONE || st == Status.DROPPED) {
+                if (attempts < 0 || attempts > maxAttempts || due < 0 || items.size() >= MAX_ITEMS
+                        || st == Status.DONE || st == Status.DROPPED || items.containsKey(f[0])) {
+                    // An authenticated checkpoint is produced only by this queue and must be internally
+                    // consistent. Partial restoration could silently discard retry budget, so fail closed.
+                    if (mac != null) {
+                        checkpointRefused = true;
+                        items.clear();
+                        return;
+                    }
+                    // Legacy v1 checkpoints retain their tolerant row-by-row recovery behaviour.
                     skippedOnLoad++;
                     continue;
                 }

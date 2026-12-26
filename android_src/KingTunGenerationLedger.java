@@ -51,12 +51,34 @@ final class KingTunGenerationLedger {
 
     /** Issues a new generation for a Service object. It becomes live immediately. */
     synchronized long open() {
-        long id = nextId++;
-        live.add(id);
+        // Zero is the unowned sentinel and negative IDs are never valid generations.
+        // Stop issuing IDs at exhaustion rather than wrapping and reusing a live/stale ID.
+        final long id = nextId;
+        if (id <= 0L) throw new IllegalStateException("TUN generation id space exhausted");
+        nextId = id == Long.MAX_VALUE ? 0L : id + 1L;
+        if (!live.add(id)) throw new IllegalStateException("duplicate TUN generation id");
         return id;
     }
 
     synchronized boolean isLive(long gen) { return live.contains(gen); }
+
+    /** Atomic, immutable ownership evidence for diagnostics; never grants ownership. */
+    synchronized java.util.Map<String, Object> snapshot(long gen) {
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("generation", gen);
+        out.put("generationLive", live.contains(gen));
+        out.put("generationDestroyed", destroyed.contains(gen));
+        out.put("tunOwner", tunOwner);
+        out.put("nativeOwner", nativeOwner);
+        out.put("nativeState", nativeState.name());
+        out.put("ownsTun", gen != 0L && tunOwner == gen);
+        out.put("ownsNativeCore", gen != 0L && nativeOwner == gen);
+        out.put("orphanedTun", tunOwner != 0L && destroyed.contains(tunOwner));
+        out.put("orphanedNativeCore", nativeOwner != 0L && destroyed.contains(nativeOwner));
+        out.put("nativeHeldByOther", nativeOwner != 0L && nativeOwner != gen);
+        out.put("mayAttemptRelease", gen != 0L && live.contains(gen) && tunOwner == gen);
+        return java.util.Collections.unmodifiableMap(out);
+    }
 
     synchronized long tunOwner() { return tunOwner; }
 
@@ -110,6 +132,9 @@ final class KingTunGenerationLedger {
     synchronized Decision reportNative(long gen, NativeState observed) {
         if (!live.contains(gen)) return Decision.DENIED_UNKNOWN_GENERATION;
         if (nativeOwner != gen) return Decision.DENIED_STALE;
+        // Reject null before mutating process-wide ownership state. A malformed native
+        // observation must never poison the ledger with a state outside NativeState.
+        if (observed == null) return Decision.DENIED_WRONG_STATE;
         if (observed == NativeState.STOPPED) {
             nativeOwner = 0L;
             nativeState = NativeState.STOPPED;

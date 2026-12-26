@@ -73,6 +73,29 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final Object queryLock = new Object();
     private final AtomicInteger pendingNative = new AtomicInteger();
     private final AtomicInteger workersStarted = new AtomicInteger();
+    private final AtomicInteger workersLaunchAccepted = new AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicLong workerLaunchFailures = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong queryTimeouts = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong queryFailures = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong queryAdmissionRejections = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong coalescedStateQueries = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong startTimeouts = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong stopTimeouts = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeStartFailures = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeStopFailures = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong verifiedStops = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong startRequests = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong stopRequests = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong stateQueryRequests = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeCallCount = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeCallDurationTotalMs = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeCallDurationMaxMs = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeCallTrueResults = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeCallFalseResults = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong nativeCallExceptions = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong lastNativeCallDurationMs = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicReference<String> lastNativeCallOutcome =
+            new java.util.concurrent.atomic.AtomicReference<>("NONE");
     private final Clock clock;
     private final WorkerStarter workerStarter;
     private final long startDeadlineMs;
@@ -89,7 +112,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private volatile String lastDiagnostic = "";
 
     KingXrayCoreAdapter(Service service, V2rayServicesListener listener) {
-        this(service, listener, System::currentTimeMillis,
+        this(service, listener, () -> System.nanoTime() / 1_000_000L,
                 DEFAULT_START_DEADLINE_MS, DEFAULT_STOP_DEADLINE_MS, DEFAULT_QUERY_DEADLINE_MS,
                 new WorkerStarter() {
                     @Override public void start(Thread worker) { worker.start(); }
@@ -183,11 +206,89 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     /** Native calls issued and not yet returned (mutating and query, including timed-out ones). */
     int pendingNativeOps() { return pendingNative.get(); }
 
-    /** Number of native worker threads created by this adapter. */
+    /** Number of native worker launch attempts made by this adapter (including rejected launches). */
     int workersStarted() { return workersStarted.get(); }
 
     /** Restart backoff failure count, for diagnostics and tests. */
     int restartFailures() { return backoff.failures(); }
+    /** Whether this service instance currently owns the process-wide Xray listener binding. */
+    boolean listenerBound() { return listenerBound; }
+
+    private static void incrementSaturated(java.util.concurrent.atomic.AtomicLong counter) {
+        counter.updateAndGet(value -> value == Long.MAX_VALUE ? value : value + 1L);
+    }
+
+    private static void incrementSaturated(AtomicInteger counter) {
+        counter.updateAndGet(value -> value == Integer.MAX_VALUE ? value : value + 1);
+    }
+
+    /** Immutable point-in-time adapter diagnostics; unknown state is never coerced to stopped. */
+    java.util.Map<String, Object> runtimeSnapshot() {
+        boolean startInFlight;
+        boolean stopInFlight;
+        boolean queryInFlight;
+        // Match the native admission lock order (publishLock -> queryLock) so diagnostic
+        // operation flags describe one coherent publication window without changing it.
+        publishLock.lock();
+        try {
+            startInFlight = inFlightStart != null && !inFlightStart.isDone();
+            stopInFlight = inFlightStop != null && !inFlightStop.isDone();
+            synchronized (queryLock) {
+                queryInFlight = inFlightQuery != null && !inFlightQuery.isDone();
+            }
+        } finally {
+            publishLock.unlock();
+        }
+        // Capture each state machine exactly once. Reading the summary fields separately
+        // could otherwise combine different lifecycle/backoff revisions in one snapshot.
+        final long capturedAtMs = clock.nowMs();
+        java.util.Map<String, Object> lifecycleSnapshot = lifecycle.diagnosticsSnapshot();
+        java.util.Map<String, Object> backoffSnapshot = backoff.snapshot(capturedAtMs);
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("snapshotSchemaVersion", 1);
+        // clock.nowMs() is the injected monotonic clock, not wall-clock epoch time.
+        out.put("snapshotCapturedAtMonotonicMs", capturedAtMs);
+        out.put("coreId", id());
+        out.put("lifecycleState", lifecycleSnapshot.get("state"));
+        out.put("lifecycleStateRevision", lifecycleSnapshot.get("stateRevision"));
+        out.put("lifecycle", lifecycleSnapshot);
+        out.put("listenerBound", listenerBound);
+        out.put("nativeControllerInitialized", nativeControllerInitialized);
+        out.put("pendingNativeOps", pendingNativeOps());
+        out.put("nativeStartInFlight", startInFlight);
+        out.put("nativeStopInFlight", stopInFlight);
+        out.put("nativeQueryInFlight", queryInFlight);
+        out.put("startDeadlineMs", startDeadlineMs);
+        out.put("stopDeadlineMs", stopDeadlineMs);
+        out.put("queryDeadlineMs", queryDeadlineMs);
+        out.put("workersStarted", workersStarted());
+        out.put("workersLaunchAccepted", workersLaunchAccepted.get());
+        out.put("workerLaunchFailures", workerLaunchFailures.get());
+        out.put("restartFailures", backoffSnapshot.get("consecutiveFailures"));
+        out.put("restartBackoff", backoffSnapshot);
+        out.put("queryTimeouts", queryTimeouts.get());
+        out.put("queryFailures", queryFailures.get());
+        out.put("queryAdmissionRejections", queryAdmissionRejections.get());
+        out.put("coalescedStateQueries", coalescedStateQueries.get());
+        out.put("startTimeouts", startTimeouts.get());
+        out.put("stopTimeouts", stopTimeouts.get());
+        out.put("nativeStartFailures", nativeStartFailures.get());
+        out.put("nativeStopFailures", nativeStopFailures.get());
+        out.put("verifiedStops", verifiedStops.get());
+        out.put("startRequests", startRequests.get());
+        out.put("stopRequests", stopRequests.get());
+        out.put("stateQueryRequests", stateQueryRequests.get());
+        out.put("nativeCallCount", nativeCallCount.get());
+        out.put("nativeCallDurationTotalMs", nativeCallDurationTotalMs.get());
+        out.put("nativeCallDurationMaxMs", nativeCallDurationMaxMs.get());
+        out.put("nativeCallTrueResults", nativeCallTrueResults.get());
+        out.put("nativeCallFalseResults", nativeCallFalseResults.get());
+        out.put("nativeCallExceptions", nativeCallExceptions.get());
+        out.put("lastNativeCallOutcome", lastNativeCallOutcome.get());
+        out.put("lastNativeCallDurationMs", lastNativeCallDurationMs.get());
+        out.put("diagnostic", diagnostic());
+        return java.util.Collections.unmodifiableMap(out);
+    }
 
     private static String describe(String prefix, Throwable failure) {
         String message = failure.getMessage();
@@ -196,31 +297,101 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         return prefix + ": " + message;
     }
 
-    /** Wraps a native call so that its pending count is released when the call really returns. */
+    /** Acquires one pending-native slot without allowing integer overflow. */
+    static boolean acquirePendingSlot(AtomicInteger pending) {
+        if (pending == null) throw new IllegalArgumentException("pending counter is required");
+        while (true) {
+            int current = pending.get();
+            if (current == Integer.MAX_VALUE) return false;
+            if (pending.compareAndSet(current, current + 1)) return true;
+        }
+    }
+
+    /** Releases one pending-native slot without allowing a negative count. */
+    static boolean releasePendingSlot(AtomicInteger pending) {
+        if (pending == null) throw new IllegalArgumentException("pending counter is required");
+        while (true) {
+            int current = pending.get();
+            if (current <= 0) return false;
+            if (pending.compareAndSet(current, current - 1)) return true;
+        }
+    }
+
+    /** A single accounting token prevents a launch race from decrementing pending twice. */
+    private final class NativeFutureTask extends FutureTask<Boolean> {
+        private final java.util.concurrent.atomic.AtomicBoolean pendingReleased;
+
+        NativeFutureTask(Callable<Boolean> call,
+                         java.util.concurrent.atomic.AtomicBoolean pendingReleased) {
+            super(call);
+            this.pendingReleased = pendingReleased;
+        }
+
+        void releasePending() {
+            if (pendingReleased.compareAndSet(false, true)) releasePendingSlot(pendingNative);
+        }
+    }
+
+    /** Wraps a native call so pending accounting is released exactly once on every launch path. */
     private FutureTask<Boolean> wrap(final NativeCall call) {
-        return new FutureTask<Boolean>(new Callable<Boolean>() {
+        final java.util.concurrent.atomic.AtomicBoolean pendingReleased =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        return new NativeFutureTask(new Callable<Boolean>() {
             @Override public Boolean call() throws Exception {
+                final long startedAtNanos = System.nanoTime();
                 try {
-                    return call.call();
+                    final boolean result = call.call();
+                    incrementSaturated(result ? nativeCallTrueResults : nativeCallFalseResults);
+                    lastNativeCallOutcome.set(result ? "TRUE" : "FALSE");
+                    return result;
+                } catch (Exception failure) {
+                    incrementSaturated(nativeCallExceptions);
+                    lastNativeCallOutcome.set("EXCEPTION");
+                    throw failure;
+                } catch (Error failure) {
+                    incrementSaturated(nativeCallExceptions);
+                    lastNativeCallOutcome.set("EXCEPTION");
+                    throw failure;
                 } finally {
-                    pendingNative.decrementAndGet();
+                    final long elapsedNanos = Math.max(0L, System.nanoTime() - startedAtNanos);
+                    final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(elapsedNanos);
+                    lastNativeCallDurationMs.set(elapsedMs);
+                    incrementSaturated(nativeCallCount);
+                    nativeCallDurationTotalMs.updateAndGet(value ->
+                            Long.MAX_VALUE - value < elapsedMs ? Long.MAX_VALUE : value + elapsedMs);
+                    nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max);
+                    if (pendingReleased.compareAndSet(false, true)) releasePendingSlot(pendingNative);
                 }
             }
-        });
+        }, pendingReleased);
     }
 
     /** Starts a wrapped call on its own daemon worker. The pending count rises here. */
     private void launch(FutureTask<Boolean> task, String name) {
-        pendingNative.incrementAndGet();
-        Thread worker = new Thread(task, name);
-        worker.setDaemon(true);
-        workersStarted.incrementAndGet();
-        try {
-            workerStarter.start(worker);
-        } catch (Throwable startError) {
-            pendingNative.decrementAndGet();
+        if (!acquirePendingSlot(pendingNative)) {
+            // This task was published by its caller but will never receive a worker.
+            // Mark it terminal before returning so shared-query admission can replace it
+            // on the next request instead of coalescing forever onto an unstarted task.
             task.cancel(false);
-            throw new IllegalStateException("could not start native worker", startError);
+            lastDiagnostic = "native operation rejected: pending counter exhausted";
+            throw new IllegalStateException(lastDiagnostic);
+        }
+        try {
+            Thread worker = new Thread(task, name);
+            worker.setDaemon(true);
+            incrementSaturated(workersStarted);
+            workerStarter.start(worker);
+            incrementSaturated(workersLaunchAccepted);
+        } catch (Throwable startError) {
+            incrementSaturated(workerLaunchFailures);
+            if (task instanceof NativeFutureTask) {
+                ((NativeFutureTask) task).releasePending();
+            } else {
+                releasePendingSlot(pendingNative);
+            }
+            task.cancel(false);
+            lastDiagnostic = describe("could not start native worker", startError);
+            throw new IllegalStateException(lastDiagnostic, startError);
         }
     }
 
@@ -250,32 +421,48 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
      */
     @Override
     public boolean isRunning() {
-        if (mutatingPending()) {
-            lastDiagnostic = "Xray state unknown: native start or stop in flight";
-            throw new IllegalStateException(lastDiagnostic);
-        }
+        incrementSaturated(stateQueryRequests);
         FutureTask<Boolean> query;
-        synchronized (queryLock) {
-            if (inFlightQuery == null || inFlightQuery.isDone()) {
-                inFlightQuery = wrap(new NativeCall() {
-                    @Override public boolean call() { return manager.isV2rayCoreRunning(); }
-                });
-                launch(inFlightQuery, "king-xray-query");
+        // Query admission shares the publication lock with start/stop. This closes the
+        // check-then-launch race where a query could begin after stop had claimed the
+        // native mutation slot, or stop could begin after a query passed its first check.
+        publishLock.lock();
+        try {
+            if (mutatingPending()) {
+                incrementSaturated(queryAdmissionRejections);
+                lastDiagnostic = "Xray state unknown: native start or stop in flight";
+                throw new IllegalStateException(lastDiagnostic);
             }
-            query = inFlightQuery;
+            synchronized (queryLock) {
+                if (inFlightQuery == null || inFlightQuery.isDone()) {
+                    inFlightQuery = wrap(new NativeCall() {
+                        @Override public boolean call() { return manager.isV2rayCoreRunning(); }
+                    });
+                    launch(inFlightQuery, "king-xray-query");
+                } else {
+                    incrementSaturated(coalescedStateQueries);
+                }
+                query = inFlightQuery;
+            }
+        } finally {
+            publishLock.unlock();
         }
         try {
             return await(query, queryDeadlineMs);
         } catch (TimeoutException timeout) {
+            incrementSaturated(queryTimeouts);
             lastDiagnostic = "Xray running-state query deadline exceeded: state unknown";
             throw new IllegalStateException(lastDiagnostic, timeout);
         } catch (RuntimeException failure) {
+            incrementSaturated(queryFailures);
             lastDiagnostic = describe("Xray running-state query failed", failure);
             throw failure;
         } catch (Error failure) {
+            incrementSaturated(queryFailures);
             lastDiagnostic = describe("Xray running-state query failed", failure);
             throw failure;
         } catch (Exception failure) {
+            incrementSaturated(queryFailures);
             lastDiagnostic = describe("Xray running-state query failed", failure);
             throw new IllegalStateException(lastDiagnostic, failure);
         }
@@ -301,8 +488,14 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
 
     @Override
     public boolean start(KingCoreSession session, int tunFd) {
+        incrementSaturated(startRequests);
         if (session == null || session.config == null || session.config.trim().isEmpty()) {
             lastDiagnostic = "Xray start refused: empty core session/config";
+            return false;
+        }
+        String configIssue = KingXrayConfigPreflight.validate(session.config);
+        if (!configIssue.isEmpty()) {
+            lastDiagnostic = "Xray start refused before JNI: " + configIssue;
             return false;
         }
         if (tunFd < 0) {
@@ -404,9 +597,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             // the stop is verifiable. Leaving STARTING here would refuse every later start.
             Throwable cause = launchFailure.getCause() != null ? launchFailure.getCause() : launchFailure;
             final String reason = describe("could not start native worker", cause);
-            final boolean current = lifecycle.currentAttempt() == attempt;
-            lifecycle.startFailed(attempt, true, reason);
-            if (current) backoff.recordFailure(clock.nowMs(), reason);
+            final boolean transitioned = lifecycle.startFailed(attempt, true, reason);
+            if (transitioned) backoff.recordFailure(clock.nowMs(), reason);
             lastDiagnostic = reason;
             return false;
         }
@@ -422,16 +614,19 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 lastDiagnostic = "Xray start cancelled by stop; native teardown owned by stop";
                 return false;
             }
+            incrementSaturated(nativeStartFailures);
             return failedStart(attempt, "Xray native startCore returned false", true);
         } catch (TimeoutException timeout) {
+            incrementSaturated(startTimeouts);
             // The native start may still complete. Its outcome is unknown: UNCERTAIN. The late
             // result is discarded; no caller waits for it and it cannot commit (attempt is stale).
-            final boolean current = lifecycle.currentAttempt() == attempt;
-            lifecycle.startFailed(attempt, false, "start deadline exceeded");
-            if (current) backoff.recordFailure(clock.nowMs(), "start deadline exceeded");
+            final boolean transitioned =
+                    lifecycle.startFailed(attempt, false, "start deadline exceeded");
+            if (transitioned) backoff.recordFailure(clock.nowMs(), "start deadline exceeded");
             lastDiagnostic = "Xray start deadline exceeded: native outcome unverified (UNCERTAIN)";
             return false;
         } catch (Throwable failure) {
+            incrementSaturated(nativeStartFailures);
             return failedStart(attempt, describe("Xray native startCore failed", failure), true);
         }
     }
@@ -441,7 +636,6 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
      * otherwise UNCERTAIN. A cancelled attempt changes nothing and is not a restart failure.
      */
     private boolean failedStart(long attempt, String reason, boolean queryAllowed) {
-        final boolean current = attempt != 0L && lifecycle.currentAttempt() == attempt;
         boolean confirmedStopped = false;
         if (queryAllowed) {
             try {
@@ -450,26 +644,61 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 confirmedStopped = false;
             }
         }
-        lifecycle.startFailed(attempt, confirmedStopped, reason);
-        if (current) backoff.recordFailure(clock.nowMs(), reason);
+        // A concurrent stop may supersede this attempt while the verification query runs.
+        // Count a restart failure only if this call actually commits the FAILED/UNCERTAIN transition.
+        final boolean transitioned = lifecycle.startFailed(attempt, confirmedStopped, reason);
+        if (transitioned) backoff.recordFailure(clock.nowMs(), reason);
         lastDiagnostic = reason;
         return false;
     }
 
+    /**
+     * Creates a wrap-safe nanoTime deadline. Java's monotonic clock is allowed to
+     * wrap; keeping every duration below half the signed range makes subtraction
+     * unambiguous even when the absolute deadline crosses Long.MAX_VALUE.
+     */
+    static long deadlineAfterMillis(long nowNanos, long durationMs) {
+        if (durationMs <= 0L) return nowNanos;
+        final long maximumSafeMs = TimeUnit.NANOSECONDS.toMillis(Long.MAX_VALUE / 2L);
+        final long boundedMs = Math.min(durationMs, maximumSafeMs);
+        return nowNanos + TimeUnit.MILLISECONDS.toNanos(boundedMs);
+    }
+
+    /** Remaining milliseconds from a monotonic nanoTime deadline; zero means expired. */
+    static long remainingMs(long deadlineNanos, long nowNanos) {
+        long remainingNanos = deadlineNanos - nowNanos;
+        return remainingNanos <= 0L ? 0L
+                : Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos));
+    }
+
+    private static long remainingMs(long deadlineNanos) {
+        return remainingMs(deadlineNanos, System.nanoTime());
+    }
+
     /** Polls until the blocker is done and no native call is pending, or until the deadline. */
-    private boolean awaitIdle(FutureTask<Boolean> blocker, long untilMs) throws InterruptedException {
+    private boolean awaitIdle(FutureTask<Boolean> blocker, long untilNanos) throws InterruptedException {
         while ((blocker != null && !blocker.isDone()) || pendingNative.get() > 0) {
-            if (System.currentTimeMillis() >= untilMs) return false;
-            Thread.sleep(5L);
+            long remainingNanos = untilNanos - System.nanoTime();
+            if (remainingNanos <= 0L) return false;
+            TimeUnit.NANOSECONDS.sleep(Math.min(
+                    TimeUnit.MILLISECONDS.toNanos(5L), remainingNanos));
         }
         return true;
     }
 
+    /** Waits against the original monotonic deadline without millisecond rounding. */
+    private static boolean awaitUntil(FutureTask<Boolean> task, long deadlineNanos) throws Exception {
+        long remainingNanos = deadlineNanos - System.nanoTime();
+        if (remainingNanos <= 0L) throw new TimeoutException("native operation deadline elapsed");
+        return task.get(remainingNanos, TimeUnit.NANOSECONDS);
+    }
+
     @Override
     public void stop() {
+        incrementSaturated(stopRequests);
         stopLock.lock();
         try {
-            final long untilMs = System.currentTimeMillis() + stopDeadlineMs;
+            final long untilNanos = deadlineAfterMillis(System.nanoTime(), stopDeadlineMs);
             FutureTask<Boolean> stopping = null;
             while (stopping == null) {
                 FutureTask<Boolean> blocker = null;
@@ -501,7 +730,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 } finally {
                     publishLock.unlock();
                 }
-                if (stopping == null && !awaitIdle(blocker, untilMs)) {
+                if (stopping == null && !awaitIdle(blocker, untilNanos)) {
+                    incrementSaturated(stopTimeouts);
                     lastDiagnostic = "Xray stop deadline exceeded: native call still pending; stop not verified";
                     lifecycle.stopTimedOut(lastDiagnostic);
                     backoff.recordFailure(clock.nowMs(), "stop deadline exceeded");
@@ -513,6 +743,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             } catch (IllegalStateException launchFailure) {
                 // The native stop never ran, so the runtime may still hold the TUN: UNCERTAIN, not STOPPED.
                 Throwable cause = launchFailure.getCause() != null ? launchFailure.getCause() : launchFailure;
+                incrementSaturated(nativeStopFailures);
                 lastDiagnostic = describe("could not start native stop worker; stop not verified", cause);
                 lifecycle.stopTimedOut(lastDiagnostic);
                 backoff.recordFailure(clock.nowMs(), "stop worker launch failed");
@@ -520,8 +751,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             }
             final boolean stillRunning;
             try {
-                stillRunning = await(stopping, Math.max(1L, untilMs - System.currentTimeMillis()));
+                stillRunning = awaitUntil(stopping, untilNanos);
             } catch (TimeoutException timeout) {
+                incrementSaturated(stopTimeouts);
                 lastDiagnostic = "Xray stop deadline exceeded: native stop not verified";
                 lifecycle.stopTimedOut(lastDiagnostic);
                 backoff.recordFailure(clock.nowMs(), "stop deadline exceeded");
@@ -530,19 +762,24 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 Thread.currentThread().interrupt();
                 lastDiagnostic = "Xray stop interrupted: native stop not verified";
                 lifecycle.stopTimedOut(lastDiagnostic);
+                backoff.recordFailure(clock.nowMs(), "stop interrupted before verification");
                 return;
             } catch (CancellationException cancelled) {
                 lastDiagnostic = "Xray stop cancelled before verification: native stop not verified";
                 lifecycle.stopTimedOut(lastDiagnostic);
+                backoff.recordFailure(clock.nowMs(), "stop cancelled before verification");
                 return;
             } catch (Throwable failure) {
+                incrementSaturated(nativeStopFailures);
                 lastDiagnostic = describe("Xray native stopCore failed", failure);
                 lifecycle.stopTimedOut(lastDiagnostic);
+                backoff.recordFailure(clock.nowMs(), "native stop failed");
                 if (failure instanceof RuntimeException) throw (RuntimeException) failure;
                 if (failure instanceof Error) throw (Error) failure;
                 throw new IllegalStateException(lastDiagnostic, failure);
             }
             if (stillRunning) {
+                incrementSaturated(nativeStopFailures);
                 lastDiagnostic = "Xray stop not verified: native core still running";
                 lifecycle.stopTimedOut(lastDiagnostic);
                 backoff.recordFailure(clock.nowMs(), "stop not verified");
@@ -552,11 +789,13 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 // Not in STOPPING (for example UNCERTAIN): clear it only with the evidence just read.
                 lifecycle.confirmNativeStopped(false);
             }
+            incrementSaturated(verifiedStops);
             lastDiagnostic = "";
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             lastDiagnostic = "Xray stop interrupted while waiting: native stop not verified";
             lifecycle.stopTimedOut(lastDiagnostic);
+            backoff.recordFailure(clock.nowMs(), "stop interrupted while waiting");
         } finally {
             stopLock.unlock();
         }

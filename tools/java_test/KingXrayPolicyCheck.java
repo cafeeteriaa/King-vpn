@@ -125,6 +125,112 @@ public final class KingXrayPolicyCheck {
         check(!p3.start(SESSION, 17), "P3 retry is still refused while UNCERTAIN");
         check("UNCERTAIN".equals(p3.lifecycleState()), "P3 UNCERTAIN persists until fresh evidence");
 
+        // ---- Xray routing metadata must not publish an unusable empty ruleTag ----
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"ruleTag\":\"route-main\"}]}}").isEmpty(),
+                "non-empty routing ruleTag remains accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"ruleTag\":\"   \"}]}}")
+                        .contains("ruleTag must be a non-empty string"),
+                "blank routing ruleTag is rejected before JNI");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"ruleTag\":17}]}}")
+                        .contains("ruleTag must be a non-empty string"),
+                "non-string routing ruleTag is rejected before JNI");
+
+        // Xray sockopt.tproxy is a mode string, not a boolean.
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"streamSettings\":{\"sockopt\":{\"tproxy\":\"redirect\"}}}]}")
+                        .isEmpty(),
+                "string-valued sockopt.tproxy mode is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"streamSettings\":{\"sockopt\":{\"tproxy\":true}}}]}")
+                        .contains("sockopt.tproxy must be a string"),
+                "boolean sockopt.tproxy is rejected with its schema type");
+
+        check(KingXrayConfigPreflight.validate(
+                "{\"api\":{\"tag\":\"api-inbound\","
+                + "\"services\":[\"HandlerService\",\"StatsService\"]}}").isEmpty(),
+                "valid API tag and services are accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"api\":{\"services\":[\"HandlerService\",17]}}")
+                        .contains("api.services must be an array of strings"),
+                "non-string API service is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"api\":{\"services\":[\"   \"]}}")
+                        .contains("api.services[0] must not be empty"),
+                "blank API service is rejected");
+
+
+        // Socket marks and TCP keepalive options are integer kernel values, not arbitrary JSON numbers.
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"mark\\":4294967295}}}]}").isEmpty(),
+                "sockopt mark accepts uint32 maximum");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"mark\\":4294967296}}}]}").contains(
+                        "mark must be an integer from 0 to 4294967295"),
+                "sockopt mark rejects values above uint32");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"mark\\":1.5}}}]}").contains(
+                        "mark must be an integer from 0 to 4294967295"),
+                "sockopt mark rejects fractional values");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"tcpKeepAliveInterval\\":-1}}}]}").contains(
+                        "tcpKeepAliveInterval must be a non-negative 32-bit integer"),
+                "negative TCP keepalive interval is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"tcpKeepAliveInterval\\":30}}}]}").isEmpty(),
+                "integer TCP keepalive interval remains accepted");
+
+
+        // Numeric Xray policy fields are integer-valued; accepting fractions here
+        // defers a predictable JNI/native conversion failure until runtime startup.
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\","
+                + "\\"allocate\\":{\\"refresh\\":30,\\"concurrency\\":4}}]}").isEmpty(),
+                "allocate integer values are accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\","
+                + "\\"allocate\\":{\\"refresh\\":1.5}}]}").contains(
+                        "allocate.refresh must be a non-negative 32-bit integer"),
+                "fractional allocate refresh is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"proxySettings\\":{\\"userLevel\\":4294967296}}]}").contains(
+                        "proxySettings.userLevel must be an integer from 0 to 4294967295"),
+                "proxy userLevel overflow is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"mux\\":{\\"concurrency\\":2.5}}]}").contains(
+                        "mux.concurrency must be a signed 32-bit integer"),
+                "fractional mux concurrency is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"mux\\":{\\"concurrency\\":-1,\\"xudpConcurrency\\":16}}]}").isEmpty(),
+                "signed mux concurrency values remain supported");
+
+
+        // DNS server objects require an address; an empty object otherwise passes
+        // preflight and fails only after the native core starts resolving traffic.
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"port\":53}]}}").isEmpty(),
+                "DNS object server with address is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"servers\":[{}]}}").contains(
+                        "dns.servers[0].address must be a non-empty string"),
+                "DNS object server without address is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"servers\":[{\"address\":\"   \"}]}}").contains(
+                        "dns.servers[0].address must be a non-empty string"),
+                "DNS object server with blank address is rejected");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

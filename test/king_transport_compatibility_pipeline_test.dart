@@ -188,7 +188,7 @@ void main() {
     final result = KingTransportCompatibilityPipeline.run(original, {
       'tls': {
         'pinnedPeerCertSha256': '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-        'verifyPeerCertByName': 'origin.example.com,backup.example.com',
+        'verifyPeerCertByName': 'origin.example.com, backup.example.com',
       },
     }, outboundTag: 'proxy');
     expect(result['status'], 'APPLIED');
@@ -198,7 +198,7 @@ void main() {
     expect(tls['pinnedPeerCertSha256'],
         '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef');
     expect(tls['verifyPeerCertByName'],
-        'origin.example.com,backup.example.com');
+        'origin.example.com, backup.example.com');
   });
 
   test('rejects malformed Xray TLS pinning and peer-name fields atomically', () {
@@ -206,6 +206,7 @@ void main() {
     for (final patch in [
       {'pinnedPeerCertSha256': 'not-a-sha256-pin'},
       {'verifyPeerCertByName': 'valid.example.com, bad name'},
+      {'verifyPeerCertByName': ' origin.example.com '},
     ]) {
       final result = KingTransportCompatibilityPipeline.run(original, {
         'tls': patch,
@@ -262,13 +263,63 @@ void main() {
     expect(result['runtimeVerified'], false);
   });
 
+  test('rejects padded DNS endpoints instead of validating a trimmed copy', () {
+    final original = source();
+    for (final endpoint in [
+      ' 1.1.1.1 ',
+      ' https://dns.example/dns-query ',
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'dns': {'servers': [endpoint]},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: endpoint);
+      expect(result['config'], original, reason: endpoint);
+      expect(result['baselineSha256'], result['resultSha256']);
+    }
+  });
+
+  test('rejects padded TLS server names instead of serializing invalid whitespace', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {'serverName': ' origin.example.com '},
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+    expect(result['baselineSha256'], result['resultSha256']);
+  });
+
+  test('rejects DNS resolver control bytes and whitespace without changing source', () {
+    final original = source();
+    for (final endpoint in [
+      'https://dns.example/dns-query\t',
+      'https://dns.example/dns-query\r\nInjected: yes',
+      'https://dns.example/dns-query path',
+      'https://dns.example\\dns-query',
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'dns': {'servers': [endpoint]},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: endpoint);
+      expect(result['config'], original, reason: endpoint);
+    }
+  });
+
+  test('rejects ECH discovery control bytes instead of trimming them away', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'tls': {'echConfigList': 'https://dns.example/dns-query\t'},
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+  });
+
   test('rejects ECH when explicit TLS bounds exclude TLS 1.3', () {
     final original = source();
     final result = KingTransportCompatibilityPipeline.run(original, {
       'tls': {
         'echConfigList': 'AQID',
         'minVersion': '1.2',
-        'maxVersion': '1.3',
+        'maxVersion': '1.2',
       },
     }, outboundTag: 'proxy');
     expect(result['status'], 'INVALID');

@@ -9,19 +9,31 @@ public final class KingCoreLifecycleCheck {
         if (!ok) throw new AssertionError("check failed: " + what);
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         // Normal start, run, stop, confirmed.
         KingCoreLifecycle lc = new KingCoreLifecycle();
         expect(lc.canReleaseTun(), "idle may release (nothing held)");
+        expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 0L,
+                "initial lifecycle revision is zero");
         expect(lc.beginStart(), "start from idle");
         long a1 = lc.currentAttempt();
+        expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 1L,
+                "beginStart advances lifecycle revision");
         expect(!lc.canReleaseTun(), "TUN held while starting");
         expect(!lc.beginStart(), "second start refused while starting");
+        expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 1L,
+                "rejected transition does not advance lifecycle revision");
         expect(lc.startSucceeded(a1), "start succeeds for current attempt");
+        expect(lc.lastReason().isEmpty(), "successful start clears lifecycle diagnostics");
         expect(lc.state() == KingCoreLifecycle.State.RUNNING, "running state");
+        expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 2L,
+                "start success advances lifecycle revision");
         expect(lc.requestStop(), "stop from running");
         expect(!lc.canReleaseTun(), "TUN held until stop confirmed");
         expect(lc.stopConfirmed(), "stop confirmed");
+        expect(lc.lastReason().isEmpty(), "successful stop clears stale lifecycle diagnostics");
+        expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 4L,
+                "request and confirmation each advance lifecycle revision");
         expect(lc.canReleaseTun(), "TUN releasable after confirmed stop");
 
         // Restart after confirmed stop yields a fresh, larger attempt id.
@@ -95,6 +107,37 @@ public final class KingCoreLifecycleCheck {
         expect(!unc.beginStart(), "start refused while uncertain");
         expect(unc.confirmNativeStopped(false), "recovery only with stopped evidence");
         expect(unc.beginStart(), "start allowed after evidence-based recovery");
+
+        // Exhaustion must fail closed; a stale callback ID is never reused.
+        KingCoreLifecycle exhausted = new KingCoreLifecycle();
+        java.lang.reflect.Field issuedField = KingCoreLifecycle.class.getDeclaredField("lastIssuedAttempt");
+        issuedField.setAccessible(true);
+        issuedField.setLong(exhausted, Long.MAX_VALUE);
+        expect(!exhausted.beginStart(), "attempt ID exhaustion refuses a new start");
+        expect(exhausted.state() == KingCoreLifecycle.State.IDLE
+                        && exhausted.currentAttempt() == 0L
+                        && exhausted.lastReason().contains("exhausted"),
+                "failed attempt allocation leaves lifecycle idle and unowned");
+
+        KingCoreLifecycle revisionSaturated = new KingCoreLifecycle();
+        java.lang.reflect.Field revisionField = KingCoreLifecycle.class.getDeclaredField("stateRevision");
+        revisionField.setAccessible(true);
+        revisionField.setLong(revisionSaturated, Long.MAX_VALUE);
+        expect(revisionSaturated.beginStart(), "state transition remains available at revision saturation");
+        expect(((Number) revisionSaturated.diagnosticsSnapshot().get("stateRevision")).longValue()
+                        == Long.MAX_VALUE,
+                "lifecycle revision saturates instead of wrapping negative");
+
+        KingStartBackoff saturatedBackoff = new KingStartBackoff();
+        java.lang.reflect.Field failuresField = KingStartBackoff.class.getDeclaredField("consecutiveFailures");
+        failuresField.setAccessible(true);
+        failuresField.setInt(saturatedBackoff, Integer.MAX_VALUE);
+        saturatedBackoff.recordFailure(Long.MAX_VALUE, "counter-boundary");
+        expect(saturatedBackoff.failures() == Integer.MAX_VALUE,
+                "restart failure counter saturates instead of wrapping");
+        expect(saturatedBackoff.retryAfterMs(Long.MAX_VALUE) == 0L
+                        && saturatedBackoff.lastReason().equals("counter-boundary"),
+                "saturated restart backoff remains bounded and observable");
 
         System.out.println("KingCoreLifecycleCheck OK: " + checks + " checks");
     }

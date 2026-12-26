@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.TreeMap;
 
 /**
  * Feature-flagged entry point for the selection pipeline. Pure Java, no Android types.
@@ -47,6 +49,11 @@ public final class KingSelectionGate {
     private final KingSelectionPipeline pipeline;
     private final KingEvidenceRepository evidence;
     private volatile boolean enabled;
+    private long totalDecisions;
+    private long pipelineDecisions;
+    private long legacyFlagOffDecisions;
+    private long fallbackDecisions;
+    private final Map<String, Long> fallbackReasons = new TreeMap<>();
 
     public KingSelectionGate(KingSelectionPipeline pipeline, KingEvidenceRepository evidence, boolean enabled) {
         if (pipeline == null || evidence == null) throw new IllegalArgumentException("pipeline and evidence are required");
@@ -77,7 +84,7 @@ public final class KingSelectionGate {
                            List<KingFailoverPlanner.Candidate> legacyOrder, KingStageBudget budget) {
         if (legacyOrder == null) throw new IllegalArgumentException("legacy order is required");
         if (!enabled) {
-            return new Decision(Source.LEGACY_FLAG_OFF, "flag off", legacyOrder, 0);
+            return record(new Decision(Source.LEGACY_FLAG_OFF, "flag off", legacyOrder, 0));
         }
         KingSelectionPipeline.Result r;
         try {
@@ -100,12 +107,15 @@ public final class KingSelectionGate {
             default:
                 return fallback("UNKNOWN_STATUS", legacyOrder);
         }
+        if (isCancelled(cancel)) return fallback("CANCELLED", legacyOrder);
         try {
             Map<String, KingCapabilityRanking.Entry> ev =
                     KingEvidenceEvaluator.toSelectionEvidence(evidence, nowMs, r.ordered);
+            if (isCancelled(cancel)) return fallback("CANCELLED", legacyOrder);
             List<KingFailoverPlanner.Candidate> eligible = new ArrayList<>(r.ordered.size());
             int removed = 0;
             for (KingFailoverPlanner.Candidate c : r.ordered) {
+                if (isCancelled(cancel)) return fallback("CANCELLED", legacyOrder);
                 KingCapabilityRanking.Entry en = ev.get(KingFailoverSelection.keyOf(c));
                 // Session 25 rule: no fresh measurement in this run means no VERIFIED. Such a candidate is removed.
                 if (en == null || !KingCapabilityRanking.isVerified(en.state)) {
@@ -114,14 +124,61 @@ public final class KingSelectionGate {
                 }
                 eligible.add(c);
             }
+            if (isCancelled(cancel)) return fallback("CANCELLED", legacyOrder);
             if (eligible.isEmpty()) return fallback("NO_ELIGIBLE", legacyOrder);
-            return new Decision(Source.PIPELINE, "OK", Collections.unmodifiableList(eligible), removed);
+            return record(new Decision(Source.PIPELINE, "OK", Collections.unmodifiableList(eligible), removed));
         } catch (RuntimeException ex) {
             return fallback("EVIDENCE_ERROR", legacyOrder);
         }
     }
 
-    private static Decision fallback(String reason, List<KingFailoverPlanner.Candidate> legacyOrder) {
-        return new Decision(Source.LEGACY_FALLBACK, reason, legacyOrder, 0);
+    private static boolean isCancelled(KingSelectionPipeline.Cancellation cancel) {
+        if (cancel == null) return false;
+        try {
+            return cancel.isCancelled();
+        } catch (RuntimeException | AssertionError callbackFailure) {
+            return true;
+        }
+    }
+
+    private Decision fallback(String reason, List<KingFailoverPlanner.Candidate> legacyOrder) {
+        return record(new Decision(Source.LEGACY_FALLBACK, reason, legacyOrder, 0));
+    }
+
+    private synchronized Decision record(Decision decision) {
+        totalDecisions = saturatedAdd(totalDecisions, 1L);
+        switch (decision.source) {
+            case PIPELINE:
+                pipelineDecisions = saturatedAdd(pipelineDecisions, 1L);
+                break;
+            case LEGACY_FLAG_OFF:
+                legacyFlagOffDecisions = saturatedAdd(legacyFlagOffDecisions, 1L);
+                break;
+            case LEGACY_FALLBACK:
+                fallbackDecisions = saturatedAdd(fallbackDecisions, 1L);
+                fallbackReasons.put(decision.reason,
+                        saturatedAdd(fallbackReasons.getOrDefault(decision.reason, 0L), 1L));
+                break;
+            default:
+                throw new IllegalStateException("unknown selection decision source");
+        }
+        return decision;
+    }
+
+    /** Immutable, read-only gate telemetry; does not execute or enable the selection path. */
+    public synchronized Map<String, Object> diagnosticsSnapshot() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("schemaVersion", 1);
+        out.put("enabled", enabled);
+        out.put("totalDecisions", totalDecisions);
+        out.put("pipelineDecisions", pipelineDecisions);
+        out.put("legacyFlagOffDecisions", legacyFlagOffDecisions);
+        out.put("fallbackDecisions", fallbackDecisions);
+        out.put("fallbackReasons", Collections.unmodifiableMap(new TreeMap<>(fallbackReasons)));
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static long saturatedAdd(long value, long delta) {
+        return value > Long.MAX_VALUE - delta ? Long.MAX_VALUE : value + delta;
     }
 }

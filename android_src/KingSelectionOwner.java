@@ -1,7 +1,9 @@
 package com.kingvpn.king_vpn;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -10,7 +12,8 @@ import java.util.Map;
  * one place where a stage budget is created.
  *
  * Data path: the start payload from Dart (the same JSON list the service already receives as EXTRA_BACKUPS) is
- * parsed by {@link #ingest}, and each entry becomes an ONLINE resource that starts DISCOVERED. Only the verification
+ * parsed by {@link #ingest}; explicit sourceKind/sourceId metadata is retained, while legacy entries default to
+ * ONLINE. Every entry starts DISCOVERED. Only the verification
  * path (KingResourceRegistry.markVerified with real evidence) makes a resource VERIFIED, so until that path runs,
  * the pipeline returns EMPTY and the gate hands back the legacy order unchanged.
  *
@@ -20,12 +23,8 @@ import java.util.Map;
  */
 public final class KingSelectionOwner {
 
-    /** Largest start payload accepted. Malformed or larger payloads are refused before any registry change. */
-    public static final int MAX_PAYLOAD_ENTRIES = 64;
     /** Registry page size used by the pipeline scan. */
     public static final int SCAN_BATCH = 500;
-    /** Same bound as the live service backup list; kept separate so the owner does not depend on Android code. */
-    public static final int MAX_CONFIG_BYTES = 65536;
 
     public static final class IngestResult {
         public final int accepted;
@@ -37,7 +36,8 @@ public final class KingSelectionOwner {
             this.accepted = accepted;
             this.merged = merged;
             this.rejected = rejected;
-            this.reasons = java.util.Collections.unmodifiableList(reasons);
+            this.reasons = java.util.Collections.unmodifiableList(
+                    new ArrayList<>(reasons));
         }
     }
 
@@ -78,58 +78,92 @@ public final class KingSelectionOwner {
 
     /**
      * Parses a start payload and registers its entries. The payload is validated completely before the first
-     * registry change: a malformed payload, a non-list, an oversized list or an entry without a config is refused
+     * registry change: a malformed payload, a non-list or an entry without a config is refused
      * and leaves the registry untouched. Entries the registry itself rejects are counted, not silently dropped.
      */
     public synchronized IngestResult ingest(String payloadJson, String defaultCore, long nowMs) {
         if (payloadJson == null || payloadJson.isEmpty()) {
             return new IngestResult(0, 0, 0, new ArrayList<String>());
         }
-        Object parsed = KingJsonParser.parse(payloadJson); // throws IllegalArgumentException: nothing changed yet
-        if (!(parsed instanceof List)) throw new IllegalArgumentException("payload must be a json list");
-        List<?> items = (List<?>) parsed;
-        if (items.size() > MAX_PAYLOAD_ENTRIES) throw new IllegalArgumentException("payload has too many entries");
 
-        List<String> configs = new ArrayList<>(items.size());
-        List<String> cores = new ArrayList<>(items.size());
-        for (Object o : items) {
-            if (!(o instanceof Map)) throw new IllegalArgumentException("payload entry must be an object");
-            Map<?, ?> m = (Map<?, ?>) o;
-            Object cfg = m.get("config");
-            if (!(cfg instanceof String) || ((String) cfg).isEmpty()) {
-                throw new IllegalArgumentException("payload entry without config");
-            }
-            if (((String) cfg).getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_CONFIG_BYTES) {
-                throw new IllegalArgumentException("payload entry config too large");
-            }
-            Object core = m.get("coreId");
+        // First pass validates every entry before the registry is touched. The parser
+        // materializes one entry at a time, so payload size no longer implies a second
+        // payload-sized object tree in memory.
+        KingJsonParser.visitArray(payloadJson, item -> validateIngestItem(item, defaultCore));
+
+        final int[] counts = new int[3];
+        final List<String> reasons = new ArrayList<>();
+        KingJsonParser.visitArray(payloadJson, item -> {
+            Map<?, ?> entry = (Map<?, ?>) item;
+            String config = (String) entry.get("config");
+            Object core = entry.get("coreId");
             String coreText = core instanceof String && !((String) core).trim().isEmpty()
                     ? (String) core : defaultCore;
-            configs.add((String) cfg);
-            cores.add(coreText);
-        }
-
-        int accepted = 0;
-        int merged = 0;
-        int rejected = 0;
-        List<String> reasons = new ArrayList<>();
-        for (int i = 0; i < configs.size(); i++) {
-            KingResourceRegistry.AddResult r =
-                    registry.add(configs.get(i), cores.get(i), KingResourceRegistry.Kind.ONLINE, "start-payload", nowMs);
-            switch (r.status) {
+            KingResourceRegistry.Kind kind = KingResourceRegistry.Kind.ONLINE;
+            Object kindValue = entry.get("sourceKind");
+            if (kindValue instanceof String) {
+                kind = KingResourceRegistry.Kind.valueOf(((String) kindValue).trim().toUpperCase(Locale.ROOT));
+            }
+            Object sourceValue = entry.get("sourceId");
+            String source = sourceValue == null ? "start-payload" : (String) sourceValue;
+            KingResourceRegistry.AddResult result =
+                    registry.add(config, coreText, kind, source, nowMs);
+            switch (result.status) {
                 case ADDED:
-                    accepted++;
+                    counts[0] = incrementSaturated(counts[0]);
                     break;
                 case DUPLICATE_MERGED:
-                    merged++;
+                    counts[1] = incrementSaturated(counts[1]);
                     break;
                 default:
-                    rejected++;
-                    reasons.add(r.status.name() + (r.issues.isEmpty() ? "" : ":" + r.issues.get(0)));
+                    counts[2] = incrementSaturated(counts[2]);
+                    reasons.add(result.status.name()
+                            + (result.issues.isEmpty() ? "" : ":" + result.issues.get(0)));
                     break;
             }
+        });
+        return new IngestResult(counts[0], counts[1], counts[2], reasons);
+    }
+
+    private static int incrementSaturated(int value) {\n        return value == Integer.MAX_VALUE ? Integer.MAX_VALUE : value + 1;\n    }\n\n    private static void validateIngestItem(Object item, String defaultCore) {
+        if (!(item instanceof Map)) {
+            throw new IllegalArgumentException("payload entry must be an object");
         }
-        return new IngestResult(accepted, merged, rejected, reasons);
+        Map<?, ?> entry = (Map<?, ?>) item;
+        Object config = entry.get("config");
+        if (!(config instanceof String) || ((String) config).isEmpty()) {
+            throw new IllegalArgumentException("payload entry without config");
+        }
+        // Preserve the legacy contract: an explicitly supplied coreId must be a string.
+        // Missing/blank strings continue to use defaultCore during ingestion.
+        Object coreValue = entry.get("coreId");
+        if (coreValue != null && !(coreValue instanceof String)) {
+            throw new IllegalArgumentException("invalid coreId");
+        }
+        String requestedCore = coreValue instanceof String
+                && !((String) coreValue).trim().isEmpty()
+                ? (String) coreValue : defaultCore;
+        // Validate the effective core during the non-mutating pass. Otherwise a bad
+        // defaultCore could throw halfway through the second pass after earlier entries
+        // have already been committed to the registry.
+        KingCoreIds.requireCanonical(requestedCore);
+        Object kindValue = entry.get("sourceKind");
+        if (kindValue != null) {
+            if (!(kindValue instanceof String) || ((String) kindValue).trim().isEmpty()) {
+                throw new IllegalArgumentException("invalid sourceKind");
+            }
+            try {
+                KingResourceRegistry.Kind.valueOf(((String) kindValue).trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException unknownKind) {
+                throw new IllegalArgumentException("unknown sourceKind");
+            }
+        }
+        Object sourceValue = entry.get("sourceId");
+        String source = sourceValue == null ? "start-payload"
+                : (sourceValue instanceof String ? (String) sourceValue : null);
+        if (source == null || source.getBytes(StandardCharsets.UTF_8).length > 4096) {
+            throw new IllegalArgumentException("invalid sourceId");
+        }
     }
 
     /**
@@ -150,6 +184,75 @@ public final class KingSelectionOwner {
     }
 
     /**
+     * Reads a bounded, authenticated continuation page from the single owned registry.
+     * Invalid, expired, cross-registry or tampered cursors fail closed; callers must not
+     * restart from the first page after a non-OK result.
+     */
+    public KingResourceRegistry.CheckedSelectableBatch selectableBatchChecked(
+            String core, String cursor, int scanLimit, long nowMs) {
+        if (nowMs < 0L) {
+            return new KingResourceRegistry.CheckedSelectableBatch(
+                    KingResourceRegistry.PageStatus.INVALID_TIMESTAMP,
+                    new ArrayList<KingResourceRegistry.Selectable>(), null, 0, false,
+                    "INVALID_TIMESTAMP");
+        }
+        return registry.selectableBatchChecked(core, cursor, scanLimit, nowMs);
+    }
+
+    /** Read-only source-folder counts from the same registry owner used for paging and selection. */
+    public KingResourceRegistry.FolderStats folderStats(
+            String core, KingResourceRegistry.Kind kind, long nowMs) {
+        if (nowMs < 0L) throw new IllegalArgumentException("timestamp must be non-negative");
+        return registry.folderStats(core, kind, nowMs);
+    }
+
+
+    /**
+     * Atomic read-only health view for every source folder. All counts come from the
+     * same registry owner, and callers receive an immutable enum-keyed snapshot.
+     */
+    public Map<KingResourceRegistry.Kind, KingResourceRegistry.FolderStats> folderHealth(
+            String core, long nowMs) {
+        return registry.folderHealth(core, nowMs);
+    }
+
+    /** Convenience entry point for source-folder resource browsing. */
+    public KingResourceRegistry.CheckedSelectableBatch onlineResources(
+            String core, String cursor, int scanLimit, long nowMs) {
+        return selectableBatchChecked(core, cursor, scanLimit, nowMs, KingResourceRegistry.Kind.ONLINE);
+    }
+
+    public KingResourceRegistry.CheckedSelectableBatch offlineResources(
+            String core, String cursor, int scanLimit, long nowMs) {
+        return selectableBatchChecked(core, cursor, scanLimit, nowMs, KingResourceRegistry.Kind.OFFLINE);
+    }
+
+    public KingResourceRegistry.CheckedSelectableBatch personalResources(
+            String core, String cursor, int scanLimit, long nowMs) {
+        return selectableBatchChecked(core, cursor, scanLimit, nowMs, KingResourceRegistry.Kind.PERSONAL);
+    }
+
+    public KingResourceRegistry.CheckedSelectableBatch scannerResources(
+            String core, String cursor, int scanLimit, long nowMs) {
+        return selectableBatchChecked(core, cursor, scanLimit, nowMs, KingResourceRegistry.Kind.SCANNER);
+    }
+
+    /** Kind-scoped resource browsing for ONLINE, OFFLINE, PERSONAL or SCANNER folders. */
+    public KingResourceRegistry.CheckedSelectableBatch selectableBatchChecked(
+            String core, String cursor, int scanLimit, long nowMs, KingResourceRegistry.Kind kind) {
+        if (nowMs < 0L) {
+            return new KingResourceRegistry.CheckedSelectableBatch(
+                    KingResourceRegistry.PageStatus.INVALID_TIMESTAMP,
+                    new ArrayList<KingResourceRegistry.Selectable>(), null, 0, false,
+                    "INVALID_TIMESTAMP");
+        }
+        if (kind == null) {
+            return selectableBatchChecked(core, cursor, scanLimit, nowMs);
+        }
+        return registry.selectableBatchChecked(core, cursor, scanLimit, nowMs, kind);
+    }
+
+    /**
      * Chooses the order for a start. The legacy order comes back unchanged when the gate is off, when the pipeline
      * is not OK, or when no candidate is eligible. The budget is charged on the real evidence path. Pass null for a
      * fresh default budget for this call.
@@ -159,5 +262,16 @@ public final class KingSelectionOwner {
                                              KingStageBudget budget) {
         KingStageBudget run = budget != null ? budget : new KingStageBudget();
         return gate.choose(core, SCAN_BATCH, nowMs, cancel, legacyOrder, run);
+    }    /**
+     * Read-only snapshot of the one owned selection pipeline. This does not execute selection,
+     * enable the gate, or change the legacy fallback path.
+     */
+    public Map<String, Object> selectionDiagnosticsSnapshot() {
+        return pipeline.diagnosticsSnapshot();
+    }
+
+    /** Read-only gate decisions and fallback telemetry; never activates the gate. */
+    public Map<String, Object> selectionGateDiagnosticsSnapshot() {
+        return gate.diagnosticsSnapshot();
     }
 }

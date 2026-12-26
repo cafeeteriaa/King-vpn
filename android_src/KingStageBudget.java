@@ -18,12 +18,12 @@ public final class KingStageBudget {
      * is charged once per planned candidate by KingSelectionPipeline.run when a budget is passed; exhaustion yields
      * BUDGET_EXHAUSTED and is never cached.
      */
-    public static final int DEFAULT_SCAN = 5_000;
-    public static final int DEFAULT_CANDIDATE = 2_000;
-    public static final int DEFAULT_EVIDENCE = 20_000;
-    public static final int DEFAULT_RECOVERY = 50;
     /** Hard ceiling for any single stage limit. */
-    public static final int MAX_LIMIT = 100_000;
+    public static final int MAX_LIMIT = Integer.MAX_VALUE;
+    public static final int DEFAULT_SCAN = KingResourceRegistry.MAX_RESOURCES;
+    public static final int DEFAULT_CANDIDATE = MAX_LIMIT;
+    public static final int DEFAULT_EVIDENCE = MAX_LIMIT;
+    public static final int DEFAULT_RECOVERY = 50;
 
     private final Map<Stage, Integer> limits = new EnumMap<>(Stage.class);
     private final Map<Stage, Integer> used = new EnumMap<>(Stage.class);
@@ -44,6 +44,11 @@ public final class KingStageBudget {
         }
     }
 
+    /** Saturating diagnostic counter: repeated refusals can never wrap into a negative value. */
+    static int saturatingIncrement(int value) {
+        return value == Integer.MAX_VALUE ? Integer.MAX_VALUE : value + 1;
+    }
+
     private void set(Stage s, int limit) {
         if (limit < 1 || limit > MAX_LIMIT) throw new IllegalArgumentException("stage limit 1.." + MAX_LIMIT);
         limits.put(s, limit);
@@ -54,11 +59,19 @@ public final class KingStageBudget {
         if (stage == null || n < 0) throw new IllegalArgumentException("stage and non-negative amount are required");
         int current = used.get(stage);
         if ((long) current + n > limits.get(stage)) {
-            refused.put(stage, refused.get(stage) + 1);
+            refused.put(stage, saturatingIncrement(refused.get(stage)));
             return false;
         }
         used.put(stage, current + n);
         return true;
+    }
+
+    /** Rolls back a charge when the operation could not actually start. */
+    public void refund(Stage stage, int n) {
+        if (stage == null || n < 0) throw new IllegalArgumentException("stage and non-negative amount are required");
+        int current = used.get(stage);
+        if (n > current) throw new IllegalArgumentException("refund exceeds charged amount");
+        used.put(stage, current - n);
     }
 
     public int remaining(Stage stage) {

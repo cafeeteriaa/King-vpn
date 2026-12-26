@@ -414,3 +414,94 @@ Branch / Commit / PR: BLOCKED (ZIP تاریخچهٔ Git ندارد و دسترس
 - Validation completed individually: 285 tests passed across the Xray adapter, service wiring, gomobile package, source guards (176), DPI matrix (55), master DPI integration (31), transport evidence (4), source-copy closure (2), capability ranking (2), capability state (2), and new production-wiring (6) suites. Python helper syntax compilation passed.
 - Full discovery timed out; config-resource contract suite timed out individually and is not counted. Dart/Flutter, Android SDK/NDK/Gradle, native AAR, APK, device and live-network tests were unavailable/not run.
 - Xray line 1 and full Xray core remain IN PROGRESS. This session does not close an Xray package, does not complete the 49 packages, and does not authorize enabling a production custom-service route.
+
+
+---
+
+## Session 41 — Xray resource telemetry and lifecycle hardening (2026-12-18)
+
+- Source branch: `dev/xray-completion-20261218`; PR #155 remains OPEN / DRAFT; `main` is unchanged.
+- Parent head: `7cc2bcea9e61dc509e9b5458886b439d3e5bcfa5`.
+- New commit: `ea63382b13bc46b218ad54aaf4822950900167f9` — `fix(xray): preserve CPU telemetry baseline across clock regressions`.
+- Files changed: `android_src/KingProcStats.java`, `android_src/KingProcessTelemetry.java`, `tools/java_test/KingProcStatsCheck.java`.
+- Fixes: reject overflowing utime+stime; reject duplicate/non-monotonic sample timestamps without overwriting the last valid CPU baseline; preserve recovery of the next valid sample.
+- Added JVM assertions for arithmetic overflow, duplicate timestamps, backward timestamps, and recovery using the retained baseline.
+- CI evidence for code commit `ea63382b13bc46b218ad54aaf4822950900167f9`: Xray Plugin Import Regression push run #75 and PR run #76 both COMPLETED SUCCESS. Both ran the import relocation tests, existing Xray source contracts, 193 source guards, 2 proc-stats JVM tests, 2 native-resource telemetry wiring tests, 4 transport evidence tests and 4 config-engine structure tests. The exact source ZIP SHA-256 printed by both runs is `93b0d5d8bbafaa64140394409853e4c72a801964c98c94af568995a0d44f6088`; artifact archive digests differ and are not the source ZIP hash. Xray Native Android Build PR run #48 is still IN_PROGRESS at the pinned-source Xray AAR build step. King VPN Android CI PR run #10006 is PENDING. No success is claimed for either pending build.
+- Previous exact parent-head evidence remains separate: Plugin Import Regression run #74 succeeded; Native Android Build run #47 succeeded. Neither result verifies the new commit.
+- Runtime telemetry is wired into the existing Android service watchdog and diagnostics channel, but `kOwnVpnService` remains false. No device-level CPU/RAM, TUN, DNS/IP leak, or live-network result is claimed.
+- The progress-document update was committed as `c8a0566460edf8c02dc2fccdbcf12551fc51316f`; therefore the current PR branch head is that documentation commit, while the tested code commit remains `ea63382b13bc46b218ad54aaf4822950900167f9`. The documentation-only commit has no separate CI run yet.
+- Xray remains INCOMPLETE. This change advances Package 4 resource telemetry correctness; it does not close Package 4, the three reviews, final audit, or the seven-core project.
+
+
+---
+
+## Session 41 — Current Xray continuation state (2026-12-18)
+
+- Repository: `cafeeteriaa/King-vpn`.
+- Active branch: `dev/xray-completion-20261218`.
+- Current branch head: `7bd4b4a566b1791ab44b22683a5b612f0653ee50` (documentation-only commit); code under current CI validation: `cf526402e5aec2ddefd072612535337cce53e56e`.
+- PR #155 remains Draft / unmerged. `main` has not been modified.
+
+### Implemented changes
+
+1. Process CPU parser now rejects utime+stime overflow. Process telemetry rejects duplicate/backward sample timestamps without replacing the last good baseline.
+2. A single-owner shadow-run lifecycle cancels the previous active token on replacement, records native core-start failure, closes probe-exception paths, and clears tokens on completion/cancellation.
+3. Native resource diagnostics expose CPU, RSS, thread count, live file-descriptor count, socket descriptor count, and app-private storage total/free bytes. The Android reader skips descriptors that disappear between directory enumeration and readlink.
+4. Xray service retry/startup/bring-up deadlines and the Xray adapter's stop/backoff clock now use monotonic elapsed time, not wall-clock time.
+5. Android-only procfs access is isolated in `KingAndroidProcReader` and copied by `prepare_android.py`. Pure JVM tests inject a Reader and exclude the Android-bound adapter from JVM-only compilation.
+6. The Xray regression workflow now runs targeted tests plus the complete Python test suite, with path filters for the added lifecycle, telemetry, and deadline contracts.
+
+### Verified evidence
+
+- Exact earlier code commits passed Xray Plugin Import Regression runs #75/#76, #89/#90, and #91/#92. These included source guards, JVM telemetry, shadow-run lifecycle, service wiring, transport/config contracts, and Android copy-closure checks.
+- Xray Native Android Build run #63 succeeded on commit `e6d720c7d7723af3cbc73532ed06bd21c00438e8`; pinned native source/AAR build passed. Run #64 for the current branch head is still in progress.
+- Full Python regression run #100 on code commit `fa5c9b79b0c297f6154c306b3ac93cd10f537ec9` completed SUCCESS: 513 tests in 165.765s, 0 failures, 3 skipped. The uploaded source ZIP SHA-256 is `b6c27b0d2e76c191ecf5063b0e1171241f460ad6dbc0d832bd5f4d05add3a8c3` (artifact ID `17200846548`). This code tree is unchanged in the later workflow-only commit `cf526402e5aec2ddefd072612535337cce53e56e`.
+- Xray Native Android Build #64 completed SUCCESS on `cf526402e5aec2ddefd072612535337cce53e56e`, including AAR structure, gomobile isolation, ARM64 ABI and SHA-256 verification.
+- Corrected-head Plugin Import Regression #102/#103 are still running as validation of the corrected workflow path filters; King VPN Android CI #10022 is still running.
+- Historical failures were not hidden: runs #95/#96 exposed eight pure-JVM test-harness failures because the Android-only proc reader entered a source glob; `test_session19_contract.py` now excludes it. Run #101 exposed a duplicated `pull_request` YAML key; the workflow was corrected in commit `cf526402e5aec2ddefd072612535337cce53e56e`.
+
+### Honest status
+
+- Xray is NOT CORE COMPLETE.
+- Package 4 is IN PROGRESS; Packages 1–3 still require their full package audits, and Packages 5–7 are not complete.
+- No Android-device runtime, TUN leak, DNS/IP leak, or live-network result is claimed. Record `NEEDS_DEVICE_TEST` and `NEEDS_NETWORK_TEST` for those checks.
+- The native service activation setting remains unchanged. The new native metrics are not represented as device-verified while that path is inactive.
+- Production live-throughput measurement / selection-owner integration remains pending; no additional external measurement traffic was introduced.
+- No next core has been started.
+
+
+---
+
+## Session 42 — Xray evidence persistence hardening (2026-12-19)
+
+- Current PR #155 branch head: `d5be45f4f491718dd3c342ee6fb482e6fe674136`; Draft, unmerged; `main` unchanged.
+- Implemented `KingEvidenceRepository.save()` through shared `KingAtomicFile.replace(tmp, file)`; the previous snapshot is no longer explicitly deleted before attempting replacement.
+- Added `test_evidence_snapshot_uses_shared_atomic_replacement` in `test/test_data_integrity_storage_contract.py`.
+- Code commit: `1b353deb9c32ea6718039f41840b9a6de35ee853`; guard commit: `d5be45f4f491718dd3c342ee6fb482e6fe674136`.
+- Exact-head CI at last inspection: Plugin Import Regression #197 IN_PROGRESS; Xray Native Android Build #129 IN_PROGRESS; Android CI #10087 PENDING. No success is claimed for these runs.
+- Prior exact parent code commit `21fb44b2b67d68797bd62c8a4172babc4f4f9fc9`: Plugin Import Regression #196 SUCCESS and Native Android Build #128 SUCCESS. These results do not verify the new persistence change.
+- Xray Package 4 remains IN_PROGRESS; Packages 5–7 and CORE AUDIT remain pending. Device/network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+
+
+
+## Session 066 — Exact-head Xray and Android CI green (2026-12-19)
+
+- Branch: `dev/xray-completion-20261218`; tested code HEAD: `0419f89da993cc5d72bacd4f336861ade3c8e596`; PR #155 remains Draft/unmerged and `main` is unchanged.
+- Exact-head workflows:
+  - King VPN Android CI [50525722867](https://github.com/cafeeteriaa/King-vpn/actions/runs/50525722867): SUCCESS. Flutter test suite: **574 passed, 0 failed, 3 skipped**. `flutter analyze lib/` succeeded. ARM64 release-mode APK built successfully (reported 211.9 MB); source ZIP, native runtime AARs, symbols and APK artifacts uploaded.
+  - Xray Native Android Build [50525722928](https://github.com/cafeeteriaa/King-vpn/actions/runs/50525722928): SUCCESS. AAR structural/package/ABI verification passed; relocated JNI exports: 4/4; legacy class collisions: 0; AAR SHA-256 `fd6c58b90a2a237bb5f96a2c552f95d5bdf3196b1f16588b29339b96b085b75d`. The workflow explicitly scopes this as structural/package/ABI verification, **not Android runtime verification**.
+  - Xray Plugin Import Regression [50525723056](https://github.com/cafeeteriaa/King-vpn/actions/runs/50525723056): SUCCESS. Full Python regression: **532 tests, 0 failures, 3 skipped**; Xray Java import relocation checks passed.
+- Android CI artifacts:
+  - ARM64 APK artifact ID `17325451984`, artifact ZIP SHA-256 `f8ecd40eb96d475801b6bc6ebd56b6f5a6c2e572b9eb3382228472b93b542589`.
+  - Full-source artifact ID `17324823693`, artifact ZIP SHA-256 `1653746538973e29659f5a392a68697570df6b85835d5fe8d954f2426ce1fde5`.
+  - Native runtime AAR artifact ID `17324758067`, artifact ZIP SHA-256 `fa54f0b45e4df7b9e4dc3462592f7b08c271f99b6aa7e0029c98171026cabbb8`.
+  - Symbols artifact ID `17324669150`, artifact ZIP SHA-256 `804fce50be2b35e4474df3730656af4b4ba56ff2abc474b065f3fb6031810b0a`.
+- APK caveat: CI reports the APK was signed with a generated Flutter debug key; it is **not production-signed**. CI build success is not a real-device installation or live VPN test.
+- The previous Session 065 HTTPUpgrade fixture correction is now validated by all three exact-head green workflows.
+- No current branch workflow was cancelled. No main merge was performed.
+- Xray remains **NOT CORE COMPLETE**. Package 4 remains IN_PROGRESS; Packages 1–3 are PARTIAL pending complete package-level evidence/review; Package 5 has green automated CI evidence but still needs device/network tests where applicable; Packages 6–7 and CORE AUDIT remain PENDING.
+- Real Android runtime, TUN release under device lifecycle stress, DNS/IP leak and live Wi-Fi/cellular failover remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- No subsequent core has started.
+
+### Next execution target
+Continue Xray Package 4 production-path audit and implementation, especially resource/selection-owner wiring and failure/recovery behavior. Keep the existing single TUN owner and shared scheduler/resource ownership. Add deterministic positive/negative/concurrency tests for every production change and rerun exact-head Xray regression plus Android CI. Do not advance to sing-box until Xray CORE AUDIT is complete; after that, finish the shared engines/adapters/capabilities and end-to-end VPN integration gate before sing-box.

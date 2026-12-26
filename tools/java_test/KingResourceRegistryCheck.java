@@ -2,6 +2,8 @@ package com.kingvpn.king_vpn;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayList;
@@ -50,13 +52,80 @@ public final class KingResourceRegistryCheck {
                 "verify with complete evidence");
     }
 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws Exception {
+        // Capability failure counters must never wrap and become negative.
+        KingCapabilityState saturatedFailures = new KingCapabilityState();
+        check(saturatedFailures.startVerification(), "saturation test enters verification");
+        java.lang.reflect.Field failuresField = KingCapabilityState.class.getDeclaredField("transientFailures");
+        failuresField.setAccessible(true);
+        failuresField.setInt(saturatedFailures, Integer.MAX_VALUE);
+        check(saturatedFailures.markTransientFailure("saturation")
+                        && saturatedFailures.transientFailures() == Integer.MAX_VALUE,
+                "capability transient failure counter saturates instead of wrapping");
+
         // Stable identity.
         check(KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "xray")), "id is stable");
         check(!KingResourceRegistry.idOf("fp", "xray").equals(KingResourceRegistry.idOf("fp", "sing_box")), "id depends on core");
 
-        // Add: one resource per compatible core; invalid input creates nothing.
         KingResourceRegistry r = new KingResourceRegistry();
+        String badTimeId = r.add(vless("bad-time.example"), "xray",
+                KingResourceRegistry.Kind.ONLINE, "bad-time", NOW).resourceIds.get(0);
+        check(!r.markVerified(badTimeId, FULL, -1L)
+                        && !r.recordTransientFailure(badTimeId, "timeout", -1L)
+                        && !r.startRecovery(badTimeId, -1L)
+                        && !r.recovered(badTimeId, -1L),
+                "negative timestamps are rejected by verification and recovery transitions");
+
+        String invalidTransitionId = r.add(vless("invalid-transition-time.example"), "xray",
+                KingResourceRegistry.Kind.ONLINE, "time", NOW).resourceIds.get(0);
+        check(!r.beginVerification(invalidTransitionId, -1L)
+                        && !r.degradeExpired(invalidTransitionId, -1L)
+                        && !r.isSelectable(invalidTransitionId, -1L),
+                "negative time is rejected by registry state and selection APIs");
+
+        // Invalid API arguments never create records or mutate registry metadata.
+        long invalidArgumentRevision = r.revision();
+        KingResourceRegistry.AddResult nullRaw = r.add(null, "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);
+        KingResourceRegistry.AddResult nullKind = r.add(VLESS_A, "xray", null, "x", NOW);
+        KingResourceRegistry.AddResult negativeTime = r.add(VLESS_A, "xray",
+                KingResourceRegistry.Kind.ONLINE, "x", -1L);
+        check(nullRaw.status == KingResourceRegistry.AddStatus.INVALID
+                        && nullKind.status == KingResourceRegistry.AddStatus.INVALID
+                        && negativeTime.status == KingResourceRegistry.AddStatus.INVALID
+                        && r.revision() == invalidArgumentRevision,
+                "null config, null kind and negative time are rejected without mutation");
+
+        long beforeBadPage = r.revision();
+        check(r.pageChecked("xray", null, 5, -1L).status
+                        == KingResourceRegistry.PageStatus.CORRUPTED_CURSOR
+                        && r.revision() == beforeBadPage,
+                "negative checked-pagination clock is rejected without mutation");
+
+        // Revision counters never wrap and accidentally make stale cursors look current.
+        KingResourceRegistry saturatedRevision = new KingResourceRegistry();
+        java.lang.reflect.Field revisionField = KingResourceRegistry.class.getDeclaredField("revision");
+        revisionField.setAccessible(true);
+        revisionField.setLong(saturatedRevision, Long.MAX_VALUE);
+        saturatedRevision.add(vless("revision-max.example"), "xray",
+                KingResourceRegistry.Kind.ONLINE, "revision", NOW);
+        check(saturatedRevision.revision() == Long.MAX_VALUE,
+                "registry revision saturates instead of wrapping");
+
+        check(KingResourceRegistry.saturatedMultiplyNonNegative(7L, 3) == 21L,
+                "capacity byte multiplication preserves ordinary totals");
+        check(KingResourceRegistry.saturatedMultiplyNonNegative(Long.MAX_VALUE, 2) == Long.MAX_VALUE,
+                "capacity byte multiplication saturates instead of wrapping negative");
+        check(KingResourceRegistry.saturatedMultiplyNonNegative(-1L, 2) == Long.MAX_VALUE,
+                "invalid negative capacity operands fail closed");
+
+        check(KingResourceRegistry.saturatedAddNonNegative(10L, 20L) == 30L,
+                "resource byte accounting preserves ordinary addition");
+        check(KingResourceRegistry.saturatedAddNonNegative(Long.MAX_VALUE - 2L, 3L) == Long.MAX_VALUE,
+                "resource byte accounting saturates instead of overflowing");
+        check(KingResourceRegistry.saturatedAddNonNegative(-1L, 1L) == Long.MAX_VALUE,
+                "negative byte accounting state fails closed");
+
+        // Add: one resource per compatible core; invalid input creates nothing.
         KingResourceRegistry.AddResult add = r.add(VLESS_A, null, KingResourceRegistry.Kind.ONLINE, "src1", NOW);
         check(add.status == KingResourceRegistry.AddStatus.ADDED && add.resourceIds.size() == 2, "vless adds two core records");
         check(r.stats().total == 2, "two resources recorded");
@@ -87,6 +156,10 @@ public final class KingResourceRegistryCheck {
                 && r.view(xrayA).sources.contains("online:src1") && r.view(xrayA).sources.contains("online:x"),
                 "every distinct source recorded once");
         check(r.stats().total == 2 && r.stats().duplicates == 3, "stats total duplicates across both records");
+        long duplicateRevision = r.revision();
+        r.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "cursor-revision", NOW + 2);
+        check(r.revision() > duplicateRevision,
+                "duplicate provenance changes advance registry revision for cursor invalidation");
 
         // Transient failure never deletes; the resource stays and retries later.
         check(r.markVerified(xrayA, FULL, NOW), "verified with full evidence");
@@ -108,7 +181,11 @@ public final class KingResourceRegistryCheck {
 
         // Expiry flags only; state kept; not selectable.
         long afterTtl = NOW + KingResourceRegistry.RESOURCE_TTL_MS + 1;
+        long beforeExpiryRevision = r.revision();
         check(r.expire(afterTtl) == 2, "both core records expire");
+        check(r.revision() == beforeExpiryRevision + 1,
+                "one expiry sweep advances revision exactly once for cursor consistency");
+        expectIae(() -> r.expire(-1L), "negative expiry time rejected");
         check(r.view(xrayA).expired && r.view(xrayA).state.equals("DEGRADED"), "expired VERIFIED resource degrades to DEGRADED, kept");
         check(r.candidates("xray", 10, afterTtl).isEmpty(), "expired resource is not a candidate");
         check(r.stats().expired == 2, "stats count expired");
@@ -120,6 +197,29 @@ public final class KingResourceRegistryCheck {
         check(inv.view(ia.resourceIds.get(0)) != null && inv.view(ia.resourceIds.get(0)).state.equals("REJECTED"),
                 "rejected record kept");
         check(inv.page("xray", null, 10).resourceIds.isEmpty(), "rejected never paged");
+        KingResourceRegistry.View rejectedBefore = inv.view(ia.resourceIds.get(0));
+        long rejectedRevision = inv.revision();
+        check(!inv.recordTransientFailure(ia.resourceIds.get(0), "late timeout", NOW + 1),
+                "terminal rejected resource refuses transient failure");
+        KingResourceRegistry.View rejectedAfter = inv.view(ia.resourceIds.get(0));
+        check(rejectedAfter.failures == rejectedBefore.failures
+                        && rejectedAfter.nextRetryAt == rejectedBefore.nextRetryAt
+                        && inv.revision() == rejectedRevision,
+                "refused failure leaves rejected retry metadata and revision unchanged");
+
+        // Deadline arithmetic saturates instead of wrapping into the past near Long.MAX_VALUE.
+        KingResourceRegistry boundary = new KingResourceRegistry();
+        long nearMax = Long.MAX_VALUE - 100L;
+        String boundaryId = boundary.add(vless("boundary.example"), "xray",
+                KingResourceRegistry.Kind.ONLINE, "boundary", nearMax).resourceIds.get(0);
+        KingCapabilityState.Evidence boundaryEvidence =
+                new KingCapabilityState.Evidence(true, true, true, true, "boundary-test", nearMax);
+        check(boundary.markVerified(boundaryId, boundaryEvidence, nearMax),
+                "near-maximum timestamp can be verified");
+        check(boundary.recordTransientFailure(boundaryId, "timeout", nearMax),
+                "near-maximum transient failure is recorded");
+        check(boundary.view(boundaryId).nextRetryAt == Long.MAX_VALUE,
+                "retry deadline saturates rather than overflowing");
 
         // Pagination: selectable first, stable cursors, no duplicates across pages.
         KingResourceRegistry p = new KingResourceRegistry();
@@ -140,8 +240,27 @@ public final class KingResourceRegistryCheck {
         all.addAll(third.resourceIds);
         check(third.nextCursor == null && all.size() == 5, "all five paged, last page has no cursor");
         check(new java.util.HashSet<>(all).size() == 5, "no duplicates across pages");
+
+        KingResourceRegistry.CheckedSelectableBatch checkedFirst =
+                p.selectableBatchChecked("xray", null, 2, NOW);
+        check(checkedFirst.status == KingResourceRegistry.PageStatus.OK
+                        && checkedFirst.resources.size() == 2 && checkedFirst.scanned == 2
+                        && checkedFirst.nextCursor != null,
+                "signed selectable batch returns candidates and a bounded continuation cursor");
+        KingResourceRegistry.CheckedSelectableBatch checkedSecond =
+                p.selectableBatchChecked("xray", checkedFirst.nextCursor, 2, NOW);
+        check(checkedSecond.status == KingResourceRegistry.PageStatus.OK
+                        && checkedSecond.scanned == 2,
+                "signed selectable batch resumes after its authenticated anchor");
+        String tamperedCursor = checkedFirst.nextCursor.substring(0, checkedFirst.nextCursor.length() - 1)
+                + (checkedFirst.nextCursor.endsWith("0") ? "1" : "0");
+        KingResourceRegistry.CheckedSelectableBatch rejectedCursor =
+                p.selectableBatchChecked("xray", tamperedCursor, 2, NOW);
+        check(rejectedCursor.status == KingResourceRegistry.PageStatus.TAMPERED_CURSOR
+                        && rejectedCursor.resources.isEmpty() && rejectedCursor.nextCursor == null,
+                "tampered selectable cursor fails closed without restarting");
         expectIae(() -> p.page("xray", null, 0), "page limit zero rejected");
-        expectIae(() -> p.page("xray", null, 501), "page limit above 500 rejected");
+        check(p.page("xray", null, 501).resourceIds.size() == 5, "page sizes above the former 500 ceiling are accepted");
 
         // Stats computed from the registry.
         KingResourceRegistry.Stats st = p.stats();
@@ -149,6 +268,33 @@ public final class KingResourceRegistryCheck {
         check(st.total == 5 && st.verified == 2 && st.unverified == 3, "stats match the registry contents");
         check(st.byCore.get("xray") == 5 && st.byCore.get("sing_box") == null, "per-core counts follow the core hint");
         check(st.byProtocol.get("VLESS") == 5 && st.byKind.get("ONLINE") == 5, "per-protocol and per-kind counts");
+
+        boolean nullLoadRejected = false;
+        try { KingResourceRegistry.load(null, new int[1]); }
+        catch (IOException expected) { nullLoadRejected = true; }
+        check(nullLoadRejected, "null registry file is rejected as an IO error");
+        boolean missingCounterRejected = false;
+        try { KingResourceRegistry.parse("KING-RESOURCES v1", null); }
+        catch (IllegalArgumentException expected) { missingCounterRejected = true; }
+        check(missingCounterRejected, "parse requires a valid skipped counter");
+
+        // Persistence is deterministic regardless of insertion order.
+        KingResourceRegistry orderA = new KingResourceRegistry();
+        KingResourceRegistry orderB = new KingResourceRegistry();
+        orderA.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "stable", NOW);
+        orderA.add(VLESS_B, "xray", KingResourceRegistry.Kind.ONLINE, "stable", NOW);
+        orderB.add(VLESS_B, "xray", KingResourceRegistry.Kind.ONLINE, "stable", NOW);
+        orderB.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "stable", NOW);
+        check(orderA.serialize().equals(orderB.serialize()),
+                "registry serialization is stable across insertion order");
+        int[] parsedSkipped = new int[1];
+        KingResourceRegistry parsedRoundTrip = KingResourceRegistry.parse(orderA.serialize(), parsedSkipped);
+        check(parsedSkipped[0] == 0 && parsedRoundTrip.stats().total == orderA.stats().total,
+                "parse accepts the registry's own LF serialization");
+        String crlfRegistry = orderA.serialize().replace("\n", "\r\n");
+        KingResourceRegistry parsedCrlf = KingResourceRegistry.parse(crlfRegistry, parsedSkipped);
+        check(parsedSkipped[0] == 0 && parsedCrlf.stats().total == orderA.stats().total,
+                "parse accepts CRLF registry exports");
 
         // Persistence: round trip, restart downgrades VERIFIED, failures survive, corruption is counted.
         File file = new File(System.getProperty("java.io.tmpdir"), "king_resources_" + System.nanoTime() + ".txt");
@@ -170,6 +316,8 @@ public final class KingResourceRegistryCheck {
         check(back.view(vb).state.equals("TEMPORARILY_FAILED") && back.view(vb).failures == 1, "temporary failure restored");
         check(back.view(va).sources.contains("personal:me") && back.view(vb).sources.contains("online:feed"),
                 "sources restored");
+        check(back.stats().byKind.get("PERSONAL") == 1 && back.stats().byKind.get("ONLINE") == 1,
+                "resource kinds survive persistence round trip");
         check(back.candidates("xray", 10, NOW).isEmpty(), "restored resources are not selectable until revalidated");
         check(back.add(VLESS_A, "xray", KingResourceRegistry.Kind.PERSONAL, "me", NOW).status == KingResourceRegistry.AddStatus.DUPLICATE_MERGED,
                 "restored registry still deduplicates");
@@ -181,6 +329,18 @@ public final class KingResourceRegistryCheck {
         int[] skipped2 = new int[1];
         KingResourceRegistry damaged = KingResourceRegistry.load(file, skipped2);
         check(skipped2[0] == 1 && damaged.stats().total == 2, "one damaged line skipped and counted");
+        File malformedUtf8 = new File(System.getProperty("java.io.tmpdir"), "king_resources_utf8_" + System.nanoTime() + ".txt");
+        try (FileOutputStream badBytes = new FileOutputStream(malformedUtf8)) {
+            badBytes.write("KING-RESOURCES v1\n".getBytes(StandardCharsets.UTF_8));
+            badBytes.write(0xC3);
+            badBytes.write(0x28);
+        }
+        int[] utf8Skipped = new int[1];
+        boolean malformedRejected = false;
+        try { KingResourceRegistry.load(malformedUtf8, utf8Skipped); }
+        catch (IOException expected) { malformedRejected = true; }
+        check(malformedRejected, "malformed UTF-8 registry is rejected instead of replacement-decoded");
+        malformedUtf8.delete();
 
         File notRegistry = new File(System.getProperty("java.io.tmpdir"), "king_resources_bad_" + System.nanoTime() + ".txt");
         try (Writer nw = new FileWriter(notRegistry)) {
@@ -207,22 +367,29 @@ public final class KingResourceRegistryCheck {
         check(added == 1 && target.stats().total == 2, "import adds only the one new record");
         check(target.view(vb = KingResourceRegistry.idOf(KingConfigIntelligence.analyze(VLESS_B).model.fingerprint(), "xray")).duplicates == 1,
                 "overlap counted as duplicate on import");
+        check(target.view(vb).sources.contains("offline:usb")
+                        && target.view(vb).sources.contains("online:feed")
+                        && target.stats().byKind.get("OFFLINE") == 2
+                        && target.stats().byKind.get("ONLINE") == 1,
+                "import merges source and kind provenance without overwriting existing resource");
+
+        // Import capacity is preflighted: failure cannot partially merge provenance or add records.
+        File atomicExport = new File(System.getProperty("java.io.tmpdir"), "king_resources_atomic_export_" + System.nanoTime() + ".txt");
+        KingResourceRegistry importSource = new KingResourceRegistry();
+        importSource.add(VLESS_B, "xray", KingResourceRegistry.Kind.OFFLINE, "atomic-usb", NOW);
+        importSource.add(vless("atomic-import-new.example"), "xray", KingResourceRegistry.Kind.OFFLINE, "atomic-usb", NOW);
+        importSource.save(atomicExport);
+        KingResourceRegistry importTarget = new KingResourceRegistry();
+        importTarget.add(VLESS_B, "xray", KingResourceRegistry.Kind.ONLINE, "existing-feed", NOW);
+        int imported = importTarget.importFrom(atomicExport);
+        check(imported > 0 && importTarget.stats().total >= 2,
+                "registry imports resources without a fixed resource-count ceiling");
+        atomicExport.delete();
         export.delete();
 
-        // Memory limit: full registry refuses; a rejected record makes room.
-        KingResourceRegistry big = new KingResourceRegistry();
-        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES / 2; i++) {
-            big.add(vless("host" + i + ".example"), null, KingResourceRegistry.Kind.ONLINE, "bulk", NOW);
-        }
-        check(big.stats().total == KingResourceRegistry.MAX_RESOURCES, "registry filled to its limit");
-        KingResourceRegistry.AddResult full = big.add(vless("extra.example"), null, KingResourceRegistry.Kind.ONLINE, "x", NOW);
-        check(full.status == KingResourceRegistry.AddStatus.FULL, "full registry refuses without deleting good records");
-        check(big.stats().total == KingResourceRegistry.MAX_RESOURCES, "nothing deleted when full");
-        String victim = big.add(vless("host0.example"), "xray", KingResourceRegistry.Kind.ONLINE, "bulk", NOW).resourceIds.get(0);
-        check(big.markInvalid(victim, "gone"), "mark one record invalid");
-        KingResourceRegistry.AddResult room = big.add(vless("extra.example"), "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);
-        check(room.status == KingResourceRegistry.AddStatus.ADDED && big.view(victim) == null,
-                "rejected record makes room and is evicted");
+        check(KingResourceRegistry.MAX_RESOURCES == Integer.MAX_VALUE
+                        && KingResourceRegistry.MAX_RAW_BYTES == Long.MAX_VALUE,
+                "registry admission has no fixed resource-count or raw-byte ceiling");
 
         // Concurrency: many threads, one configuration, exact counts.
         final KingResourceRegistry shared = new KingResourceRegistry();
@@ -270,6 +437,119 @@ public final class KingResourceRegistryCheck {
                 cands.get(0), Arrays.asList(cands.get(1)), evidence);
         check(chosen.size() == 2, "failover keeps both verified candidates");
         check(chosen.get(0).config.equals(VLESS_A), "candidate with real evidence is tried first");
+
+
+        // One owner exposes a complete immutable health snapshot for every source folder.
+        KingResourceRegistry healthRegistry = new KingResourceRegistry();
+        KingSelectionOwner healthOwner = new KingSelectionOwner(
+                healthRegistry, new KingEvidenceRepository(), false);
+        String onlineHealth = healthRegistry.add(vless("health-online.example"), "xray",
+                KingResourceRegistry.Kind.ONLINE, "feed", NOW).resourceIds.get(0);
+        healthRegistry.add(vless("health-offline.example"), "xray",
+                KingResourceRegistry.Kind.OFFLINE, "file", NOW);
+        healthRegistry.add(vless("health-personal.example"), "xray",
+                KingResourceRegistry.Kind.PERSONAL, "user", NOW);
+        healthRegistry.add(vless("health-scanner.example"), "xray",
+                KingResourceRegistry.Kind.SCANNER, "scan", NOW);
+        verify(healthRegistry, onlineHealth, NOW);
+        Map<KingResourceRegistry.Kind, KingResourceRegistry.FolderStats> health =
+                healthOwner.folderHealth("xray", NOW);
+        check(health.size() == KingResourceRegistry.Kind.values().length
+                        && health.get(KingResourceRegistry.Kind.ONLINE).total == 1
+                        && health.get(KingResourceRegistry.Kind.ONLINE).selectable == 1
+                        && health.get(KingResourceRegistry.Kind.OFFLINE).total == 1
+                        && health.get(KingResourceRegistry.Kind.PERSONAL).total == 1
+                        && health.get(KingResourceRegistry.Kind.SCANNER).total == 1,
+                "all source folders have an immutable health snapshot");
+        check(health.get(KingResourceRegistry.Kind.ONLINE).verified == 1
+                        && health.get(KingResourceRegistry.Kind.OFFLINE).unverified == 1,
+                "folder health preserves independent verification states");
+        boolean healthImmutable = false;
+        try {
+            health.clear();
+        } catch (UnsupportedOperationException expected) {
+            healthImmutable = true;
+        }
+        check(healthImmutable, "folder health snapshot cannot be mutated by callers");
+
+        // Result objects must own their list snapshots, not merely wrap mutable
+        // working lists that callers or future registry code may still hold.
+        List<String> mutableIds = new ArrayList<>();
+        mutableIds.add("resource-a");
+        List<String> mutableIssues = new ArrayList<>();
+        mutableIssues.add("issue-a");
+        KingResourceRegistry.AddResult immutableAdd =
+                new KingResourceRegistry.AddResult(
+                        KingResourceRegistry.AddStatus.ADDED, mutableIds, mutableIssues);
+        mutableIds.add("resource-b");
+        mutableIssues.add("issue-b");
+        check(immutableAdd.resourceIds.size() == 1
+                        && immutableAdd.issues.size() == 1,
+                "add result defensively snapshots ids and issues");
+        boolean addIdsImmutable = false;
+        try { immutableAdd.resourceIds.add("resource-c"); }
+        catch (UnsupportedOperationException expected) { addIdsImmutable = true; }
+        check(addIdsImmutable, "add result ids are immutable");
+        boolean addIssuesImmutable = false;
+        try { immutableAdd.issues.add("issue-c"); }
+        catch (UnsupportedOperationException expected) { addIssuesImmutable = true; }
+        check(addIssuesImmutable, "add result issues are immutable");
+
+        // Batch wrappers retain their own stable snapshot rather than wrapping
+        // mutable caller-owned working lists.
+        List<KingResourceRegistry.Selectable> mutableBatch = new ArrayList<>();
+        KingResourceRegistry.SelectableBatch immutableBatch =
+                new KingResourceRegistry.SelectableBatch(mutableBatch, null, 0);
+        mutableBatch.add(null);
+        check(immutableBatch.resources.isEmpty(),
+                "selectable batch defensively snapshots its resource list");
+        boolean batchImmutable = false;
+        try { immutableBatch.resources.add(null); }
+        catch (UnsupportedOperationException expected) { batchImmutable = true; }
+        check(batchImmutable, "selectable batch resource snapshot is immutable");
+        List<KingResourceRegistry.Selectable> mutableChecked = new ArrayList<>();
+        KingResourceRegistry.CheckedSelectableBatch immutableChecked =
+                new KingResourceRegistry.CheckedSelectableBatch(
+                        KingResourceRegistry.PageStatus.OK, mutableChecked, null,
+                        0, false, "");
+        mutableChecked.add(null);
+        check(immutableChecked.resources.isEmpty(),
+                "checked selectable batch defensively snapshots resources");
+        boolean checkedImmutable = false;
+        try { immutableChecked.resources.add(null); }
+        catch (UnsupportedOperationException expected) { checkedImmutable = true; }
+        check(checkedImmutable, "checked selectable batch snapshot is immutable");
+
+        // Pagination result objects also own their IDs, including signed-cursor
+        // responses; later mutation of the producer list cannot rewrite a page.
+        List<String> mutablePageIds = new ArrayList<>();
+        mutablePageIds.add("page-resource-a");
+        KingResourceRegistry.Page immutablePage =
+                new KingResourceRegistry.Page(mutablePageIds, "next-page");
+        mutablePageIds.add("page-resource-b");
+        check(immutablePage.resourceIds.size() == 1
+                        && immutablePage.resourceIds.get(0).equals("page-resource-a"),
+                "page defensively snapshots its resource IDs");
+        boolean pageImmutable = false;
+        try { immutablePage.resourceIds.add("page-resource-c"); }
+        catch (UnsupportedOperationException expected) { pageImmutable = true; }
+        check(pageImmutable, "page resource IDs are immutable");
+
+        List<String> mutableCursorIds = new ArrayList<>();
+        mutableCursorIds.add("cursor-resource-a");
+        KingResourceRegistry.CursorPage immutableCursorPage =
+                new KingResourceRegistry.CursorPage(
+                        KingResourceRegistry.PageStatus.OK, mutableCursorIds,
+                        "signed-next", true, null);
+        mutableCursorIds.clear();
+        check(immutableCursorPage.resourceIds.size() == 1
+                        && immutableCursorPage.resourceIds.get(0).equals("cursor-resource-a")
+                        && immutableCursorPage.snapshotChanged,
+                "cursor page defensively snapshots IDs and metadata");
+        boolean cursorPageImmutable = false;
+        try { immutableCursorPage.resourceIds.add("cursor-resource-b"); }
+        catch (UnsupportedOperationException expected) { cursorPageImmutable = true; }
+        check(cursorPageImmutable, "cursor page resource IDs are immutable");
 
         System.out.println("KingResourceRegistryCheck OK: " + checks + " checks");
     }

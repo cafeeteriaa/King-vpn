@@ -44,7 +44,10 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validHost(String value) {
-    final host = value.trim();
+    // Validate the exact serialized value; trimming only for validation can
+    // mark a config APPLIED while the runtime receives an invalid host.
+    if (value != value.trim()) return false;
+    final host = value;
     if (host.isEmpty || host.length > 253 ||
         host.contains(RegExp(r'[\s/@?#]'))) return false;
     final labels = host.split('.');
@@ -55,19 +58,30 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validDnsServer(Object? value) {
-    if (value is! String || value.trim().isEmpty) return false;
-    final text = value.trim();
+    if (value is! String || value.isEmpty ||
+        value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
+    // Do not validate a normalized copy and then serialize the unnormalized
+    // input. Leading/trailing whitespace is invalid for DNS endpoints too.
+    if (value != value.trim()) return false;
+    final text = value;
+    if (text.isEmpty || RegExp(r'\s').hasMatch(text)) return false;
     if (InternetAddressLike.isIp(text)) return true;
     if (!text.contains('://')) return _validHost(text);
     final uri = Uri.tryParse(text);
-    if (uri == null) return false;
-    return (uri.scheme == 'https' || uri.scheme == 'https+local') &&
-        _validHost(uri.host) && uri.userInfo.isEmpty &&
-        !uri.hasFragment && (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'https+local') ||
+        !(_validHost(uri.host) || InternetAddressLike.isIp(uri.host)) ||
+        uri.userInfo.isNotEmpty || uri.hasFragment) return false;
+    try {
+      return !uri.hasPort || (uri.port > 0 && uri.port <= 65535);
+    } catch (_) {
+      return false;
+    }
   }
 
   static bool _validTlsHost(String value) {
-    final candidate = value.trim();
+    if (value != value.trim()) return false;
+    final candidate = value;
     if (candidate.isEmpty) return false;
     if (InternetAddress.tryParse(candidate) != null) return true;
     if (candidate.startsWith('[') && candidate.endsWith(']') &&
@@ -77,14 +91,14 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validTlsName(String value) {
-    final candidate = value.trim();
-    return candidate.isEmpty || candidate == 'FromMitM' ||
-        _validTlsHost(candidate);
+    return value.isEmpty || value == 'FromMitM' || _validTlsHost(value);
   }
 
   static bool _validEchConfigList(String value) {
+    if (value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final candidate = value.trim();
     if (candidate.isEmpty) return true;
+    if (RegExp(r'\s').hasMatch(candidate)) return false;
     var lookup = candidate;
     final plus = lookup.indexOf('+');
     final hasDomainPrefix = plus > 0 &&
@@ -98,10 +112,14 @@ class KingTransportCompatibilityPipeline {
     }
     final uri = Uri.tryParse(lookup);
     if (uri != null && uri.hasScheme) {
-      return const {'https', 'h2c', 'udp'}.contains(uri.scheme) &&
-          (_validHost(uri.host) || InternetAddress.tryParse(uri.host) != null) &&
-          uri.userInfo.isEmpty && !uri.hasFragment &&
-          (!uri.hasPort || (uri.port > 0 && uri.port <= 65535));
+      if (!const {'https', 'h2c', 'udp'}.contains(uri.scheme) ||
+          !(_validHost(uri.host) || InternetAddress.tryParse(uri.host) != null) ||
+          uri.userInfo.isNotEmpty || uri.hasFragment) return false;
+      try {
+        return !uri.hasPort || (uri.port > 0 && uri.port <= 65535);
+      } catch (_) {
+        return false;
+      }
     }
     try {
       return base64.decode(base64.normalize(
@@ -144,8 +162,10 @@ class KingTransportCompatibilityPipeline {
     final verifyName = tls['verifyPeerCertByName'];
     if (verifyName != null &&
         (verifyName is! String ||
-         (verifyName.isNotEmpty && verifyName.split(',').any((name) =>
-             name.trim().isEmpty || !_validTlsHost(name.trim()))))) return false;
+         (verifyName.isNotEmpty &&
+          (verifyName != verifyName.trim() ||
+           verifyName.split(',').any((name) =>
+               name.trim().isEmpty || !_validTlsHost(name.trim())))))) return false;
 
     final pins = tls['pinnedPeerCertSha256'];
     if (pins != null &&
@@ -160,8 +180,7 @@ class KingTransportCompatibilityPipeline {
       return false;
     }
     if (ech is String && ech.isNotEmpty &&
-        ((min is String && min != '1.3') ||
-         (max is String && max != '1.3'))) return false;
+        max is String && versions[max]! < 13) return false;
 
     final fingerprint = tls['fingerprint'];
     if (fingerprint != null &&

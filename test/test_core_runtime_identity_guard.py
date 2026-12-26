@@ -104,3 +104,11 @@ class CoreRuntimeIdentityRegression(unittest.TestCase):
         leaf_build = (ROOT / "tools" / "build_leaf_android.sh").read_text(encoding="utf-8")
         self.assertIn("(unsafe { JNIEnv::from_raw(env_raw) })", leaf_build)
         self.assertNotIn("let Ok(mut env) = unsafe { JNIEnv::from_raw(env_raw) } else", leaf_build)
+
+
+    def test_primary_resource_provenance_is_forwarded_without_changing_defaults(self):
+        own_vpn = (ROOT / "lib" / "own_vpn.dart").read_text(encoding="utf-8")
+        self.assertIn("String sourceKind = 'ONLINE'", own_vpn)
+        self.assertIn("String sourceId = 'start-payload'", own_vpn)
+        self.assertIn("'sourceKind': sourceKind", own_vpn)
+        self.assertIn("'sourceId': sourceId", own_vpn)

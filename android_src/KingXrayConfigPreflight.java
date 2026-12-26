@@ -1,0 +1,1128 @@
+package com.kingvpn.king_vpn;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Syntax-only admission check for Xray JSON before crossing the JNI boundary.
+ * It deliberately preserves unknown Xray fields and does not claim that a config
+ * is supported by, or operational in, the native runtime.
+ */
+public final class KingXrayConfigPreflight {
+    private KingXrayConfigPreflight() {
+        throw new AssertionError("no instances");
+    }
+
+    /** Returns an empty string when the document is a JSON object with valid section shapes. */
+    public static String validate(String json) {
+        if (json == null || json.trim().isEmpty()) return "empty Xray configuration";
+        final Object parsed;
+        try {
+            parsed = KingJsonParser.parse(json);
+        } catch (RuntimeException invalidJson) {
+            return "invalid Xray JSON: " + safeMessage(invalidJson);
+        }
+        if (!(parsed instanceof Map)) return "Xray configuration root must be an object";
+        Map<?, ?> root = (Map<?, ?>) parsed;
+        for (String section : new String[] {"inbounds", "outbounds", "routing", "dns",
+                "policy", "stats", "api", "log", "observatory", "burstObservatory"}) {
+            if (!root.containsKey(section)) continue;
+            Object value = root.get(section);
+            if (value == null) return "Xray section " + section + " must not be null";
+            if (("inbounds".equals(section) || "outbounds".equals(section))
+                    && !(value instanceof List)) {
+                return "Xray section " + section + " must be an array";
+            }
+            if (!("inbounds".equals(section) || "outbounds".equals(section))
+                    && !(value instanceof Map)) {
+                return "Xray section " + section + " must be an object";
+            }
+            if ("inbounds".equals(section) || "outbounds".equals(section)) {
+                List<?> entries = (List<?>) value;
+                for (int i = 0; i < entries.size(); i++) {
+                    if (!(entries.get(i) instanceof Map)) {
+                        return "Xray " + section + "[" + i + "] must be an object";
+                    }
+                    Map<?, ?> entry = (Map<?, ?>) entries.get(i);
+                    Object protocol = entry.get("protocol");
+                    if (!(protocol instanceof String) || ((String) protocol).trim().isEmpty()) {
+                        return "Xray " + section + "[" + i + "].protocol must be a non-empty string";
+                    }
+                    Object settingsValue = entry.get("settings");
+                    if (entry.containsKey("settings") && !(settingsValue instanceof Map)) {
+                        return "Xray " + section + "[" + i + "].settings must be an object";
+                    }
+                    if (settingsValue instanceof Map) {
+                        String protocolName = ((String) protocol).trim().toLowerCase(java.util.Locale.ROOT);
+                        Map<?, ?> settings = (Map<?, ?>) settingsValue;
+                        if ("wireguard".equals(protocolName) && "outbounds".equals(section)) {
+                            Object secretKey = settings.get("secretKey");
+                            if (settings.containsKey("secretKey")
+                                    && (!(secretKey instanceof String)
+                                        || ((String) secretKey).trim().isEmpty())) {
+                                return "Xray outbounds[" + i
+                                        + "].settings.secretKey must be a non-empty string";
+                            }
+                            if (settings.containsKey("address")) {
+                                Object addressesValue = settings.get("address");
+                                if (!isStringList(addressesValue)) {
+                                    return "Xray outbounds[" + i
+                                            + "].settings.address must be an array of strings";
+                                }
+                                List<?> addresses = (List<?>) addressesValue;
+                                for (int address = 0; address < addresses.size(); address++) {
+                                    if (((String) addresses.get(address)).trim().isEmpty()) {
+                                        return "Xray outbounds[" + i
+                                                + "].settings.address[" + address + "] must not be empty";
+                                    }
+                                }
+                            }
+                        }
+                        if ("freedom".equals(protocolName) && "outbounds".equals(section)) {
+                            for (String field : new String[] {"domainStrategy", "redirect"}) {
+                                if (settings.containsKey(field)
+                                        && (!(settings.get(field) instanceof String)
+                                            || ((String) settings.get(field)).trim().isEmpty())) {
+                                    return "Xray outbounds[" + i + "].settings." + field
+                                            + " must be a non-empty string";
+                                }
+                            }
+                        }
+                        String[] arrayFields = "inbounds".equals(section)
+                                ? inboundArrayFields(protocolName) : outboundArrayFields(protocolName);
+                        for (String field : arrayFields) {
+                            if (settings.containsKey(field) && !(settings.get(field) instanceof List)) {
+                                return "Xray " + section + "[" + i + "].settings." + field
+                                        + " must be an array";
+                            }
+                            if (settings.get(field) instanceof List) {
+                                List<?> values = (List<?>) settings.get(field);
+                                for (int item = 0; item < values.size(); item++) {
+                                    if (!(values.get(item) instanceof Map)) {
+                                        return "Xray " + section + "[" + i + "].settings."
+                                                + field + "[" + item + "] must be an object";
+                                    }
+                                    Map<?, ?> endpoint = (Map<?, ?>) values.get(item);
+                                    String endpointError = validateEndpoint(endpoint, section, i, field, item);
+                                    if (endpointError != null) return endpointError;
+                                    if ("vnext".equals(field) || "servers".equals(field)) {
+                                        Object usersValue = endpoint.get("users");
+                                        if (endpoint.containsKey("users")) {
+                                            if (!(usersValue instanceof List)) {
+                                                return "Xray " + section + "[" + i
+                                                        + "].settings." + field + "[" + item + "].users must be an array";
+                                            }
+                                            List<?> users = (List<?>) usersValue;
+                                            for (int user = 0; user < users.size(); user++) {
+                                                if (!(users.get(user) instanceof Map)) {
+                                                    return "Xray " + section + "[" + i
+                                                            + "].settings." + field + "[" + item
+                                                            + "].users[" + user + "] must be an object";
+                                                }
+                                                String userError = validateUser((Map<?, ?>) users.get(user),
+                                                        section, i, field, item, user);
+                                                if (userError != null) return userError;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if ("inbounds".equals(section)) {
+                            if (settings.containsKey("accounts") && !(settings.get("accounts") instanceof List)) {
+                                return "Xray " + section + "[" + i + "].settings.accounts must be an array";
+                            }
+                            if (settings.containsKey("accounts")) {
+                                List<?> accounts = (List<?>) settings.get("accounts");
+                                for (int account = 0; account < accounts.size(); account++) {
+                                    if (!(accounts.get(account) instanceof Map)) {
+                                        return "Xray " + section + "[" + i
+                                                + "].settings.accounts[" + account + "] must be an object";
+                                    }
+                                    String accountError = validateUser((Map<?, ?>) accounts.get(account),
+                                            section, i, "accounts", 0, account);
+                                    if (accountError != null) return accountError;
+                                }
+                            }
+                            if (settings.containsKey("clients") && !(settings.get("clients") instanceof List)) {
+                                return "Xray " + section + "[" + i + "].settings.clients must be an array";
+                            }
+                            if (settings.containsKey("clients")) {
+                                List<?> clients = (List<?>) settings.get("clients");
+                                for (int client = 0; client < clients.size(); client++) {
+                                    if (!(clients.get(client) instanceof Map)) {
+                                        return "Xray " + section + "[" + i
+                                                + "].settings.clients[" + client + "] must be an object";
+                                    }
+                                    String clientError = validateUser((Map<?, ?>) clients.get(client),
+                                            section, i, "clients", 0, client);
+                                    if (clientError != null) return clientError;
+                                }
+                            }
+                        } else {
+                            String[] objectFields = outboundObjectFields(protocolName);
+                            for (String field : objectFields) {
+                                if (settings.containsKey(field) && !(settings.get(field) instanceof Map)) {
+                                    return "Xray " + section + "[" + i + "].settings." + field
+                                            + " must be an object";
+                                }
+                            }
+                            for (String field : new String[] {"decryption", "domainStrategy", "redirect"}) {
+                                if (settings.containsKey(field) && !(settings.get(field) instanceof String)) {
+                                    return "Xray " + section + "[" + i + "].settings." + field
+                                            + " must be a string";
+                                }
+                            }
+                        }
+                    }
+                    if (entry.containsKey("settings") && !(entry.get("settings") instanceof Map)) {
+                        return "Xray " + section + "[" + i + "].settings must be an object";
+                    }
+                    if (entry.containsKey("streamSettings")
+                            && !(entry.get("streamSettings") instanceof Map)) {
+                        return "Xray " + section + "[" + i + "].streamSettings must be an object";
+                    }
+                    if (entry.containsKey("tag")
+                            && (!(entry.get("tag") instanceof String)
+                                || ((String) entry.get("tag")).trim().isEmpty())) {
+                        return "Xray " + section + "[" + i + "].tag must be a non-empty string";
+                    }
+                    for (String objectField : new String[] {"sniffing", "allocate",
+                            "proxySettings", "mux"}) {
+                        if (entry.containsKey(objectField)
+                                && !(entry.get(objectField) instanceof Map)) {
+                            return "Xray " + section + "[" + i + "]." + objectField
+                                    + " must be an object";
+                        }
+                    }
+                    for (String stringField : new String[] {"listen", "sendThrough"}) {
+                        if (entry.containsKey(stringField)) {
+                            Object bindValue = entry.get(stringField);
+                            if (!(bindValue instanceof String)
+                                    || ((String) bindValue).trim().isEmpty()) {
+                                return "Xray " + section + "[" + i + "]." + stringField
+                                        + " must be a non-empty string";
+                            }
+                        }
+                    }
+                    String inboundOptionError = validateEntryOptions(entry, section, i);
+                    if (inboundOptionError != null) return inboundOptionError;
+                    Object streamSettings = entry.get("streamSettings");
+                    if (streamSettings instanceof Map) {
+                        Map<?, ?> stream = (Map<?, ?>) streamSettings;
+                        for (String stringField : new String[] {"network", "security"}) {
+                            if (stream.containsKey(stringField)) {
+                                Object setting = stream.get(stringField);
+                                if (!(setting instanceof String)
+                                        || ((String) setting).trim().isEmpty()) {
+                                    return "Xray " + section + "[" + i
+                                            + "].streamSettings." + stringField
+                                            + " must be a non-empty string";
+                                }
+                            }
+                        }
+                        for (String objectField : new String[] {"sockopt", "tlsSettings",
+                                "realitySettings", "wsSettings", "grpcSettings", "kcpSettings",
+                                "tcpSettings", "httpSettings", "httpupgradeSettings",
+                                "splithttpSettings", "xhttpSettings", "quicSettings", "dsSettings"}) {
+                            if (stream.containsKey(objectField)
+                                    && !(stream.get(objectField) instanceof Map)) {
+                                return "Xray " + section + "[" + i
+                                        + "].streamSettings." + objectField + " must be an object";
+                            }
+                        }
+                        for (String objectField : new String[] {"sockopt", "tlsSettings",
+                                "realitySettings", "wsSettings", "grpcSettings", "kcpSettings",
+                                "tcpSettings", "httpSettings", "httpupgradeSettings",
+                                "splithttpSettings", "xhttpSettings", "quicSettings", "dsSettings"}) {
+                            Object option = stream.get(objectField);
+                            if (option instanceof Map) {
+                                String optionError = validateStreamOption((Map<?, ?>) option,
+                                        section, i, objectField);
+                                if (optionError != null) return optionError;
+                            }
+                        }
+                    }
+                }
+            } else if ("api".equals(section)) {
+                Map<?, ?> api = (Map<?, ?>) value;
+                if (api.containsKey("tag")
+                        && (!(api.get("tag") instanceof String)
+                            || ((String) api.get("tag")).trim().isEmpty())) {
+                    return "Xray api.tag must be a non-empty string";
+                }
+                if (api.containsKey("services")) {
+                    if (!isStringList(api.get("services"))) {
+                        return "Xray api.services must be an array of strings";
+                    }
+                    List<?> services = (List<?>) api.get("services");
+                    for (int service = 0; service < services.size(); service++) {
+                        if (((String) services.get(service)).trim().isEmpty()) {
+                            return "Xray api.services[" + service + "] must not be empty";
+                        }
+                    }
+                }
+            } else if ("routing".equals(section)) {
+                Map<?, ?> routing = (Map<?, ?>) value;
+                for (String field : new String[] {"domainStrategy", "domainMatcher"}) {
+                    if (routing.containsKey(field)
+                            && (!(routing.get(field) instanceof String)
+                                || ((String) routing.get(field)).trim().isEmpty())) {
+                        return "Xray routing." + field + " must be a non-empty string";
+                    }
+                }
+                Object balancersValue = routing.get("balancers");
+                if (routing.containsKey("balancers")) {
+                    if (!(balancersValue instanceof List)) return "Xray routing.balancers must be an array";
+                    List<?> balancers = (List<?>) balancersValue;
+                    for (int i = 0; i < balancers.size(); i++) {
+                        if (!(balancers.get(i) instanceof Map)) {
+                            return "Xray routing.balancers[" + i + "] must be an object";
+                        }
+                        Map<?, ?> balancer = (Map<?, ?>) balancers.get(i);
+                        for (String field : new String[] {"tag", "fallbackTag"}) {
+                            if (balancer.containsKey(field)
+                                    && (!(balancer.get(field) instanceof String)
+                                        || ((String) balancer.get(field)).trim().isEmpty())) {
+                                return "Xray routing.balancers[" + i + "]." + field
+                                        + " must be a non-empty string";
+                            }
+                        }
+                        if (balancer.containsKey("selector")) {
+                            if (!isStringList(balancer.get("selector"))) {
+                                return "Xray routing.balancers[" + i
+                                        + "].selector must be an array of strings";
+                            }
+                            List<?> selectors = (List<?>) balancer.get("selector");
+                            for (int selector = 0; selector < selectors.size(); selector++) {
+                                if (((String) selectors.get(selector)).trim().isEmpty()) {
+                                    return "Xray routing.balancers[" + i + "].selector["
+                                            + selector + "] must not be empty";
+                                }
+                            }
+                        }
+                        if (balancer.containsKey("strategy")) {
+                            Object strategyValue = balancer.get("strategy");
+                            if (!(strategyValue instanceof Map)) {
+                                return "Xray routing.balancers[" + i + "].strategy must be an object";
+                            }
+                            Map<?, ?> strategy = (Map<?, ?>) strategyValue;
+                            if (strategy.containsKey("type")
+                                    && (!(strategy.get("type") instanceof String)
+                                        || ((String) strategy.get("type")).trim().isEmpty())) {
+                                return "Xray routing.balancers[" + i + "].strategy.type must be a non-empty string";
+                            }
+                            if (strategy.containsKey("settings")
+                                    && !(strategy.get("settings") instanceof Map)) {
+                                return "Xray routing.balancers[" + i + "].strategy.settings must be an object";
+                            }
+                        }
+                    }
+                }
+                // Preserve forward-compatible Xray domainStrategy values. The
+                // structural type check above still rejects non-string values.
+                Object rules = routing.get("rules");
+                if (routing.containsKey("rules")) {
+                    if (!(rules instanceof List)) return "Xray routing.rules must be an array";
+                    List<?> entries = (List<?>) rules;
+                    for (int i = 0; i < entries.size(); i++) {
+                        if (!(entries.get(i) instanceof Map)) {
+                            return "Xray routing.rules[" + i + "] must be an object";
+                        }
+                        Map<?, ?> rule = (Map<?, ?>) entries.get(i);
+                        for (String field : new String[] {"inboundTag", "domain", "ip",
+                                "protocol", "source", "user"}) {
+                            if (rule.containsKey(field)) {
+                                Object values = rule.get(field);
+                                if (!isStringList(values)) {
+                                    return "Xray routing.rules[" + i + "]." + field
+                                            + " must be an array of strings";
+                                }
+                                List<?> strings = (List<?>) values;
+                                for (int item = 0; item < strings.size(); item++) {
+                                    if (((String) strings.get(item)).trim().isEmpty()) {
+                                        return "Xray routing.rules[" + i + "]." + field
+                                                + "[" + item + "] must not be empty";
+                                    }
+                                }
+                            }
+                        }
+                        for (String field : new String[] {"type", "outboundTag", "balancerTag",
+                                "network", "port", "sourcePort", "attrs"}) {
+                            if (rule.containsKey(field) && !(rule.get(field) instanceof String)) {
+                                return "Xray routing.rules[" + i + "]." + field + " must be a string";
+                            }
+                        }
+                        if (rule.containsKey("outboundTag") && rule.containsKey("balancerTag")) {
+                            return "Xray routing.rules[" + i
+                                    + "] must select either outboundTag or balancerTag, not both";
+                        }
+                        for (String target : new String[] {"outboundTag", "balancerTag"}) {
+                            Object targetValue = rule.get(target);
+                            if (targetValue instanceof String && ((String) targetValue).trim().isEmpty()) {
+                                return "Xray routing.rules[" + i + "]." + target
+                                        + " must not be empty";
+                            }
+                        }
+                        if (rule.containsKey("ruleTag")
+                                && (!(rule.get("ruleTag") instanceof String)
+                                    || ((String) rule.get("ruleTag")).trim().isEmpty())) {
+                            return "Xray routing.rules[" + i
+                                    + "].ruleTag must be a non-empty string";
+                        }
+                        Object ruleType = rule.get("type");
+                        if (rule.containsKey("type")
+                                && (!(ruleType instanceof String)
+                                    || ((String) ruleType).trim().isEmpty())) {
+                            return "Xray routing.rules[" + i + "].type must be a non-empty string";
+                        }
+                        Object domainValues = rule.get("domain");
+                        if (domainValues instanceof List) {
+                            List<?> domains = (List<?>) domainValues;
+                            for (int domain = 0; domain < domains.size(); domain++) {
+                                String domainValue = (String) domains.get(domain);
+                                if (domainValue.trim().isEmpty()) {
+                                    return "Xray routing.rules[" + i + "].domain[" + domain
+                                            + "] must not be empty";
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if ("policy".equals(section)) {
+                Map<?, ?> policy = (Map<?, ?>) value;
+                for (String field : new String[] {"levels", "system"}) {
+                    if (policy.containsKey(field) && !(policy.get(field) instanceof Map)) {
+                        return "Xray policy." + field + " must be an object";
+                    }
+                }
+                if (policy.get("levels") instanceof Map) {
+                    for (Map.Entry<?, ?> level : ((Map<?, ?>) policy.get("levels")).entrySet()) {
+                        if (!(level.getKey() instanceof String) || !(level.getValue() instanceof Map)) {
+                            return "Xray policy.levels entries must map level names to objects";
+                        }
+                        Map<?, ?> limits = (Map<?, ?>) level.getValue();
+                        for (String field : new String[] {"handshake", "connIdle", "uplinkOnly",
+                                "downlinkOnly"}) {
+                            if (limits.containsKey(field) && !isJsonNumber(limits.get(field))) {
+                                return "Xray policy.levels." + level.getKey() + "." + field
+                                        + " must be a number";
+                            }
+                        }
+                        for (String field : new String[] {"statsUserUplink", "statsUserDownlink"}) {
+                            if (limits.containsKey(field) && !(limits.get(field) instanceof Boolean)) {
+                                return "Xray policy.levels." + level.getKey() + "." + field
+                                        + " must be a boolean";
+                            }
+                        }
+                    }
+                }
+                if (policy.get("system") instanceof Map) {
+                    Map<?, ?> system = (Map<?, ?>) policy.get("system");
+                    for (String field : new String[] {"statsInboundUplink", "statsInboundDownlink",
+                            "statsOutboundUplink", "statsOutboundDownlink"}) {
+                        if (system.containsKey(field) && !(system.get(field) instanceof Boolean)) {
+                            return "Xray policy.system." + field + " must be a boolean";
+                        }
+                    }
+                }
+            } else if ("stats".equals(section)) {
+                Map<?, ?> stats = (Map<?, ?>) value;
+                if (!stats.isEmpty()) return "Xray stats must be an empty object";
+            } else if ("observatory".equals(section)) {
+                Map<?, ?> observatory = (Map<?, ?>) value;
+                if (observatory.containsKey("subjectSelector")
+                        && !isStringList(observatory.get("subjectSelector"))) {
+                    return "Xray observatory.subjectSelector must be an array of strings";
+                }
+                for (String field : new String[] {"probeURL", "probeInterval"}) {
+                    if (observatory.containsKey(field)
+                            && !(observatory.get(field) instanceof String)) {
+                        return "Xray observatory." + field + " must be a string";
+                    }
+                }
+                if (observatory.containsKey("enableConcurrency")
+                        && !(observatory.get("enableConcurrency") instanceof Boolean)) {
+                    return "Xray observatory.enableConcurrency must be a boolean";
+                }
+            } else if ("log".equals(section)) {
+                Map<?, ?> log = (Map<?, ?>) value;
+                for (String field : new String[] {"access", "error", "loglevel"}) {
+                    if (log.containsKey(field) && !(log.get(field) instanceof String)) {
+                        return "Xray log." + field + " must be a string";
+                    }
+                }
+                if (log.containsKey("dnsLog") && !(log.get("dnsLog") instanceof Boolean)) {
+                    return "Xray log.dnsLog must be a boolean";
+                }
+            } else if ("api".equals(section)) {
+                Map<?, ?> api = (Map<?, ?>) value;
+                if (api.containsKey("tag")
+                        && (!(api.get("tag") instanceof String)
+                            || ((String) api.get("tag")).trim().isEmpty())) {
+                    return "Xray api.tag must be a non-empty string";
+                }
+                if (api.containsKey("services")) {
+                    if (!isStringList(api.get("services"))) {
+                        return "Xray api.services must be an array of strings";
+                    }
+                    List<?> services = (List<?>) api.get("services");
+                    for (int service = 0; service < services.size(); service++) {
+                        if (((String) services.get(service)).trim().isEmpty()) {
+                            return "Xray api.services[" + service + "] must not be empty";
+                        }
+                    }
+                }
+            }
+            if ("dns".equals(section)) {
+                Map<?, ?> dns = (Map<?, ?>) value;
+                for (String field : new String[] {"clientIp", "queryStrategy", "tag"}) {
+                    if (dns.containsKey(field)
+                            && (!(dns.get(field) instanceof String)
+                                || ((String) dns.get(field)).trim().isEmpty())) {
+                        return "Xray dns." + field + " must be a non-empty string";
+                    }
+                }
+                for (String field : new String[] {"disableCache", "disableFallback",
+                        "disableFallbackIfMatch"}) {
+                    if (dns.containsKey(field) && !(dns.get(field) instanceof Boolean)) {
+                        return "Xray dns." + field + " must be a boolean";
+                    }
+                }
+                Object servers = dns.get("servers");
+                if (dns.containsKey("servers")) {
+                    if (!(servers instanceof List)) return "Xray dns.servers must be an array";
+                    List<?> entries = (List<?>) servers;
+                    for (int i = 0; i < entries.size(); i++) {
+                        if (!(entries.get(i) instanceof String) && !(entries.get(i) instanceof Map)) {
+                            return "Xray dns.servers[" + i + "] must be a string or object";
+                        }
+                        if (entries.get(i) instanceof String
+                                && ((String) entries.get(i)).trim().isEmpty()) {
+                            return "Xray dns.servers[" + i + "] must not be empty";
+                        }
+                        if (entries.get(i) instanceof Map) {
+                            Map<?, ?> server = (Map<?, ?>) entries.get(i);
+                            Object serverAddress = server.get("address");
+                            if (!(serverAddress instanceof String)
+                                    || ((String) serverAddress).trim().isEmpty()) {
+                                return "Xray dns.servers[" + i
+                                        + "].address must be a non-empty string";
+                            }
+                            for (String field : new String[] {"address", "clientIp", "queryStrategy", "tag"}) {
+                                if (server.containsKey(field) && !(server.get(field) instanceof String)) {
+                                    return "Xray dns.servers[" + i + "]." + field + " must be a string";
+                                }
+                                if (server.containsKey(field)
+                                        && ((String) server.get(field)).trim().isEmpty()) {
+                                    return "Xray dns.servers[" + i + "]." + field
+                                            + " must not be empty";
+                                }
+                            }
+                            for (String field : new String[] {"domains", "expectIPs"}) {
+                                if (server.containsKey(field)) {
+                                    if (!isStringList(server.get(field))) {
+                                        return "Xray dns.servers[" + i + "]." + field
+                                                + " must be an array of strings";
+                                    }
+                                    List<?> values = (List<?>) server.get(field);
+                                    for (int item = 0; item < values.size(); item++) {
+                                        if (((String) values.get(item)).trim().isEmpty()) {
+                                            return "Xray dns.servers[" + i + "]." + field
+                                                    + "[" + item + "] must not be empty";
+                                        }
+                                    }
+                                }
+                            }
+                            if (server.containsKey("port")
+                                    && !isIntegerInRange(server.get("port"), 1L, 65535L)) {
+                                return "Xray dns.servers[" + i
+                                        + "].port must be an integer from 1 to 65535";
+                            }
+                            if (server.containsKey("skipFallback")
+                                    && !(server.get("skipFallback") instanceof Boolean)) {
+                                return "Xray dns.servers[" + i + "].skipFallback must be a boolean";
+                            }
+                        }
+                    }
+                }
+                Object hosts = dns.get("hosts");
+                if (dns.containsKey("hosts")) {
+                    if (!(hosts instanceof Map)) return "Xray dns.hosts must be an object";
+                    for (Map.Entry<?, ?> host : ((Map<?, ?>) hosts).entrySet()) {
+                        if (!(host.getKey() instanceof String)
+                                || ((String) host.getKey()).trim().isEmpty()) {
+                            return "Xray dns.hosts keys must be non-empty strings";
+                        }
+                        Object addresses = host.getValue();
+                        if (!(addresses instanceof String) && !isStringList(addresses)) {
+                            return "Xray dns.hosts." + host.getKey()
+                                    + " must be a string or an array of strings";
+                        }
+                        if (addresses instanceof String
+                                && ((String) addresses).trim().isEmpty()) {
+                            return "Xray dns.hosts." + host.getKey() + " must not be empty";
+                        }
+                        if (addresses instanceof List) {
+                            List<?> values = (List<?>) addresses;
+                            for (int address = 0; address < values.size(); address++) {
+                                if (((String) values.get(address)).trim().isEmpty()) {
+                                    return "Xray dns.hosts." + host.getKey() + "[" + address
+                                            + "] must not be empty";
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return "";
+    }
+
+    private static String validateEntryOptions(Map<?, ?> entry, String section, int index) {
+        String prefix = "Xray " + section + "[" + index + "].";
+        for (String objectField : new String[] {"sniffing", "allocate", "proxySettings", "mux"}) {
+            if (entry.containsKey(objectField) && !(entry.get(objectField) instanceof Map)) {
+                return prefix + objectField + " must be an object";
+            }
+        }
+        Object sniffingValue = entry.get("sniffing");
+        if (sniffingValue instanceof Map) {
+            Map<?, ?> sniffing = (Map<?, ?>) sniffingValue;
+            for (String field : new String[] {"enabled", "metadataOnly", "routeOnly"}) {
+                if (sniffing.containsKey(field) && !(sniffing.get(field) instanceof Boolean)) {
+                    return prefix + "sniffing." + field + " must be a boolean";
+                }
+            }
+            if (sniffing.containsKey("destOverride")) {
+                if (!isStringList(sniffing.get("destOverride"))) {
+                    return prefix + "sniffing.destOverride must be an array of strings";
+                }
+                List<?> overrides = (List<?>) sniffing.get("destOverride");
+                for (int item = 0; item < overrides.size(); item++) {
+                    if (((String) overrides.get(item)).trim().isEmpty()) {
+                        return prefix + "sniffing.destOverride[" + item + "] must not be empty";
+                    }
+                }
+            }
+        }
+        Object allocateValue = entry.get("allocate");
+        if (allocateValue instanceof Map) {
+            Map<?, ?> allocate = (Map<?, ?>) allocateValue;
+            if (allocate.containsKey("strategy")
+                    && (!(allocate.get("strategy") instanceof String)
+                        || ((String) allocate.get("strategy")).trim().isEmpty())) {
+                return prefix + "allocate.strategy must be a non-empty string";
+            }
+            for (String field : new String[] {"refresh", "concurrency"}) {
+                Object value = allocate.get(field);
+                if (allocate.containsKey(field) && !(value instanceof Number)) {
+                    return prefix + "allocate." + field + " must be a number";
+                }
+            }
+        }
+        if (allocateValue instanceof Map) {
+            Map<?, ?> allocate = (Map<?, ?>) allocateValue;
+            for (String field : new String[] {"refresh", "concurrency"}) {
+                if (allocate.containsKey(field)
+                        && !isIntegerInRange(allocate.get(field), 0L, Integer.MAX_VALUE)) {
+                    return prefix + "allocate." + field
+                            + " must be a non-negative 32-bit integer";
+                }
+            }
+        }
+        Object proxyValue = entry.get("proxySettings");
+        if (proxyValue instanceof Map) {
+            Map<?, ?> proxy = (Map<?, ?>) proxyValue;
+            if (proxy.containsKey("tag")
+                    && (!(proxy.get("tag") instanceof String)
+                        || ((String) proxy.get("tag")).trim().isEmpty())) {
+                return prefix + "proxySettings.tag must be a non-empty string";
+            }
+            if (proxy.containsKey("transportLayer")
+                    && !(proxy.get("transportLayer") instanceof Boolean)) {
+                return prefix + "proxySettings.transportLayer must be a boolean";
+            }
+            if (proxy.containsKey("userLevel") && !(proxy.get("userLevel") instanceof Number)) {
+                return prefix + "proxySettings.userLevel must be a number";
+            }
+        }
+        if (proxyValue instanceof Map) {
+            Map<?, ?> proxy = (Map<?, ?>) proxyValue;
+            if (proxy.containsKey("userLevel")
+                    && !isIntegerInRange(proxy.get("userLevel"), 0L, 4294967295L)) {
+                return prefix + "proxySettings.userLevel must be an integer from 0 to 4294967295";
+            }
+        }
+        Object muxValue = entry.get("mux");
+        if (muxValue instanceof Map) {
+            Map<?, ?> mux = (Map<?, ?>) muxValue;
+            if (mux.containsKey("enabled") && !(mux.get("enabled") instanceof Boolean)) {
+                return prefix + "mux.enabled must be a boolean";
+            }
+            for (String field : new String[] {"concurrency", "xudpConcurrency"}) {
+                Object value = mux.get(field);
+                if (mux.containsKey(field) && !(value instanceof Number)) {
+                    return prefix + "mux." + field + " must be a number";
+                }
+            }
+            for (String field : new String[] {"concurrency", "xudpConcurrency"}) {
+                if (mux.containsKey(field)
+                        && !isIntegerInRange(mux.get(field), Integer.MIN_VALUE, Integer.MAX_VALUE)) {
+                    return prefix + "mux." + field + " must be a signed 32-bit integer";
+                }
+            }
+            if (mux.containsKey("xudpProxyUDP443")
+                    && !(mux.get("xudpProxyUDP443") instanceof String)) {
+                return prefix + "mux.xudpProxyUDP443 must be a string";
+            }
+        }
+        return null;
+    }
+
+    private static String validateStreamOption(Map<?, ?> option, String section,
+                                               int entry, String name) {
+        String prefix = "Xray " + section + "[" + entry + "].streamSettings." + name + ".";
+        String[] stringFields = new String[0];
+        String[] listFields = new String[0];
+        String[] booleanFields = new String[0];
+        String[] numberFields = new String[0];
+        if ("tlsSettings".equals(name)) {
+            stringFields = new String[] {"serverName", "minVersion", "maxVersion", "cipherSuites", "echConfigList"};
+            listFields = new String[] {"alpn", "pinnedPeerCertSha256"};
+            booleanFields = new String[] {"allowInsecure", "rejectUnknownSni", "enableSessionResumption",
+                    "disableSystemRoot", "echForceQuery"};
+        } else if ("realitySettings".equals(name)) {
+            stringFields = new String[] {"serverName", "fingerprint", "publicKey", "shortId", "spiderX", "dest"};
+            listFields = new String[] {"serverNames", "shortIds"};
+            booleanFields = new String[] {"show"};
+            numberFields = new String[] {"xver", "maxTimeDiff"};
+        } else if ("wsSettings".equals(name) || "httpupgradeSettings".equals(name)) {
+            stringFields = new String[] {"path", "host"};
+        } else if ("grpcSettings".equals(name)) {
+            stringFields = new String[] {"serviceName", "authority", "userAgent"};
+            booleanFields = new String[] {"multiMode"};
+            numberFields = new String[] {"idle_timeout", "health_check_timeout"};
+        } else if ("sockopt".equals(name)) {
+            // Xray's sockopt.tproxy selects a string-valued transparent-proxy mode
+            // (for example "redirect" or "tproxy"); treating it as a boolean rejects
+            // valid routing configurations before they can reach the native core.
+            stringFields = new String[] {"interface", "tcpCongestion", "domainStrategy",
+                    "dialerProxy", "tproxy"};
+            booleanFields = new String[] {"tcpFastOpen", "tcpMptcp"};
+            numberFields = new String[] {"mark", "tcpKeepAliveInterval", "tcpKeepAliveIdle",
+                    "tcpUserTimeout", "tcpWindowClamp"};
+        } else if ("splithttpSettings".equals(name) || "xhttpSettings".equals(name)) {
+            stringFields = new String[] {"path", "host", "mode"};
+            booleanFields = new String[] {"noSSEHeader", "noGRPCHeader"};
+        } else if ("httpSettings".equals(name)) {
+            stringFields = new String[] {"path"};
+            listFields = new String[] {"host"};
+        } else if ("kcpSettings".equals(name)) {
+            stringFields = new String[] {"seed"};
+            numberFields = new String[] {"mtu", "tti", "uplinkCapacity", "downlinkCapacity",
+                    "congestion", "readBufferSize", "writeBufferSize"};
+        } else if ("quicSettings".equals(name)) {
+            stringFields = new String[] {"security", "key"};
+        } else if ("tcpSettings".equals(name)) {
+            // TCP header structure is validated below; retain forward-compatible extension fields.
+        } else if ("dsSettings".equals(name)) {
+            stringFields = new String[] {"path", "host"};
+        }
+        for (String field : stringFields) {
+            if (option.containsKey(field) && !(option.get(field) instanceof String)) {
+                return prefix + field + " must be a string";
+            }
+        }
+        String[] requiredTextFields = new String[0];
+        if ("tlsSettings".equals(name)) {
+            requiredTextFields = new String[] {"serverName"};
+        } else if ("realitySettings".equals(name)) {
+            requiredTextFields = new String[] {"serverName", "fingerprint", "publicKey", "dest"};
+        } else if ("wsSettings".equals(name) || "httpupgradeSettings".equals(name)
+                || "splithttpSettings".equals(name) || "xhttpSettings".equals(name)
+                || "dsSettings".equals(name)) {
+            requiredTextFields = new String[] {"path"};
+        } else if ("grpcSettings".equals(name)) {
+            requiredTextFields = new String[] {"serviceName"};
+        } else if ("tcpSettings".equals(name)) {
+            // Header fields are validated in their own nested structure.
+        }
+        for (String field : requiredTextFields) {
+            Object value = option.get(field);
+            if (option.containsKey(field) && (!(value instanceof String)
+                    || ((String) value).trim().isEmpty())) {
+                return prefix + field + " must be a non-empty string";
+            }
+        }
+        for (String field : listFields) {
+            if (option.containsKey(field) && !isStringList(option.get(field))) {
+                return prefix + field + " must be an array of strings";
+            }
+            if (option.get(field) instanceof List) {
+                List<?> values = (List<?>) option.get(field);
+                for (int item = 0; item < values.size(); item++) {
+                    if (((String) values.get(item)).trim().isEmpty()) {
+                        return prefix + field + "[" + item + "] must not be empty";
+                    }
+                }
+            }
+        }
+        for (String field : booleanFields) {
+            if (option.containsKey(field) && !(option.get(field) instanceof Boolean)) {
+                return prefix + field + " must be a boolean";
+            }
+        }
+        for (String field : numberFields) {
+            if (option.containsKey(field) && !(option.get(field) instanceof Number)) {
+                return prefix + field + " must be a number";
+            }
+        }
+
+        if ("sockopt".equals(name)) {
+            // Linux SO_MARK is an unsigned 32-bit value. The generic JSON-number
+            // check above is not sufficient: JNI/native conversion must not receive
+            // fractional or out-of-range values.
+            if (option.containsKey("mark")
+                    && !isIntegerInRange(option.get("mark"), 0L, 4294967295L)) {
+                return prefix + "mark must be an integer from 0 to 4294967295";
+            }
+            for (String field : new String[] {"tcpKeepAliveInterval", "tcpKeepAliveIdle",
+                    "tcpUserTimeout", "tcpWindowClamp"}) {
+                if (option.containsKey(field)
+                        && !isIntegerInRange(option.get(field), 0L, Integer.MAX_VALUE)) {
+                    return prefix + field + " must be a non-negative 32-bit integer";
+                }
+            }
+        }
+
+        if ("tlsSettings".equals(name) && option.containsKey("certificates")) {
+            Object certificatesValue = option.get("certificates");
+            if (!(certificatesValue instanceof List)) {
+                return prefix + "certificates must be an array";
+            }
+            List<?> certificates = (List<?>) certificatesValue;
+            for (int i = 0; i < certificates.size(); i++) {
+                Object certificateValue = certificates.get(i);
+                if (!(certificateValue instanceof Map)) {
+                    return prefix + "certificates[" + i + "] must be an object";
+                }
+                Map<?, ?> certificate = (Map<?, ?>) certificateValue;
+                for (String field : new String[] {"usage", "key", "certificateFile", "keyFile"}) {
+                    if (certificate.containsKey(field) && !(certificate.get(field) instanceof String)) {
+                        return prefix + "certificates[" + i + "]." + field + " must be a string";
+                    }
+                }
+                for (String field : new String[] {"usage", "key", "certificateFile", "keyFile"}) {
+                    Object value = certificate.get(field);
+                    if (certificate.containsKey(field)
+                            && (!(value instanceof String) || ((String) value).trim().isEmpty())) {
+                        return prefix + "certificates[" + i + "]." + field
+                                + " must be a non-empty string";
+                    }
+                }
+                if (certificate.containsKey("certificate")
+                        && !isStringList(certificate.get("certificate"))) {
+                    return prefix + "certificates[" + i + "].certificate must be an array of strings";
+                }
+                if (certificate.get("certificate") instanceof List) {
+                    List<?> chain = (List<?>) certificate.get("certificate");
+                    for (int item = 0; item < chain.size(); item++) {
+                        if (((String) chain.get(item)).trim().isEmpty()) {
+                            return prefix + "certificates[" + i + "].certificate[" + item
+                                    + "] must not be empty";
+                        }
+                    }
+                }
+                for (String field : new String[] {"oneTimeLoading", "buildChain"}) {
+                    if (certificate.containsKey(field) && !(certificate.get(field) instanceof Boolean)) {
+                        return prefix + "certificates[" + i + "]." + field + " must be a boolean";
+                    }
+                }
+                if (certificate.containsKey("ocspStapling")
+                        && !isIntegerInRange(certificate.get("ocspStapling"), 0L, Integer.MAX_VALUE)) {
+                    return prefix + "certificates[" + i + "].ocspStapling must be a non-negative integer";
+                }
+            }
+        }
+        if ("realitySettings".equals(name)) {
+            Object xver = option.get("xver");
+            if (option.containsKey("xver") && !isIntegerInRange(xver, 0L, 255L)) {
+                return prefix + "xver must be an integer from 0 to 255";
+            }
+            Object maxTimeDiff = option.get("maxTimeDiff");
+            if (option.containsKey("maxTimeDiff") && !isNonNegativeNumber(maxTimeDiff)) {
+                return prefix + "maxTimeDiff must be a non-negative number";
+            }
+        }
+        for (String field : new String[] {"headers"}) {
+            Object headers = option.get(field);
+            if (option.containsKey(field)) {
+                if (!(headers instanceof Map)) return prefix + field + " must be an object";
+                for (Map.Entry<?, ?> header : ((Map<?, ?>) headers).entrySet()) {
+                    if (!(header.getKey() instanceof String) || !(header.getValue() instanceof String)) {
+                        return prefix + field + " must contain string names and values";
+                    }
+                }
+            }
+        }
+        Object header = option.get("header");
+        if (option.containsKey("header")) {
+            if (!(header instanceof Map)) return prefix + "header must be an object";
+            Map<?, ?> headerObject = (Map<?, ?>) header;
+            if (headerObject.containsKey("type")) {
+                Object headerType = headerObject.get("type");
+                if (!(headerType instanceof String)
+                        || ((String) headerType).trim().isEmpty()) {
+                    return prefix + "header.type must be a non-empty string";
+                }
+            }
+            for (String messageName : new String[] {"request", "response"}) {
+                Object messageValue = headerObject.get(messageName);
+                if (headerObject.containsKey(messageName) && !(messageValue instanceof Map)) {
+                    return prefix + "header." + messageName + " must be an object";
+                }
+                if (messageValue instanceof Map) {
+                    Map<?, ?> message = (Map<?, ?>) messageValue;
+                    for (String field : new String[] {"version", "method", "status", "reason"}) {
+                        if (message.containsKey(field) && !(message.get(field) instanceof String)) {
+                            return prefix + "header." + messageName + "." + field + " must be a string";
+                        }
+                    }
+                    if (message.containsKey("path") && !isStringList(message.get("path"))) {
+                        return prefix + "header." + messageName + ".path must be an array of strings";
+                    }
+                    if (message.get("path") instanceof List) {
+                        List<?> paths = (List<?>) message.get("path");
+                        for (int item = 0; item < paths.size(); item++) {
+                            if (((String) paths.get(item)).trim().isEmpty()) {
+                                return prefix + "header." + messageName + ".path[" + item
+                                        + "] must not be empty";
+                            }
+                        }
+                    }
+                    Object messageHeaders = message.get("headers");
+                    if (message.containsKey("headers")) {
+                        if (!(messageHeaders instanceof Map)) {
+                            return prefix + "header." + messageName + ".headers must be an object";
+                        }
+                        for (Map.Entry<?, ?> item : ((Map<?, ?>) messageHeaders).entrySet()) {
+                            if (!(item.getKey() instanceof String) || !(item.getValue() instanceof String)) {
+                                return prefix + "header." + messageName
+                                        + ".headers must contain string names and values";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Object extra = option.get("extra");
+        if (option.containsKey("extra") && !(extra instanceof Map) && !(extra instanceof String)) {
+            return prefix + "extra must be an object or string";
+        }
+        return null;
+    }
+
+    private static String validateEndpoint(Map<?, ?> endpoint, String section,
+                                           int entry, String field, int item) {
+        for (String name : new String[] {"address", "password", "method", "email",
+                "publicKey", "preSharedKey", "endpoint"}) {
+            if (endpoint.containsKey(name)
+                    && (endpoint.get(name) == null || !(endpoint.get(name) instanceof String))) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "]." + name + " must be a string";
+            }
+        }
+        for (String name : new String[] {"password", "method", "preSharedKey"}) {
+            Object credential = endpoint.get(name);
+            if (endpoint.containsKey(name)
+                    && (!(credential instanceof String) || ((String) credential).trim().isEmpty())) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "]." + name + " must be a non-empty string";
+            }
+        }
+        Object address = endpoint.get("address");
+        if (endpoint.containsKey("address")
+                && (!(address instanceof String) || ((String) address).trim().isEmpty())) {
+            return "Xray " + section + "[" + entry + "].settings." + field
+                    + "[" + item + "].address must be a non-empty string";
+        }
+        for (String name : new String[] {"publicKey", "endpoint"}) {
+            Object text = endpoint.get(name);
+            if (endpoint.containsKey(name)
+                    && (!(text instanceof String) || ((String) text).trim().isEmpty())) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "]." + name + " must be a non-empty string";
+            }
+        }
+        if (endpoint.containsKey("allowedIPs")) {
+            Object allowedIPs = endpoint.get("allowedIPs");
+            if (!isStringList(allowedIPs)) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "].allowedIPs must be an array of strings";
+            }
+            List<?> ranges = (List<?>) allowedIPs;
+            for (int range = 0; range < ranges.size(); range++) {
+                if (((String) ranges.get(range)).trim().isEmpty()) {
+                    return "Xray " + section + "[" + entry + "].settings." + field
+                            + "[" + item + "].allowedIPs[" + range + "] must not be empty";
+                }
+            }
+        }
+        Object port = endpoint.get("port");
+        if (endpoint.containsKey("port")) {
+            if (!(port instanceof Number)) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "].port must be a number";
+            }
+            BigDecimal numericPort;
+            try {
+                numericPort = port instanceof KingJsonNumber
+                        ? new BigDecimal(((KingJsonNumber) port).lexeme)
+                        : new BigDecimal(port.toString());
+            } catch (NumberFormatException invalidNumber) {
+                numericPort = null;
+            }
+            if (numericPort == null || numericPort.stripTrailingZeros().scale() > 0
+                    || numericPort.compareTo(BigDecimal.ONE) < 0
+                    || numericPort.compareTo(BigDecimal.valueOf(65535L)) > 0) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "].port must be an integer from 1 to 65535";
+            }
+        }
+        return null;
+    }
+
+    private static String validateUser(Map<?, ?> user, String section, int entry,
+                                       String field, int item, int index) {
+        for (String name : new String[] {"id", "email", "password", "flow",
+                "encryption", "security", "alterId", "level", "user", "pass"}) {
+            Object value = user.get(name);
+            if (!user.containsKey(name)) continue;
+            if (value == null) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "][" + index + "]." + name + " must not be null";
+            }
+            if ("level".equals(name) || "alterId".equals(name)) {
+                BigDecimal numeric;
+                try {
+                    numeric = value instanceof KingJsonNumber
+                            ? new BigDecimal(((KingJsonNumber) value).lexeme)
+                            : value instanceof Number
+                                    ? new BigDecimal(value.toString()) : null;
+                } catch (NumberFormatException invalidNumber) {
+                    numeric = null;
+                }
+                BigDecimal maximum = "alterId".equals(name)
+                        ? BigDecimal.valueOf(65535L) : new BigDecimal("4294967295");
+                if (numeric == null || numeric.stripTrailingZeros().scale() > 0
+                        || numeric.signum() < 0 || numeric.compareTo(maximum) > 0) {
+                    return "Xray " + section + "[" + entry + "].settings." + field
+                            + "[" + item + "][" + index + "]." + name
+                            + " must be a non-negative integer in range";
+                }
+            } else if (!(value instanceof String)) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "][" + index + "]." + name + " must be a string";
+            }
+            if (("id".equals(name) || "email".equals(name) || "password".equals(name)
+                    || "user".equals(name) || "pass".equals(name))
+                    && value instanceof String && ((String) value).trim().isEmpty()) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "][" + index + "]." + name + " must not be empty";
+            }
+            if (("id".equals(name) || "password".equals(name)
+                    || "user".equals(name) || "pass".equals(name))
+                    && value instanceof String && ((String) value).trim().isEmpty()) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "][" + index + "]." + name + " must not be empty";
+            }
+        }
+        return null;
+    }
+
+    private static String[] inboundArrayFields(String protocol) {
+        switch (protocol) {
+            case "vless":
+            case "vmess":
+            case "trojan":
+            case "shadowsocks":
+                return new String[] {"clients"};
+            case "socks":
+            case "http":
+                return new String[] {"accounts"};
+            default:
+                return new String[0];
+        }
+    }
+
+    private static String[] outboundArrayFields(String protocol) {
+        switch (protocol) {
+            case "vless":
+            case "vmess":
+                return new String[] {"vnext"};
+            case "trojan":
+            case "shadowsocks":
+            case "socks":
+            case "http":
+                return new String[] {"servers"};
+            case "wireguard":
+                return new String[] {"peers"};
+            default:
+                return new String[0];
+        }
+    }
+
+    private static String[] outboundObjectFields(String protocol) {
+        switch (protocol) {
+            case "blackhole":
+                return new String[] {"response"};
+            case "dns":
+                return new String[0];
+            default:
+                return new String[0];
+        }
+    }
+
+    private static boolean isIntegerInRange(Object value, long minimum, long maximum) {
+        BigDecimal numeric = decimalValue(value);
+        return numeric != null && numeric.stripTrailingZeros().scale() <= 0
+                && numeric.compareTo(BigDecimal.valueOf(minimum)) >= 0
+                && numeric.compareTo(BigDecimal.valueOf(maximum)) <= 0;
+    }
+
+    private static boolean isNonNegativeNumber(Object value) {
+        BigDecimal numeric = decimalValue(value);
+        return numeric != null && numeric.signum() >= 0;
+    }
+
+    private static BigDecimal decimalValue(Object value) {
+        if (!(value instanceof Number)) return null;
+        try {
+            return value instanceof KingJsonNumber
+                    ? new BigDecimal(((KingJsonNumber) value).lexeme)
+                    : new BigDecimal(value.toString());
+        } catch (NumberFormatException invalidNumber) {
+            return null;
+        }
+    }
+
+    private static boolean isJsonNumber(Object value) {
+        return value instanceof Number && Double.isFinite(((Number) value).doubleValue());
+    }
+
+    private static boolean isStringList(Object value) {
+        if (!(value instanceof List)) return false;
+        for (Object item : (List<?>) value) {
+            if (!(item instanceof String)) return false;
+        }
+        return true;
+    }
+
+    private static String safeMessage(Throwable failure) {
+        String message = failure.getMessage();
+        if (message == null || message.trim().isEmpty()) return failure.getClass().getSimpleName();
+        return message.length() <= 160 ? message : message.substring(0, 160);
+    }
+}

@@ -197,6 +197,13 @@ public final class KingVerificationPathCheck {
         KingResourceVerifier.Outcome cancelled = ob.verify(idB2, "xray", NOW, () -> true, null);
         check(cancelled.status == KingResourceVerifier.Status.CANCELLED, "cancellation is reported");
         check("PENDING_VERIFICATION".equals(stateOf(ob, idB2)), "cancellation does not record a failure");
+        KingResourceVerifier.Outcome callbackError = ob.verify(idB2, "xray", NOW, () -> {
+            throw new AssertionError("cancellation source failed");
+        }, null);
+        check(callbackError.status == KingResourceVerifier.Status.CANCELLED,
+                "cancellation callback Error fails closed");
+        check("PENDING_VERIFICATION".equals(stateOf(ob, idB2)),
+                "cancellation callback Error preserves the pending state");
         KingResourceVerifier.Outcome clean = ob.verify(idB2, "xray", NOW, null, null);
         check(clean.status == KingResourceVerifier.Status.VERIFIED, "retry after cancellation verifies");
 

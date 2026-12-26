@@ -14,11 +14,9 @@ import java.util.function.ToIntFunction;
  * dependency. Behaviour is intentionally identical to the service pipeline:
  *
  *  1. Backups without a config are dropped; a blank backup core inherits the
- *     primary core; at most MAX_BACKUPS non-empty backups are accepted (in order).
- *  2. The plan starts with the primary candidate. Before each backup is considered,
- *     the plan is cut once it holds more than MAX_BACKUPS entries (so the total cap is
- *     MAX_BACKUPS + 1, as in the service). A backup is skipped when its (config, core)
- *     pair already exists in the plan. Same config with another core is allowed.
+ *     primary core. Every non-empty backup is considered in order.
+ *  2. The plan starts with the primary candidate. Every distinct (config, core)
+ *     pair is retained. Same config with another core is allowed.
  *  3. Unknown core identities are kept in the plan, as the service does: the core
  *     registry rejects them at execution time, so they fail individually and the next
  *     candidate is tried. Planning itself never promotes an unknown name.
@@ -27,9 +25,6 @@ import java.util.function.ToIntFunction;
  * Inputs are never modified; outputs are new immutable lists.
  */
 public final class KingFailoverPlanner {
-    /** Must equal KingVpnService.MAX_BACKUPS. */
-    public static final int MAX_BACKUPS = 8;
-
     private KingFailoverPlanner() {
         throw new AssertionError("no instances");
     }
@@ -92,29 +87,15 @@ public final class KingFailoverPlanner {
         List<Candidate> out = new ArrayList<>();
         if (first == null || !first.hasConfig()) return out; // fail-closed
 
-        // Stage 1 (parseBackups): skip empty configs, accept at most MAX_BACKUPS.
-        List<Candidate> accepted = new ArrayList<>();
+        // Preserve the complete candidate set. Deduplication is identity-based, not count-based.
+        out.add(first);
+        Set<String> seen = new HashSet<>();
+        seen.add(pairKey(first));
         if (backups != null) {
             for (Candidate b : backups) {
-                if (accepted.size() >= MAX_BACKUPS) break;
                 if (b == null || !b.hasConfig()) continue;
-                accepted.add(b);
+                if (seen.add(pairKey(b))) out.add(b);
             }
-        }
-
-        // Stage 2 (startFlow): cut once above the cap, dedupe by (config, core).
-        out.add(first);
-        for (Candidate b : accepted) {
-            if (out.size() > MAX_BACKUPS) break;
-            if (b.samePair(first)) continue;
-            boolean duplicate = false;
-            for (Candidate existing : out) {
-                if (existing.samePair(b)) {
-                    duplicate = true;
-                    break;
-                }
-            }
-            if (!duplicate) out.add(b);
         }
         return Collections.unmodifiableList(out);
     }
@@ -123,7 +104,7 @@ public final class KingFailoverPlanner {
      * Hard ceiling for a caller-supplied candidate window. The live service never uses a window; the
      * evidence pipeline does, and this bound keeps every caller's planning work finite.
      */
-    public static final int MAX_WINDOW = 2000;
+    public static final int MAX_WINDOW = Integer.MAX_VALUE;
 
     /** Windowed plan: the ordered attempt list, and how many eligible backups the window excluded. */
     public static final class WindowedPlan {
@@ -132,7 +113,7 @@ public final class KingFailoverPlanner {
         public final int droppedByWindow;
 
         private WindowedPlan(List<Candidate> ordered, int droppedByWindow) {
-            this.ordered = Collections.unmodifiableList(ordered);
+            this.ordered = Collections.unmodifiableList(new ArrayList<>(ordered));
             this.droppedByWindow = droppedByWindow;
         }
     }

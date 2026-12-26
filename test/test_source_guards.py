@@ -42,12 +42,19 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("go list -f", xray_build)
         self.assertNotIn("\ngomobile init\n", xray_build)
         self.assertIn('mkdir -p "$(go env GOPATH)/pkg/gomobile"', xray_build)
+        self.assertIn('MOBILE_OVERLAY="${RUNNER_TEMP:-/tmp}/king-gomobile-gopath"', xray_build)
+        self.assertIn('ln -sfn "${GOMOBILE_SRC}" "${MOBILE_OVERLAY}/src/golang.org/x/mobile"', xray_build)
+        self.assertIn('export GOPATH="${MOBILE_OVERLAY}:${ORIGINAL_GOPATH}"', xray_build)
+        self.assertIn("Java_org_kingvpn_xray_go_Seq_", xray_build)
+        self.assertIn("Java_go_Seq_", xray_build)
         self.assertIn("gomobile bind", xray_build)
         self.assertNotIn("github.com/sagernet/gomobile/cmd/gomobile@", xray_build)
 
         patch_plugin = (ROOT / "patch_plugin.py").read_text(encoding="utf-8")
         self.assertIn("import org.kingvpn.xray.libv2ray.", patch_plugin)
-        self.assertIn("java_imports_patched < 5", patch_plugin)
+        self.assertIn("def relocate_xray_java_imports(java_root):", patch_plugin)
+        self.assertIn("relocated_count < 5", patch_plugin)
+        self.assertIn("remaining_legacy", patch_plugin)
 
         singbox_build = (ROOT / "tools" / "build_singbox_android.sh").read_text(encoding="utf-8")
         self.assertIn('GOMOBILE_VERSION="v0.1.12"', singbox_build)
@@ -1463,8 +1470,13 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         destroy_end = service.index('private static String orEmpty', destroy_start)
         destroy = service[destroy_start:destroy_end]
         self.assertIn('synchronized (workerLock)', destroy)
-        self.assertIn('ex.execute(this::stopEverything)', destroy)
-        self.assertLess(destroy.index('ex.execute(this::stopEverything)'), destroy.index('ex.shutdown()'))
+        self.assertIn('finalWorker = worker;', destroy)
+        self.assertIn('worker = null;', destroy)
+        detach_end = destroy.index('boolean fallbackStop')
+        worker_lock_end = destroy.index('}', destroy.index('synchronized (workerLock)'))
+        self.assertLess(worker_lock_end, detach_end)
+        self.assertIn('finalWorker.execute(this::stopEverything)', destroy)
+        self.assertLess(destroy.index('finalWorker.execute(this::stopEverything)'), destroy.index('finalWorker.shutdown()'))
         self.assertIn('if (fallbackStop) runFallback(this::stopEverything);', destroy)
 
 
@@ -2025,8 +2037,15 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_v2ray_duration_ticker_starts_only_after_core_connects_and_stops_before_disconnect_broadcast(self):
         patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
-        self.assertIn('P1-36 cancel duration ticker before disconnect broadcast', patch)
-        self.assertIn('P1-36 remove late duration ticker cancellation', patch)
+        guard_start = patch.index('def ensure_disconnect_timer_cancellation(path):')
+        guard_end = patch.index('ensure_disconnect_timer_cancellation(core);', guard_start)
+        guard = patch[guard_start:guard_end]
+        self.assertIn('state_at = body.find(', guard)
+        self.assertIn('cancel_at = body.find(', guard)
+        self.assertIn('cancel_at < state_at', guard)
+        self.assertIn('countDownTimer = null;', guard)
+        self.assertIn('cannot safely locate disconnect publication anchor', guard)
+        self.assertIn('text.replace(anchor, patched, 1)', guard)
 
         start_patch = patch.index("'P1-27 start failure state and timer reset'")
         connected_patch = patch.index("'P1-34 verify native core running before connected'")
@@ -2042,15 +2061,6 @@ class KingVpnSourceGuardTests(unittest.TestCase):
                         connected_replacement.index('makeDurationTimer('))
         self.assertLess(connected_replacement.index('makeDurationTimer('),
                         connected_replacement.index('showNotification(v2rayConfig);'))
-
-        disconnect_start = patch.index("exact_replace(core, '''    private void sendDisconnectedBroadCast() {")
-        disconnect_end = patch.index("'P1-36 remove late duration ticker cancellation'", disconnect_start)
-        disconnect = patch[disconnect_start:disconnect_end]
-        disconnect_replacement_start = disconnect.index("''', '''") + len("''', '''")
-        disconnect_replacement = disconnect[disconnect_replacement_start:]
-        self.assertLess(disconnect_replacement.index('countDownTimer.cancel();'),
-                        disconnect_replacement.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_DISCONNECTED;'))
-        self.assertIn('countDownTimer = null;', disconnect_replacement)
 
 
     def test_v2ray_duration_timer_callbacks_are_serialized_and_identity_safe(self):
@@ -2082,7 +2092,7 @@ class KingVpnSourceGuardTests(unittest.TestCase):
 
     def test_v2ray_connection_and_disconnect_broadcast_share_one_lifecycle_lock(self):
         patch = (ROOT / 'patch_plugin.py').read_text(encoding='utf-8')
-        self.assertIn('P1-38 keep disconnect lock through broadcast', patch)
+        self.assertIn('P1-38: structurally verify', patch)
 
         connected_start = patch.index("'P1-34 verify native core running before connected'")
         connected_block_start = patch.rfind("exact_replace(core,", 0, connected_start)
@@ -2095,7 +2105,9 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertLess(connected_replacement.index('V2RAY_STATE = AppConfigs.V2RAY_STATES.V2RAY_CONNECTED;'),
                         connected_replacement.index('makeDurationTimer('))
 
-        self.assertIn("        }\n        }\n    }\n\n    private String createNotificationChannelID", patch)
+        self.assertIn("def ensure_disconnect_sync_closed(path):", patch)
+        self.assertIn("ensure_disconnect_sync_closed(core)", patch)
+        self.assertIn("method_source = src[method_open:next_member]", patch)
 
 
     def test_subscription_sheet_rechecks_context_after_async_work(self):
@@ -2745,6 +2757,42 @@ class KingVpnSourceGuardTests(unittest.TestCase):
         self.assertIn("addresses.any((address) => !KingSourceAddressPolicy.isPublic(address))", fetcher)
         self.assertNotIn("Socket.startConnect(uri.host, uri.port)", fetcher)
         self.assertNotIn("onBadCertificate", fetcher)
+
+
+
+    def test_xray_state_queries_share_native_mutation_publication_lock(self):
+        adapter = (ROOT / "android_src" / "KingXrayCoreAdapter.java").read_text(encoding="utf-8")
+        start = adapter.index("public boolean isRunning()")
+        end = adapter.index("If the lifecycle is UNCERTAIN", start)
+        query = adapter[start:end]
+        lock = query.index("publishLock.lock();")
+        guard = query.index("if (mutatingPending())")
+        query_lock = query.index("synchronized (queryLock)")
+        launch = query.index('launch(inFlightQuery, "king-xray-query");')
+        unlock = query.index("publishLock.unlock();")
+        await_result = query.index("return await(query, queryDeadlineMs);")
+        self.assertLess(lock, guard)
+        self.assertLess(guard, query_lock)
+        self.assertLess(query_lock, launch)
+        self.assertLess(launch, unlock)
+        self.assertLess(unlock, await_result)
+        self.assertIn("publishLock.lock();", adapter[adapter.index("public void stop()"):])
+        self.assertIn("pendingNative.get() == 0", adapter[adapter.index("public void stop()"):])
+
+
+
+    def test_xray_query_stop_race_has_executable_concurrency_regression(self):
+        harness = (ROOT / "tools" / "java_test" / "KingXrayConcurrencyCheck.java").read_text(encoding="utf-8")
+        stubs = (ROOT / "test" / "test_xray_core_adapter_java.py").read_text(encoding="utf-8")
+        self.assertIn("// S7: a state query admitted before stop must finish before native stop begins.", harness)
+        self.assertIn("S7 native stop must not begin while the earlier state query is in flight", harness)
+        self.assertIn("S7 state query and native stop never overlap", harness)
+        self.assertIn("public boolean isV2rayCoreRunning(){queryCalls++; enter(); try {", stubs)
+        self.assertIn("public volatile int inFlight, maxInFlight, queryCalls;", stubs)
+        self.assertIn("public volatile int stopCalls;", stubs)
+        workflow = (ROOT / ".github" / "workflows" / "xray-plugin-import-regression.yml").read_text(encoding="utf-8")
+        self.assertEqual(workflow.count('"tools/java_test/KingXrayConcurrencyCheck.java"'), 2)
+        self.assertEqual(workflow.count('"test/test_xray_core_adapter_java.py"'), 2)
 
 
 if __name__ == '__main__':

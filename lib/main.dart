@@ -998,6 +998,28 @@ int cpuInvalidSamples = 0;     // unavailable/invalid /proc reads; never counted
 int? ramRssKb;                 // VmRSS of this process (kB), null when unavailable. Not native heap.
 bool _procSampleBusy = false;  // single-flight: at most one sampler at a time
 
+// Native procfs telemetry is diagnostic-only; the existing CPU governor keeps its
+// established Dart sampler and thresholds. The native service remains opt-in.
+Map<String, dynamic> _nativeResourceSnapshot = <String, dynamic>{'available': false};
+DateTime _nativeResourceSnapshotFetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
+bool _nativeResourceSnapshotBusy = false;
+
+Future<void> _refreshOwnNativeResourceSnapshot() async {
+  if (!kOwnVpnService || _nativeResourceSnapshotBusy) return;
+  final now = DateTime.now();
+  if (now.difference(_nativeResourceSnapshotFetchedAt).inMilliseconds < 7500) return;
+  _nativeResourceSnapshotBusy = true;
+  try {
+    _nativeResourceSnapshot = await ownVpnResourceSnapshot();
+    _nativeResourceSnapshotFetchedAt = DateTime.now();
+  } catch (_) {
+    _nativeResourceSnapshot = <String, dynamic>{'available': false};
+    _nativeResourceSnapshotFetchedAt = DateTime.now();
+  } finally {
+    _nativeResourceSnapshotBusy = false;
+  }
+}
+
 void _markCpuInvalid() {
   cpuInvalidSamples++;
   _cpuPrevTicks = -1; // next valid sample is a fresh baseline; no delta across a gap
@@ -1010,6 +1032,7 @@ Future<void> _cpuTick() async {
   if (now.difference(_cpuPrevAt).inMilliseconds < 7500) return;
   _procSampleBusy = true;
   try {
+    await _refreshOwnNativeResourceSnapshot();
     final raw = await File('/proc/self/stat').readAsString();
     final sampledAt = DateTime.now();
     final ticks = parseProcStatTicks(raw);
@@ -16269,11 +16292,58 @@ ListTile( // KINGEXTRAS row
   // ERRLOGPATCH
   String _dbgSummary() {
     String yn(bool b) => b ? 'روشن' : 'خاموش';
+    final nativeCpu = _nativeResourceSnapshot['cpuPercent'];
+    // Prefer the canonical RAM RSS alias; retain compatibility with older native snapshots.
+    final nativeRss = _nativeResourceSnapshot['ramRssKb'] ??
+        _nativeResourceSnapshot['rssKb'];
+    final nativeThreads = _nativeResourceSnapshot['threadCount'];
+    final nativeOpenFds = _nativeResourceSnapshot['openFdCount'];
+    final nativeSockets = _nativeResourceSnapshot['socketFdCount'];
+    final appStorageAvailable = _nativeResourceSnapshot['appStorageAvailableBytes'];
+    final appStorageTotal = _nativeResourceSnapshot['appStorageTotalBytes'];
+    final nativeCpuValid = _nativeResourceSnapshot['available'] == true &&
+        _nativeResourceSnapshot['cpuValid'] == true &&
+        nativeCpu is num && nativeCpu.isFinite && nativeCpu >= 0;
+    final nativeRssValid = _nativeResourceSnapshot['available'] == true &&
+        (_nativeResourceSnapshot['ramRssValid'] == true ||
+            (_nativeResourceSnapshot['ramRssValid'] == null &&
+                _nativeResourceSnapshot['rssValid'] == true)) &&
+        nativeRss is num && nativeRss.isFinite && nativeRss >= 0;
+    final nativeThreadsValid = _nativeResourceSnapshot['available'] == true &&
+        _nativeResourceSnapshot['threadValid'] == true &&
+        nativeThreads is num && nativeThreads >= 0;
+    final nativeOpenFdsValid = _nativeResourceSnapshot['available'] == true &&
+        _nativeResourceSnapshot['openFdValid'] == true &&
+        nativeOpenFds is num && nativeOpenFds >= 0;
+    final nativeSocketsValid = _nativeResourceSnapshot['available'] == true &&
+        _nativeResourceSnapshot['socketFdValid'] == true &&
+        nativeSockets is num && nativeSockets >= 0;
+    final appStorageValid = _nativeResourceSnapshot['appStorageValid'] == true &&
+        appStorageAvailable is num && appStorageAvailable >= 0 &&
+        appStorageTotal is num && appStorageTotal >= 0;
+    String formatBytes(dynamic value) {
+      if (value is! num || !value.isFinite || value < 0) return 'نامعتبر';
+      final bytes = value.toDouble();
+      if (bytes >= 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+      if (bytes >= 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+      return '${bytes.round()} B';
+    }
+    final nativeResourceLine = !kOwnVpnService
+        ? 'منابع native: سرویس اختصاصی فعال نیست'
+        : 'منابع native: CPU ${nativeCpuValid ? '${nativeCpu.toStringAsFixed(1)}%' : 'نامعتبر'}'
+          ' • RSS ${nativeRssValid ? '${nativeRss.round()} KB' : 'نامعتبر'}'
+          ' • Threads ${nativeThreadsValid ? nativeThreads.round() : 'نامعتبر'}'
+          ' • FDs ${nativeOpenFdsValid ? nativeOpenFds.round() : 'نامعتبر'}'
+          ' • Sockets ${nativeSocketsValid ? nativeSockets.round() : 'نامعتبر'}'
+          ' • App storage ${appStorageValid ? '${formatBytes(appStorageAvailable)} / ${formatBytes(appStorageTotal)}' : 'نامعتبر'}'
+          ' • نمونه ${_nativeResourceSnapshotFetchedAt.millisecondsSinceEpoch == 0 ? 'ندارد' : '${DateTime.now().difference(_nativeResourceSnapshotFetchedAt).inSeconds}s پیش'}';
     return 'اتصال: ${yn(connected)} • مشغول: ${yn(busy)} • در حال جستجو: ${yn(searching)}\n'
         'جستجوی سریع: ${yn(fastDelay)} • تست همزمان: $fastWorkers • تایم‌اوت: ${delayTimeout.inSeconds}s\n'
         'تست سریع: $fastOk/$fastTested موفق • کل: $totalOk/$totalTested\n'
         'سالم: ${good.length} • در صف: ${pending.length} • لیست سیاه: ${failed.length}\n'
         'مصرف CPU برنامه: ${cpuPct.toStringAsFixed(0)}% (حالت $cpuHot • ۰=عادی ۱=کندتر ۲=متوقف)\n'
+        'RSS پردازه: ${ramRssKb == null ? '-' : '$ramRssKb KB'} • نمونه نامعتبر CPU: $cpuInvalidSamples\n'
+        '$nativeResourceLine\n'
         'وضعیت هسته: ${lastState.isEmpty ? '-' : lastState}\n'
         'آخرین خطای شروع: ${lastFail.isEmpty ? '-' : lastFail}\n'
         'تونل ساخته نشد: $tunFailRun • پورت باز نشد: $portFailRun • تست بی‌صدا: ${yn(!viaVpn)}\n'

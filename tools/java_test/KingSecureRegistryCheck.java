@@ -131,6 +131,17 @@ public final class KingSecureRegistryCheck {
         addAndSave(s1, "two.example");
         check(s1.status() == KingSecureRegistryStore.Status.READY, "saved store is READY");
         check(!anyFileContains(d1, "one.example") && !anyFileContains(d1, UUID), "no plaintext on disk after save");
+        // Simulate process death after the previous target was moved to the atomic backup.
+        File interruptedTarget = new File(d1, "registry.enc");
+        File interruptedBackup = new File(d1, "registry.enc.bak");
+        check(interruptedTarget.renameTo(interruptedBackup), "simulate interrupted atomic replacement");
+        KingSecureRegistryStore recovered = open(d1, a, new File(d1, "legacy.txt"));
+        check(recovered.status() == KingSecureRegistryStore.Status.READY
+                        && recovered.registry().stats().total == 2,
+                "startup restores an interrupted replacement before treating storage as empty");
+        check(interruptedTarget.isFile() && !interruptedBackup.exists(),
+                "startup recovery restores the encrypted target and retires the backup");
+
         KingSecureRegistryStore r1 = open(d1, a, new File(d1, "legacy.txt"));
         check(r1.status() == KingSecureRegistryStore.Status.READY && r1.registry().stats().total == 2,
                 "reopen restores both records");
@@ -232,6 +243,16 @@ public final class KingSecureRegistryCheck {
         }
         check(failed, "rotation to a bad key fails");
         check(Arrays.equals(before, bytes(new File(d7, "registry.enc"))), "failed rotation leaves the old copy untouched");
+        KingKeyProvider nonAes = new TestKey(new SecretKeySpec(new byte[32], "HmacSHA256"));
+        boolean nonAesFailed = false;
+        try {
+            rot.rotate(nonAes);
+        } catch (KingStorageException expected) {
+            nonAesFailed = true;
+        }
+        check(nonAesFailed, "rotation rejects non-AES key material");
+        check(Arrays.equals(before, bytes(new File(d7, "registry.enc"))),
+                "non-AES rotation leaves the previous encrypted copy untouched");
         check(!new File(d7, "registry.enc.rotate").exists(), "failed rotation leaves no staged copy");
         check(open(d7, a, new File(d7, "none.txt")).registry().stats().total == 2, "old key still works after failed rotation");
 
