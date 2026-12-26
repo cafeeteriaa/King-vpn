@@ -80,10 +80,10 @@ public final class KingProcessTelemetry {
         // A clock regression or duplicate timestamp cannot produce a meaningful rate.
         // Keep the last good baseline: accepting an older timestamp would rewind it and
         // poison the next CPU delta even after the clock becomes monotonic again.
-        if (previousAtMs > 0L && nowMs > 0L && nowMs <= previousAtMs) {
+        if (previousAtMs > 0L && nowMs <= previousAtMs) {
             // Concurrent callers can capture elapsedRealtime before entering this synchronized method.
             // A stale caller receives invalid data but cannot replace the newest published snapshot.
-            return invalidSnapshot(nowMs);
+            return invalidSnapshot(Math.max(0L, nowMs));
         }
         if (reader == null || nowMs <= 0L) {
             latest = invalidSnapshot(Math.max(0L, nowMs));

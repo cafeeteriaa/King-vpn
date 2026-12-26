@@ -62,6 +62,9 @@ public final class KingProcessTelemetryCheck {
         check(regressed.cpuPercent == KingProcStats.INVALID, "clock regression invalidates current sample");
         check(regressed.cpuIntervalMs == KingProcStats.INVALID, "clock regression invalidates interval evidence");
         check(telemetry.latest() == second, "stale sample cannot replace newest published snapshot");
+        KingProcessTelemetry.Snapshot zeroTime = telemetry.sample(f, 0L, 100L);
+        check(zeroTime.cpuPercent == KingProcStats.INVALID && telemetry.latest() == second,
+                "zero timestamp cannot roll back a valid published snapshot");
         f.files.put("/proc/self/stat", stat(260, 90));
         KingProcessTelemetry.Snapshot recovered = telemetry.sample(f, 3000L, 100L);
         check(Math.abs(recovered.cpuPercent - 100.0) < 0.0001,
