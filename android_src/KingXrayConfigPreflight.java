@@ -386,7 +386,7 @@ public final class KingXrayConfigPreflight {
             }
             for (String field : new String[] {"refresh", "concurrency"}) {
                 Object value = allocate.get(field);
-                if (value != null && !(value instanceof Number)) {
+                if (allocate.containsKey(field) && !(value instanceof Number)) {
                     return prefix + "allocate." + field + " must be a number";
                 }
             }
@@ -413,7 +413,7 @@ public final class KingXrayConfigPreflight {
             }
             for (String field : new String[] {"concurrency", "xudpConcurrency"}) {
                 Object value = mux.get(field);
-                if (value != null && !(value instanceof Number)) {
+                if (mux.containsKey(field) && !(value instanceof Number)) {
                     return prefix + "mux." + field + " must be a number";
                 }
             }
@@ -492,11 +492,11 @@ public final class KingXrayConfigPreflight {
         }
         if ("realitySettings".equals(name)) {
             Object xver = option.get("xver");
-            if (xver != null && !isIntegerInRange(xver, 0L, 255L)) {
+            if (option.containsKey("xver") && !isIntegerInRange(xver, 0L, 255L)) {
                 return prefix + "xver must be an integer from 0 to 255";
             }
             Object maxTimeDiff = option.get("maxTimeDiff");
-            if (maxTimeDiff != null && !isNonNegativeNumber(maxTimeDiff)) {
+            if (option.containsKey("maxTimeDiff") && !isNonNegativeNumber(maxTimeDiff)) {
                 return prefix + "maxTimeDiff must be a non-negative number";
             }
         }
@@ -533,7 +533,7 @@ public final class KingXrayConfigPreflight {
             }
         }
         Object port = endpoint.get("port");
-        if (port != null) {
+        if (endpoint.containsKey("port")) {
             if (!(port instanceof Number)) {
                 return "Xray " + section + "[" + entry + "].settings." + field
                         + "[" + item + "].port must be a number";

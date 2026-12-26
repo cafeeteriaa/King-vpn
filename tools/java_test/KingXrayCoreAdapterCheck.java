@@ -161,6 +161,16 @@ public final class KingXrayCoreAdapterCheck {
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":\"1\"}}}]}").isEmpty(),
                 "Xray preflight rejects non-numeric REALITY xver");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":1.5}}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"tcp\",\"realitySettings\":{\"xver\":null}}}]}").isEmpty(),
+                "Xray preflight rejects explicitly null REALITY xver");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"tcp\",\"realitySettings\":{\"maxTimeDiff\":null}}}]}").isEmpty(),
+                "Xray preflight rejects explicitly null REALITY maxTimeDiff");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{},\"allocate\":{\"refresh\":null}}]}").isEmpty(),
+                "Xray preflight rejects explicitly null inbound allocation refresh");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"mux\":{\"concurrency\":null}}]}").isEmpty(),
+                "Xray preflight rejects explicitly null mux concurrency");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"example.com\",\"port\":null,\"users\":[]}]}}]}").isEmpty(),
+                "Xray preflight rejects explicitly null endpoint port");
                 "Xray preflight rejects fractional REALITY xver");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":256}}}]}").isEmpty(),
                 "Xray preflight rejects out-of-range REALITY xver");
