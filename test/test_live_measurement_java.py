@@ -34,7 +34,7 @@ class LiveMeasurementJavaTest(unittest.TestCase):
                  "com.kingvpn.king_vpn.KingLiveMeasurementCheck"],
                 capture_output=True, text=True, timeout=240)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertIn("KingLiveMeasurementCheck OK", run.stdout)
+            self.assertIn("OK KingLiveMeasurementCheck", run.stdout)
 
 
 if __name__ == "__main__":
