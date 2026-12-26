@@ -320,6 +320,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an explicitly null TCP header type");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"none\"}}}}]}")),
                 "Xray preflight accepts a valid TCP header type");
+        check(!KingXrayConfigPreflight.validate("{\"api\":{\"tag\":null,\"services\":[\"StatsService\"]}}").isEmpty(),
+                "Xray preflight rejects explicitly null API tag");
+        check(!KingXrayConfigPreflight.validate("{\"api\":{\"tag\":\"api\",\"services\":[42]}}").isEmpty(),
+                "Xray preflight rejects non-string API service names");
+        check("".equals(KingXrayConfigPreflight.validate("{\"api\":{\"tag\":\"api\",\"services\":[\"StatsService\",\"HandlerService\"]}}")),
+                "Xray preflight accepts valid API service declarations");
         check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":null}}").isEmpty(),
                 "Xray preflight rejects an explicitly null DNS servers list");
         check(!KingXrayConfigPreflight.validate("{\"dns\":{\"hosts\":null}}").isEmpty(),

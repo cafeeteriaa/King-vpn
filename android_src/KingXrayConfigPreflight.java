@@ -308,7 +308,16 @@ public final class KingXrayConfigPreflight {
                         }
                     }
                 }
-            } else if ("dns".equals(section)) {
+            } else if ("api".equals(section)) {
+                Map<?, ?> api = (Map<?, ?>) value;
+                if (api.containsKey("tag") && !(api.get("tag") instanceof String)) {
+                    return "Xray api.tag must be a string";
+                }
+                if (api.containsKey("services") && !isStringList(api.get("services"))) {
+                    return "Xray api.services must be an array of strings";
+                }
+            }
+            if ("dns".equals(section)) {
                 Map<?, ?> dns = (Map<?, ?>) value;
                 for (String field : new String[] {"clientIp", "queryStrategy", "tag"}) {
                     if (dns.containsKey(field) && !(dns.get(field) instanceof String)) {
