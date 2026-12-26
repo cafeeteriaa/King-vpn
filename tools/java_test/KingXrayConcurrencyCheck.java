@@ -136,6 +136,34 @@ public final class KingXrayConcurrencyCheck {
                 check(!m.running, "native stopped after S4");
         check("STOPPED".equals(a4.lifecycleState()), "S4 final state STOPPED");
 
+        // Concurrent read-only state requests share one native query worker.
+        reset(m, 0, 0);
+        m.queryDelayMs = 180L;
+        KingXrayCoreAdapter coalesced = newAdapter(service, listener);
+        coalesced.wireOnce();
+        final int queryCallsBefore = m.queryCalls;
+        final AtomicInteger querySuccesses = new AtomicInteger();
+        CountDownLatch queryGo = new CountDownLatch(1);
+        List<Thread> queryThreads = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            Thread t = new Thread(() -> {
+                try { queryGo.await(); } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt(); return;
+                }
+                try { if (!coalesced.isRunning()) querySuccesses.incrementAndGet(); }
+                catch (RuntimeException failure) { throw new AssertionError("coalesced query failed", failure); }
+            });
+            queryThreads.add(t);
+            t.start();
+        }
+        queryGo.countDown();
+        joinAll(queryThreads);
+        check(querySuccesses.get() == 6, "all concurrent readers receive the shared stopped-state result");
+        check(m.queryCalls - queryCallsBefore == 1, "concurrent state readers launch exactly one native query");
+        check(((Long) coalesced.runtimeSnapshot().get("coalescedStateQueries")) == 5L,
+                "five overlapping readers are recorded as coalesced state queries");
+        m.queryDelayMs = 0L;
+
         // S5: UNCERTAIN from a failed stop; concurrent starts must all be refused until evidence arrives.
         reset(m, 0, 0);
         KingXrayCoreAdapter a5 = newAdapter(service, listener);

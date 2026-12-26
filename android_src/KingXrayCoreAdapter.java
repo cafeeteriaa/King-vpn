@@ -78,6 +78,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final java.util.concurrent.atomic.AtomicLong queryTimeouts = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong queryFailures = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong queryAdmissionRejections = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong coalescedStateQueries = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong startTimeouts = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong stopTimeouts = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeStartFailures = new java.util.concurrent.atomic.AtomicLong();
@@ -265,6 +266,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("queryTimeouts", queryTimeouts.get());
         out.put("queryFailures", queryFailures.get());
         out.put("queryAdmissionRejections", queryAdmissionRejections.get());
+        out.put("coalescedStateQueries", coalescedStateQueries.get());
         out.put("startTimeouts", startTimeouts.get());
         out.put("stopTimeouts", stopTimeouts.get());
         out.put("nativeStartFailures", nativeStartFailures.get());
@@ -424,6 +426,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                         @Override public boolean call() { return manager.isV2rayCoreRunning(); }
                     });
                     launch(inFlightQuery, "king-xray-query");
+                } else {
+                    incrementSaturated(coalescedStateQueries);
                 }
                 query = inFlightQuery;
             }
