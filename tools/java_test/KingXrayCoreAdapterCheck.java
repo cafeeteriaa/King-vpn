@@ -172,6 +172,14 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an explicitly null routing balancers list");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":null}}").isEmpty(),
                 "Xray preflight rejects an explicitly null routing rules list");
+        check(!KingXrayConfigPreflight.validate("{\\\"routing\\\":{\\\"balancers\\\":[{\\\"strategy\\\":null}]}}").isEmpty(),
+                "Xray preflight rejects explicitly null balancer strategy");
+        check(!KingXrayConfigPreflight.validate("{\\\"routing\\\":{\\\"balancers\\\":[{\\\"strategy\\\":{\\\"type\\\":42}}]}}").isEmpty(),
+                "Xray preflight rejects non-string balancer strategy type");
+        check(!KingXrayConfigPreflight.validate("{\\\"routing\\\":{\\\"balancers\\\":[{\\\"strategy\\\":{\\\"settings\\\":null}}]}}").isEmpty(),
+                "Xray preflight rejects explicitly null balancer strategy settings");
+        check("".equals(KingXrayConfigPreflight.validate("{\\\"routing\\\":{\\\"balancers\\\":[{\\\"tag\\\":\\\"auto\\\",\\\"selector\\\":[\\\"proxy\\\"],\\\"strategy\\\":{\\\"type\\\":\\\"leastPing\\\",\\\"settings\\\":{}}}]}}")),
+                "Xray preflight accepts typed balancer strategy and settings");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"selector\":\"proxy\"}]}}").isEmpty(),
                 "Xray preflight rejects a scalar balancer selector");
         check(!KingXrayConfigPreflight.validate("{\"dns\":{\"disableCache\":\"yes\"}}").isEmpty(),

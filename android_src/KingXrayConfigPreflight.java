@@ -222,9 +222,21 @@ public final class KingXrayConfigPreflight {
                         if (balancer.containsKey("selector") && !isStringList(balancer.get("selector"))) {
                             return "Xray routing.balancers[" + i + "].selector must be an array of strings";
                         }
-                        if (balancer.containsKey("strategy")
-                                && !(balancer.get("strategy") instanceof Map)) {
-                            return "Xray routing.balancers[" + i + "].strategy must be an object";
+                        if (balancer.containsKey("strategy")) {
+                            Object strategyValue = balancer.get("strategy");
+                            if (!(strategyValue instanceof Map)) {
+                                return "Xray routing.balancers[" + i + "].strategy must be an object";
+                            }
+                            Map<?, ?> strategy = (Map<?, ?>) strategyValue;
+                            if (strategy.containsKey("type")
+                                    && (!(strategy.get("type") instanceof String)
+                                        || ((String) strategy.get("type")).trim().isEmpty())) {
+                                return "Xray routing.balancers[" + i + "].strategy.type must be a non-empty string";
+                            }
+                            if (strategy.containsKey("settings")
+                                    && !(strategy.get("settings") instanceof Map)) {
+                                return "Xray routing.balancers[" + i + "].strategy.settings must be an object";
+                            }
                         }
                     }
                 }
