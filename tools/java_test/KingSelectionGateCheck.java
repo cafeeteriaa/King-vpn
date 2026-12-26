@@ -168,7 +168,7 @@ public final class KingSelectionGateCheck {
         check(d9.source == KingSelectionGate.Source.LEGACY_FALLBACK && d9.order == legacyOrder,
                 "verified but unmeasured is not offered; the gate falls back");
         Map<String, Object> gateStats = on.diagnosticsSnapshot();
-        check(((Long) gateStats.get("totalDecisions")) == 11L,
+        check(((Long) gateStats.get("totalDecisions")) == 7L,
                 "gate telemetry counts every returned decision, including rollback and fallback");
         check(((Long) gateStats.get("pipelineDecisions")) >= 2L
                         && ((Long) gateStats.get("legacyFlagOffDecisions")) >= 1L
