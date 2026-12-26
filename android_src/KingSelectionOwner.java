@@ -26,6 +26,11 @@ public final class KingSelectionOwner {
     /** Registry page size used by the pipeline scan. */
     public static final int SCAN_BATCH = 500;
 
+    /** Bound parser allocation before constructing the in-memory JSON tree. */
+    public static final int MAX_INGEST_PAYLOAD_BYTES = 16 * 1024 * 1024;
+    /** Keep one ingest transaction within the registry's resource cardinality. */
+    public static final int MAX_INGEST_ITEMS = KingResourceRegistry.MAX_RESOURCES;
+
     public static final class IngestResult {
         public final int accepted;
         public final int merged;
@@ -85,9 +90,19 @@ public final class KingSelectionOwner {
         if (payloadJson == null || payloadJson.isEmpty()) {
             return new IngestResult(0, 0, 0, new ArrayList<String>());
         }
+        // Reject oversized input before the recursive object graph is allocated.
+        // String.length is a cheap lower bound; UTF-8 bytes enforce the actual
+        // transport/storage budget for non-ASCII payloads as well.
+        if (payloadJson.length() > MAX_INGEST_PAYLOAD_BYTES ||
+                payloadJson.getBytes(StandardCharsets.UTF_8).length > MAX_INGEST_PAYLOAD_BYTES) {
+            throw new IllegalArgumentException("payload exceeds maximum ingest size");
+        }
         Object parsed = KingJsonParser.parse(payloadJson); // throws IllegalArgumentException: nothing changed yet
         if (!(parsed instanceof List)) throw new IllegalArgumentException("payload must be a json list");
         List<?> items = (List<?>) parsed;
+        if (items.size() > MAX_INGEST_ITEMS) {
+            throw new IllegalArgumentException("payload exceeds maximum ingest item count");
+        }
         List<String> configs = new ArrayList<>(items.size());
         List<String> cores = new ArrayList<>(items.size());
         List<KingResourceRegistry.Kind> kinds = new ArrayList<>(items.size());

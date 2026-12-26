@@ -73,6 +73,19 @@ public final class KingSelectionOwnerCheck {
         long rev0 = o0.registry().revision();
         expectIae(() -> o0.ingest("[{\"config\":", "xray", NOW), "malformed json");
         check(o0.registry().revision() == rev0, "malformed json leaves registry unchanged");
+
+        // Oversized input is rejected before JSON parsing or registry mutation.
+        String oversizedPayload = "[" + " ".repeat(KingSelectionOwner.MAX_INGEST_PAYLOAD_BYTES) + "]";
+        expectIae(() -> o0.ingest(oversizedPayload, "xray", NOW), "oversized ingest payload");
+        check(o0.registry().revision() == rev0, "oversized payload leaves registry unchanged");
+        StringBuilder tooManyItems = new StringBuilder("[");
+        for (int i = 0; i <= KingSelectionOwner.MAX_INGEST_ITEMS; i++) {
+            if (i > 0) tooManyItems.append(',');
+            tooManyItems.append("{}");
+        }
+        tooManyItems.append(']');
+        expectIae(() -> o0.ingest(tooManyItems.toString(), "xray", NOW), "oversized ingest item count");
+        check(o0.registry().revision() == rev0, "oversized item list leaves registry unchanged");
         expectIae(() -> o0.ingest("{\"config\":\"x\"}", "xray", NOW), "non-list payload");
         check(o0.registry().revision() == rev0, "non-list payload leaves registry unchanged");
         String valid = wrap(vlessOut("p1", "a.example"));
