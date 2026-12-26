@@ -3403,7 +3403,16 @@ class KingConfigTransformationProfile {
       errors.add('outboundAdditions must be a list of objects');
     }
     try {
-      jsonEncode(value);
+      final encodedProfile = jsonEncode(value);
+      // A profile is user-controlled persisted input. Bound its serialized
+      // representation as well as individual collections before cloning it.
+      const maximumEncodedCharacters = 8 * 1024 * 1024;
+      if (encodedProfile.length > maximumEncodedCharacters) {
+        errors.add(
+          'profile exceeds the maximum serialized size of '
+          '${maximumEncodedCharacters} characters',
+        );
+      }
     } catch (_) {
       errors.add('profile contains a non-JSON value');
     }

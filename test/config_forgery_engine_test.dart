@@ -3694,6 +3694,17 @@ void main() {
       );
     });
 
+    test('rejects profiles whose serialized representation exceeds the safety bound', () {
+      final oversized = <String, dynamic>{
+        'host': 'a' * (8 * 1024 * 1024 + 1),
+      };
+      final errors = KingConfigTransformationProfile.validationErrors(oversized);
+      expect(
+        errors.any((error) => error.contains('maximum serialized size')),
+        isTrue,
+      );
+    });
+
     test('bounds list validation before scanning oversized persisted values', () {
       final oversized = <String, dynamic>{
         'ipPool': List<dynamic>.generate(2049, (index) => index),
