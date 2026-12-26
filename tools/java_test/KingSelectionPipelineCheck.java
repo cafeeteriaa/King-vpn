@@ -121,6 +121,14 @@ public final class KingSelectionPipelineCheck {
                 "expired cache entries are evicted and counted during housekeeping");
         check(((Integer) p.diagnosticsSnapshot().get("cacheEntries")) <= 16,
                 "cache housekeeping preserves the hard LRU entry bound");
+        KingSelectionPipeline clockRollbackCache = new KingSelectionPipeline(new KingResourceRegistry(),
+                new KingEvidenceRepository());
+        check(clockRollbackCache.run("xray", 10, NOW + 100, null).status.equals("EMPTY"),
+                "clock rollback fixture populates an empty-result cache entry");
+        KingSelectionPipeline.Result afterClockRollback = clockRollbackCache.run("xray", 10, NOW + 99, null);
+        check(afterClockRollback.status.equals("EMPTY") && !afterClockRollback.fromCache
+                        && ((Long) clockRollbackCache.diagnosticsSnapshot().get("cacheExpiredEvictions")) == 1L,
+                "monotonic clock regression evicts future-dated cache entries instead of reusing them");
 
         // Cancellation: a cancelled run reports CANCELLED with nothing, and is never cached.
         KingSelectionPipeline.Result c1 = p.run("xray", 400, NOW + 1, () -> true);
