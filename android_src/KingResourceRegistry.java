@@ -235,7 +235,7 @@ public final class KingResourceRegistry {
     private void put(Entry e) {
         Entry old = byId.put(e.id, e);
         if (old != null) totalRawBytes -= rawBytes(old);
-        totalRawBytes += rawBytes(e);
+        totalRawBytes = saturatedAddNonNegative(totalRawBytes, rawBytes(e));
         bumpRevision();
     }
 
@@ -253,6 +253,12 @@ public final class KingResourceRegistry {
         if (value == 0L || count == 0) return 0L;
         return value > Long.MAX_VALUE / (long) count
                 ? Long.MAX_VALUE : value * (long) count;
+    }
+
+    /** Adds non-negative accounting values without wrapping into available capacity. */
+    static long saturatedAddNonNegative(long left, long right) {
+        if (left < 0L || right < 0L) return Long.MAX_VALUE;
+        return left > Long.MAX_VALUE - right ? Long.MAX_VALUE : left + right;
     }
 
     private boolean wouldExceed(long extraBytes) {
@@ -321,7 +327,7 @@ public final class KingResourceRegistry {
                         && totalRawBytes - reclaimBytes + requiredBytes <= MAX_RAW_BYTES) break;
                 evictionIds.add(candidate.id);
                 reclaimSlots++;
-                reclaimBytes += rawBytes(candidate);
+                reclaimBytes = saturatedAddNonNegative(reclaimBytes, rawBytes(candidate));
             }
             if (byId.size() - reclaimSlots + requiredSlots > MAX_RESOURCES
                     || totalRawBytes - reclaimBytes + requiredBytes > MAX_RAW_BYTES) {

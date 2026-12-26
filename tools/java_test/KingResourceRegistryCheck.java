@@ -118,6 +118,13 @@ public final class KingResourceRegistryCheck {
         check(KingResourceRegistry.saturatedMultiplyNonNegative(-1L, 2) == Long.MAX_VALUE,
                 "invalid negative capacity operands fail closed");
 
+        check(KingResourceRegistry.saturatedAddNonNegative(10L, 20L) == 30L,
+                "resource byte accounting preserves ordinary addition");
+        check(KingResourceRegistry.saturatedAddNonNegative(Long.MAX_VALUE - 2L, 3L) == Long.MAX_VALUE,
+                "resource byte accounting saturates instead of overflowing");
+        check(KingResourceRegistry.saturatedAddNonNegative(-1L, 1L) == Long.MAX_VALUE,
+                "negative byte accounting state fails closed");
+
         // Add: one resource per compatible core; invalid input creates nothing.
         KingResourceRegistry.AddResult add = r.add(VLESS_A, null, KingResourceRegistry.Kind.ONLINE, "src1", NOW);
         check(add.status == KingResourceRegistry.AddStatus.ADDED && add.resourceIds.size() == 2, "vless adds two core records");
