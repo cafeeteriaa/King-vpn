@@ -40,6 +40,11 @@ public final class KingEvidenceBudgetCheck {
     }
 
     public static void main(String[] args) {
+        check(KingStageBudget.saturatingIncrement(Integer.MAX_VALUE) == Integer.MAX_VALUE,
+                "refusal telemetry saturates instead of overflowing");
+        check(KingStageBudget.saturatingIncrement(Integer.MAX_VALUE - 1) == Integer.MAX_VALUE,
+                "refusal telemetry reaches its maximum exactly");
+
         // Legacy: no budget at all behaves exactly as before.
         KingResourceRegistry r0 = registryWithThreeProxies();
         KingSelectionPipeline.Result legacy =

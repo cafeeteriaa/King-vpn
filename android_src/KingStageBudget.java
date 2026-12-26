@@ -44,6 +44,11 @@ public final class KingStageBudget {
         }
     }
 
+    /** Saturating diagnostic counter: repeated refusals can never wrap into a negative value. */
+    static int saturatingIncrement(int value) {
+        return value == Integer.MAX_VALUE ? Integer.MAX_VALUE : value + 1;
+    }
+
     private void set(Stage s, int limit) {
         if (limit < 1 || limit > MAX_LIMIT) throw new IllegalArgumentException("stage limit 1.." + MAX_LIMIT);
         limits.put(s, limit);
@@ -54,7 +59,7 @@ public final class KingStageBudget {
         if (stage == null || n < 0) throw new IllegalArgumentException("stage and non-negative amount are required");
         int current = used.get(stage);
         if ((long) current + n > limits.get(stage)) {
-            refused.put(stage, refused.get(stage) + 1);
+            refused.put(stage, saturatingIncrement(refused.get(stage)));
             return false;
         }
         used.put(stage, current + n);
