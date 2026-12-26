@@ -280,8 +280,8 @@ public final class KingXrayConfigPreflight {
                         if (domainValues instanceof List) {
                             List<?> domains = (List<?>) domainValues;
                             for (int domain = 0; domain < domains.size(); domain++) {
-                                String value = (String) domains.get(domain);
-                                if (value.trim().isEmpty()) {
+                                String domainValue = (String) domains.get(domain);
+                                if (domainValue.trim().isEmpty()) {
                                     return "Xray routing.rules[" + i + "].domain[" + domain
                                             + "] must not be empty";
                                 }
