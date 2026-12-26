@@ -3705,8 +3705,8 @@ void main() {
         {'tcpKeepAliveInterval': 86401},
         {'tcpKeepAliveIdle': -1},
         {'tcpWindowClamp': 0},
-        {'endpointAddress': 'edge.example.com\\r\\nInjected: yes'},
-        {'wsPath': '/tunnel\\u0000suffix'},
+        {'endpointAddress': 'edge.example.com${String.fromCharCodes([13, 10])}Injected: yes'},
+        {'wsPath': '/tunnel${String.fromCharCodes([0])}suffix'},
       ];
       for (final profile in invalidProfiles) {
         expect(

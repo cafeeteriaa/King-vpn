@@ -3351,8 +3351,9 @@ class KingConfigTransformationProfile {
       'wsPath', 'ipRangeCursor',
     ]) {
       final raw = value[key];
-      if (raw is String && (raw.contains('\\r') || raw.contains('\\n') ||
-          raw.contains('\\u0000'))) {
+      if (raw is String && raw.codeUnits.any(
+        (unit) => unit == 0 || unit == 10 || unit == 13,
+      )) {
         errors.add('$key contains a forbidden control character');
       }
     }
