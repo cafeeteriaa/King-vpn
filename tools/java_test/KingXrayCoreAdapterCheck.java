@@ -861,6 +861,18 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts populated TCP HTTP request and response headers");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"extra\":{\"headers\":[\"x-forwarded-for\"],\"enabled\":true}}}}]}")),
                 "Xray preflight preserves object-valued TCP extension data");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vless\",\"settings\":{\"clients\":[{\"id\":\"client\",\"flow\":7}]}}]}").isEmpty(),
+                "Xray preflight rejects non-string VLESS client flow values");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"client\",\"level\":4294967296}]}}]}").isEmpty(),
+                "Xray preflight rejects VMess user levels above uint32 range");
+        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"client\",\"level\":4294967295,\"alterId\":65535}]}}]}")),
+                "Xray preflight accepts maximum uint32 level and uint16 alterId boundaries");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":0}]}}]}").isEmpty(),
+                "Xray preflight rejects endpoint port zero");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":1}]}}]}")),
+                "Xray preflight accepts minimum valid endpoint port");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":65535}]}}]}")),
+                "Xray preflight accepts maximum valid endpoint port");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
