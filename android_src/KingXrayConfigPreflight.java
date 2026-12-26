@@ -50,6 +50,9 @@ public final class KingXrayConfigPreflight {
                         return "Xray " + section + "[" + i + "].protocol must be a non-empty string";
                     }
                     Object settingsValue = entry.get("settings");
+                    if (entry.containsKey("settings") && !(settingsValue instanceof Map)) {
+                        return "Xray " + section + "[" + i + "].settings must be an object";
+                    }
                     if (settingsValue instanceof Map) {
                         String protocolName = ((String) protocol).trim().toLowerCase(java.util.Locale.ROOT);
                         Map<?, ?> settings = (Map<?, ?>) settingsValue;

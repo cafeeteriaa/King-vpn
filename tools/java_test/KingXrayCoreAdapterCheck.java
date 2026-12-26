@@ -362,6 +362,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects non-object DNS hosts");
         check("".equals(KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[\"1.1.1.1\",{\"address\":\"https+local://dns.google/dns-query\"}],\"hosts\":{\"example.com\":[\"192.0.2.1\"]}},\"routing\":{\"rules\":[{\"type\":\"field\",\"domain\":[\"domain:example.com\"],\"outboundTag\":\"proxy\"}]}}")),
                 "Xray preflight accepts valid DNS objects and routing match lists");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":null}]}").isEmpty(),
+                "Xray preflight rejects explicitly null inbound settings");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":[]}]}").isEmpty(),
+                "Xray preflight rejects non-object outbound settings");
+        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{}}],\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{}}]}")),
+                "Xray preflight accepts object-shaped inbound and outbound settings");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"tag\":\"direct\",\"settings\":{}}],\"futureExtension\":{\"enabled\":true}}")),
                 "Xray preflight preserves valid entries and unknown extension fields");
         check(!KingXrayConfigPreflight.validate("{bad json}").isEmpty(),
