@@ -477,6 +477,19 @@ public final class KingXrayConfigPreflight {
                             return "Xray dns.hosts." + host.getKey()
                                     + " must be a string or an array of strings";
                         }
+                        if (addresses instanceof String
+                                && ((String) addresses).trim().isEmpty()) {
+                            return "Xray dns.hosts." + host.getKey() + " must not be empty";
+                        }
+                        if (addresses instanceof List) {
+                            List<?> values = (List<?>) addresses;
+                            for (int address = 0; address < values.size(); address++) {
+                                if (((String) values.get(address)).trim().isEmpty()) {
+                                    return "Xray dns.hosts." + host.getKey() + "[" + address
+                                            + "] must not be empty";
+                                }
+                            }
+                        }
                     }
                 }
             }
