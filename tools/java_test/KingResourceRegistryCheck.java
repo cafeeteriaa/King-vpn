@@ -111,6 +111,13 @@ public final class KingResourceRegistryCheck {
         check(saturatedRevision.revision() == Long.MAX_VALUE,
                 "registry revision saturates instead of wrapping");
 
+        check(KingResourceRegistry.saturatedMultiplyNonNegative(7L, 3) == 21L,
+                "capacity byte multiplication preserves ordinary totals");
+        check(KingResourceRegistry.saturatedMultiplyNonNegative(Long.MAX_VALUE, 2) == Long.MAX_VALUE,
+                "capacity byte multiplication saturates instead of wrapping negative");
+        check(KingResourceRegistry.saturatedMultiplyNonNegative(-1L, 2) == Long.MAX_VALUE,
+                "invalid negative capacity operands fail closed");
+
         // Add: one resource per compatible core; invalid input creates nothing.
         KingResourceRegistry.AddResult add = r.add(VLESS_A, null, KingResourceRegistry.Kind.ONLINE, "src1", NOW);
         check(add.status == KingResourceRegistry.AddStatus.ADDED && add.resourceIds.size() == 2, "vless adds two core records");

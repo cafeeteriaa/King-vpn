@@ -247,6 +247,14 @@ public final class KingResourceRegistry {
         }
     }
 
+    /** Multiplies non-negative byte counts without allowing overflow to bypass capacity checks. */
+    static long saturatedMultiplyNonNegative(long value, int count) {
+        if (value < 0L || count < 0) return Long.MAX_VALUE;
+        if (value == 0L || count == 0) return 0L;
+        return value > Long.MAX_VALUE / (long) count
+                ? Long.MAX_VALUE : value * (long) count;
+    }
+
     private boolean wouldExceed(long extraBytes) {
         if (extraBytes < 0L || totalRawBytes < 0L || totalRawBytes > MAX_RAW_BYTES) return true;
         return byId.size() >= MAX_RESOURCES || extraBytes > MAX_RAW_BYTES - totalRawBytes;
@@ -295,7 +303,7 @@ public final class KingResourceRegistry {
             if (byId.containsKey(id)) duplicateCount++;
             else missingCores.add(core);
         }
-        long requiredBytes = rawLen * (long) missingCores.size();
+        long requiredBytes = saturatedMultiplyNonNegative(rawLen, missingCores.size());
         int requiredSlots = missingCores.size();
         List<String> evictionIds = new ArrayList<>();
         int reclaimSlots = 0;
