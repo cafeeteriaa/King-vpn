@@ -778,7 +778,8 @@ public final class KingXrayConfigPreflight {
                     }
                     if (message.containsKey("path") && !isStringList(message.get("path"))) {
                         return prefix + "header." + messageName + ".path must be an array of strings";
-                    }                    if (message.get("path") instanceof List) {
+                    }
+                    if (message.get("path") instanceof List) {
                         List<?> paths = (List<?>) message.get("path");
                         for (int item = 0; item < paths.size(); item++) {
                             if (((String) paths.get(item)).trim().isEmpty()) {

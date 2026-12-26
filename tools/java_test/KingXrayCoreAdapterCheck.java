@@ -853,6 +853,14 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts populated TLS pinned peer certificate fingerprints");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"  \"]}}}]}").isEmpty(),
                 "Xray preflight rejects blank TLS pinned peer certificate fingerprints");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"request\":{\"headers\":\"not-an-object\"}}}}}]}").isEmpty(),
+                "Xray preflight rejects non-object TCP HTTP request headers");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"response\":{\"headers\":{\"Host\":7}}}}}}]}").isEmpty(),
+                "Xray preflight rejects non-string TCP HTTP response header values");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"http\",\"request\":{\"method\":\"GET\",\"path\":[\"/\",\"/health\"],\"headers\":{\"Host\":\"example.test\",\"User-Agent\":\"king-vpn\"}},\"response\":{\"status\":\"200\",\"reason\":\"OK\",\"headers\":{\"Content-Type\":\"text/plain\"}}}}}}]}")),
+                "Xray preflight accepts populated TCP HTTP request and response headers");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"extra\":{\"headers\":[\"x-forwarded-for\"],\"enabled\":true}}}}]}")),
+                "Xray preflight preserves object-valued TCP extension data");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
