@@ -135,9 +135,14 @@ public final class KingSelectionPipelineCheck {
                 "cancellation callback failure stops selection fail-closed");
         check("CANCELLED".equals(callbackFailurePipeline.diagnosticsSnapshot().get("lastStatus")),
                 "cancellation callback failure is retained in diagnostics");
+        KingResourceRegistry oneEvidenceResource = new KingResourceRegistry();
+        String oneEvidenceId = oneEvidenceResource.add("vless://" + UUID + "@late-cancel.example:443?security=tls#late",
+                "xray", KingResourceRegistry.Kind.ONLINE, "file", NOW).resourceIds.get(0);
+        check(oneEvidenceResource.markVerified(oneEvidenceId, FULL, NOW),
+                "late cancellation fixture resource is verified");
         final int[] lateCancellationPolls = {0};
-        KingSelectionPipeline.Result cancelledDuringEvidence = new KingSelectionPipeline(r, ev).run(
-                "xray", 400, NOW + 3, () -> ++lateCancellationPolls[0] >= 6);
+        KingSelectionPipeline.Result cancelledDuringEvidence = new KingSelectionPipeline(oneEvidenceResource,
+                new KingEvidenceRepository()).run("xray", 400, NOW + 3, () -> ++lateCancellationPolls[0] >= 6);
         check(cancelledDuringEvidence.status.equals("CANCELLED") && cancelledDuringEvidence.ordered.isEmpty(),
                 "cancellation raised during evidence evaluation prevents ranked results from being published");
 
