@@ -38,6 +38,17 @@ public final class KingSelectionPipeline {
     public static final int MAX_RESOURCE_CEILING = KingResourceRegistry.MAX_RESOURCES;
     public static final long CACHE_TTL_MS = 60_000L;
     static final int MAX_CACHE = 16;
+    private long totalRuns;
+    private long cacheHits;
+    private long okRuns;
+    private long emptyRuns;
+    private long cancelledRuns;
+    private long budgetExhaustedRuns;
+    private long snapshotChangedRuns;
+    private long failedRuns;
+    private long totalDurationMs;
+    private long maxDurationMs;
+
 
     public interface Cancellation {
         boolean isCancelled();
@@ -125,6 +136,19 @@ public final class KingSelectionPipeline {
      */
     public synchronized Result run(String core, int batchSize, long nowMs, Cancellation cancel,
                                    KingStageBudget budget) {
+        long started = System.nanoTime();
+        totalRuns = saturatedAdd(totalRuns, 1L);
+        try {
+            return runMeasured(core, batchSize, nowMs, cancel, budget, started);
+        } catch (RuntimeException | Error failure) {
+            failedRuns = saturatedAdd(failedRuns, 1L);
+            recordDuration(started);
+            throw failure;
+        }
+    }
+
+    private Result runMeasured(String core, int batchSize, long nowMs, Cancellation cancel,
+                               KingStageBudget budget, long started) {
         String want = KingCoreIds.requireCanonical(core);
         if (batchSize < 1 || batchSize > KingResourceRegistry.MAX_PAGE) {
             throw new IllegalArgumentException("resource limit 1..500");
@@ -133,13 +157,52 @@ public final class KingSelectionPipeline {
         String key = want + "|" + batchSize + "|" + registry.revision() + "|" + evidence.revision();
         CacheEntry hit = cache.get(key);
         if (hit != null && nowMs >= hit.computedAt && nowMs - hit.computedAt < CACHE_TTL_MS) {
-            return hit.result.asCached();
+            cacheHits = saturatedAdd(cacheHits, 1L);
+            return recordResult(hit.result.asCached(), started);
         }
         Result r = compute(want, batchSize, nowMs, cancel, budget);
         if ("OK".equals(r.status) || "EMPTY".equals(r.status)) {
             cache.put(key, new CacheEntry(r, nowMs));
         }
-        return r;
+        return recordResult(r, started);
+    }
+
+    public synchronized Map<String, Object> diagnosticsSnapshot() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("schemaVersion", 1);
+        out.put("totalRuns", totalRuns);
+        out.put("cacheHits", cacheHits);
+        out.put("okRuns", okRuns);
+        out.put("emptyRuns", emptyRuns);
+        out.put("cancelledRuns", cancelledRuns);
+        out.put("budgetExhaustedRuns", budgetExhaustedRuns);
+        out.put("snapshotChangedRuns", snapshotChangedRuns);
+        out.put("failedRuns", failedRuns);
+        out.put("totalDurationMs", totalDurationMs);
+        out.put("maxDurationMs", maxDurationMs);
+        out.put("cacheEntries", cache.size());
+        out.put("maxResources", maxResources);
+        return Collections.unmodifiableMap(out);
+    }
+
+    private Result recordResult(Result result, long started) {
+        if ("OK".equals(result.status)) okRuns = saturatedAdd(okRuns, 1L);
+        else if ("EMPTY".equals(result.status)) emptyRuns = saturatedAdd(emptyRuns, 1L);
+        else if ("CANCELLED".equals(result.status)) cancelledRuns = saturatedAdd(cancelledRuns, 1L);
+        else if ("BUDGET_EXHAUSTED".equals(result.status)) budgetExhaustedRuns = saturatedAdd(budgetExhaustedRuns, 1L);
+        else if ("SNAPSHOT_CHANGED".equals(result.status)) snapshotChangedRuns = saturatedAdd(snapshotChangedRuns, 1L);
+        recordDuration(started);
+        return result;
+    }
+
+    private void recordDuration(long started) {
+        long elapsed = Math.max(0L, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
+        totalDurationMs = saturatedAdd(totalDurationMs, elapsed);
+        maxDurationMs = Math.max(maxDurationMs, elapsed);
+    }
+
+    private static long saturatedAdd(long value, long delta) {
+        return Long.MAX_VALUE - value < delta ? Long.MAX_VALUE : value + delta;
     }
 
     private Result compute(String want, int batchSize, long nowMs, Cancellation cancel, KingStageBudget budget) {

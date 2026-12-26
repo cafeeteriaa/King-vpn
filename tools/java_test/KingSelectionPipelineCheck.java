@@ -239,6 +239,19 @@ public final class KingSelectionPipelineCheck {
         check(settled.status.equals("OK") && settled.selectable == 4 && settled.ordered.size() == 4,
                 "after the change the next run ranks the four verified resources");
 
+
+        java.util.Map<String, Object> diagnosticSnapshot = pipeline.diagnosticsSnapshot();
+        check(((Integer) diagnosticSnapshot.get("schemaVersion")) == 1,
+                "pipeline diagnostics schema version is exposed");
+        check(((Long) diagnosticSnapshot.get("totalRuns")) >= 1L,
+                "pipeline diagnostics count executions");
+        check(((Long) diagnosticSnapshot.get("totalDurationMs"))
+                        >= ((Long) diagnosticSnapshot.get("maxDurationMs")),
+                "pipeline total duration is not below maximum duration");
+        boolean diagnosticsImmutable = false;
+        try { diagnosticSnapshot.put("totalRuns", 0L); }
+        catch (UnsupportedOperationException expected) { diagnosticsImmutable = true; }
+        check(diagnosticsImmutable, "pipeline diagnostics are immutable");
         System.out.println("KingSelectionPipelineCheck OK: " + checks + " checks");
     }
 }
