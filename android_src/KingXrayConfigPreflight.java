@@ -241,6 +241,17 @@ public final class KingXrayConfigPreflight {
                                 return "Xray routing.rules[" + i + "]." + field + " must be a string";
                             }
                         }
+                        if (rule.containsKey("outboundTag") && rule.containsKey("balancerTag")) {
+                            return "Xray routing.rules[" + i
+                                    + "] must select either outboundTag or balancerTag, not both";
+                        }
+                        for (String target : new String[] {"outboundTag", "balancerTag"}) {
+                            Object targetValue = rule.get(target);
+                            if (targetValue instanceof String && ((String) targetValue).trim().isEmpty()) {
+                                return "Xray routing.rules[" + i + "]." + target
+                                        + " must not be empty";
+                            }
+                        }
                         if (rule.containsKey("ruleTag") && !(rule.get("ruleTag") instanceof String)) {
                             return "Xray routing.rules[" + i + "].ruleTag must be a string";
                         }

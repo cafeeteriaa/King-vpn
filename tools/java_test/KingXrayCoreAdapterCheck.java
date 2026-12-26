@@ -132,6 +132,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects scalar TLS ALPN instead of a string list");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":\"IPAlways\"}}").isEmpty(),
                 "Xray preflight rejects unsupported routing domain strategy values");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"direct\",\"balancerTag\":\"pool\"}]}}").isEmpty(),
+                "Xray preflight rejects mutually exclusive routing targets");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"\"}]}}").isEmpty(),
+                "Xray preflight rejects an empty routing outbound target");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"path\":\"/edge\",\"headers\":{\"Host\":\"edge.example\"}}}}]}")),
                 "Xray preflight accepts valid WebSocket transport headers");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),
