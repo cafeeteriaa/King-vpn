@@ -68,6 +68,18 @@ public final class KingXrayCoreAdapterCheck {
         check(V2rayCoreManager.getInstance().v2rayServicesListener == listener,
                 "current listener rebound");
 
+        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[]}")),
+                "Xray preflight accepts an extensible JSON object");
+        check(!KingXrayConfigPreflight.validate("[1,2]").isEmpty(),
+                "Xray preflight rejects a non-object root");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":{}}").isEmpty(),
+                "Xray preflight rejects an invalid outbounds section shape");
+        check(!KingXrayConfigPreflight.validate("{bad json}").isEmpty(),
+                "Xray preflight rejects malformed JSON");
+        check(!adapter.start(new KingCoreSession("xray", "{bad json}", "r", "h", "1"), 4),
+                "malformed Xray config is refused before JNI");
+        check(adapter.diagnostic().contains("before JNI"),
+                "preflight refusal is explicit in the adapter diagnostic");
         check(!adapter.start(null, 4), "null session rejected");
         check(!adapter.start(new KingCoreSession("xray", "{}", "r", "h", "1"), -1),
                 "invalid borrowed TUN fd rejected");

@@ -489,6 +489,11 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             lastDiagnostic = "Xray start refused: empty core session/config";
             return false;
         }
+        String configIssue = KingXrayConfigPreflight.validate(session.config);
+        if (!configIssue.isEmpty()) {
+            lastDiagnostic = "Xray start refused before JNI: " + configIssue;
+            return false;
+        }
         if (tunFd < 0) {
             lastDiagnostic = "Xray start refused: invalid borrowed TUN descriptor";
             return false;
