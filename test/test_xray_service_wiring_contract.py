@@ -236,7 +236,7 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn('out.put("storeReason", store == null ? null : store.reason())', SERVICE)
         self.assertIn('out.put("skippedStoredRecords", store == null ? 0 : store.skipped())', SERVICE)
         self.assertIn("encryptedStoreAvailable", SERVICE)
-        self.assertIn('out.put("persisted", selectionStore != null)', SERVICE)
+        self.assertIn('out.put("persisted", selectionStore != null\n                && selectionStore.status() == KingSecureRegistryStore.Status.READY)', SERVICE)
         self.assertIn("king-xray-resources.enc", SERVICE)
         self.assertIn("selectionOwner.folderHealth(\"xray\", observedAtMs)", SERVICE)
         self.assertIn('counts.put("pendingVerification", stats.pendingVerification)', SERVICE)
