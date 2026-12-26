@@ -31,6 +31,16 @@ on:
       - "test/test_xray_policy_java.py"
       - "test/test_xray_service_wiring_contract.py"
       - "test/test_xray_transport_pipeline_production_wiring.py"
+      - "android_src/KingEvidencePolicy.java"
+      - "android_src/KingEvidenceRepository.java"
+      - "android_src/KingSelectionPipeline.java"
+      - "android_src/KingLiveMeasurement.java"
+      - "tools/java_test/KingTransportEvidenceCheck.java"
+      - "tools/java_test/KingEvidenceBudgetCheck.java"
+      - "tools/java_test/KingLiveMeasurementCheck.java"
+      - "test/test_transport_evidence_contract.py"
+      - "test/test_evidence_budget_java.py"
+      - "test/test_live_measurement_java.py"
       - "test/test_gomobile_xray_package.py"
       - "test/test_verify_xray_aar.py"
       - "android_src/KingCoreLifecycle.java"
@@ -51,6 +61,16 @@ on:
       - "tools/patch_gomobile_xray_package.py"
       - "tools/verify_xray_aar.py"
       - "test/test_verify_xray_aar.py"
+      - "android_src/KingEvidencePolicy.java"
+      - "android_src/KingEvidenceRepository.java"
+      - "android_src/KingSelectionPipeline.java"
+      - "android_src/KingLiveMeasurement.java"
+      - "tools/java_test/KingTransportEvidenceCheck.java"
+      - "tools/java_test/KingEvidenceBudgetCheck.java"
+      - "tools/java_test/KingLiveMeasurementCheck.java"
+      - "test/test_transport_evidence_contract.py"
+      - "test/test_evidence_budget_java.py"
+      - "test/test_live_measurement_java.py"
       - ".github/workflows/xray-native-build.yml"
 
 permissions:
@@ -84,6 +104,9 @@ jobs:
           python3 -m unittest discover -s test -p 'test_xray_policy_java.py' -v
           python3 -m unittest discover -s test -p 'test_xray_service_wiring_contract.py' -v
           python3 -m unittest discover -s test -p 'test_xray_transport_pipeline_production_wiring.py' -v
+          python3 -m unittest discover -s test -p 'test_transport_evidence_contract.py' -v
+          python3 -m unittest discover -s test -p 'test_evidence_budget_java.py' -v
+          python3 -m unittest discover -s test -p 'test_live_measurement_java.py' -v
           python3 -m unittest discover -s test -p 'test_gomobile_xray_package.py' -v
 
   xray-native-aar:
