@@ -292,6 +292,18 @@ public final class KingSelectionOwnerCheck {
         try { selectionStats.put("totalRuns", 0L); }
         catch (UnsupportedOperationException expected) { selectionStatsImmutable = true; }
         check(selectionStatsImmutable, "owner selection diagnostics are immutable");
+        java.util.Map<String, Object> gateStats = o4.selectionGateDiagnosticsSnapshot();
+        check(((Integer) gateStats.get("schemaVersion")) == 1,
+                "owner exposes versioned gate diagnostics");
+        check(Boolean.TRUE.equals(gateStats.get("enabled"))
+                        && ((Long) gateStats.get("totalDecisions")) == 1L
+                        && ((Long) gateStats.get("pipelineDecisions")) == 1L,
+                "gate diagnostics distinguish enabled pipeline decisions");
+        boolean gateStatsImmutable = false;
+        try { gateStats.put("totalDecisions", 0L); }
+        catch (UnsupportedOperationException expected) { gateStatsImmutable = true; }
+        check(gateStatsImmutable, "owner gate diagnostics are immutable");
+
 
         // 6. Budget charging on the real evidence path, exhaustion is explicit, nothing cached.
         KingSelectionOwner o5 = new KingSelectionOwner(true);
