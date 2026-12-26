@@ -109,6 +109,10 @@ public final class KingSelectionOwnerCheck {
                 "invalid later coreId");
         check(o0.registry().revision() == rev0,
                 "invalid later coreId leaves registry unchanged");
+        expectIae(() -> o0.ingest("[" + entry(valid, "ok", "xray") + "] trailing", "xray", NOW),
+                "trailing data after valid resource array");
+        check(o0.registry().revision() == rev0,
+                "trailing data leaves registry unchanged");
         StringBuilder many = new StringBuilder("[");
         for (int i = 0; i < 96; i++) {
             if (i > 0) many.append(',');

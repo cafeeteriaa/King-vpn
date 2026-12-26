@@ -35,46 +35,6 @@ public final class KingJsonParser {
         return v;
     }
 
-    /**
-     * Visits a top-level JSON array one element at a time. This keeps ingestion
-     * peak memory proportional to the largest entry, not the complete batch.
-     * The visitor must not retain the supplied value unless it is intentionally
-     * transferring ownership.
-     */
-    public static void visitArray(String text, java.util.function.Consumer<Object> visitor) {
-        if (text == null) throw new IllegalArgumentException("json is null");
-        if (visitor == null) throw new IllegalArgumentException("visitor is null");
-        KingJsonParser p = new KingJsonParser(text);
-        p.skipWs();
-        if (p.peek() != '[') throw new IllegalArgumentException("payload must be a json list");
-        p.enter();
-        p.pos++;
-        p.skipWs();
-        if (p.peek() == ']') {
-            p.pos++;
-            p.depth--;
-        } else {
-            while (true) {
-                visitor.accept(p.value());
-                p.skipWs();
-                char delimiter = p.peek();
-                if (delimiter == ']') {
-                    p.pos++;
-                    p.depth--;
-                    break;
-                }
-                if (delimiter != ',') {
-                    throw new IllegalArgumentException("expected comma or closing bracket");
-                }
-                p.pos++;
-            }
-        }
-        p.skipWs();
-        if (p.pos != p.s.length()) {
-            throw new IllegalArgumentException("trailing data after json array");
-        }
-    }
-
     private Object value() {
         skipWs();
         if (pos >= s.length()) throw new IllegalArgumentException("unexpected end of json");
