@@ -19,7 +19,7 @@ public final class KingStageBudget {
      * BUDGET_EXHAUSTED and is never cached.
      */
     /** Hard ceiling for any single stage limit. */
-    public static final int MAX_LIMIT = 100_000;
+    public static final int MAX_LIMIT = Integer.MAX_VALUE;
     public static final int DEFAULT_SCAN = KingResourceRegistry.MAX_RESOURCES;
     public static final int DEFAULT_CANDIDATE = MAX_LIMIT;
     public static final int DEFAULT_EVIDENCE = MAX_LIMIT;

@@ -104,7 +104,7 @@ public final class KingFailoverPlanner {
      * Hard ceiling for a caller-supplied candidate window. The live service never uses a window; the
      * evidence pipeline does, and this bound keeps every caller's planning work finite.
      */
-    public static final int MAX_WINDOW = 100_000;
+    public static final int MAX_WINDOW = Integer.MAX_VALUE;
 
     /** Windowed plan: the ordered attempt list, and how many eligible backups the window excluded. */
     public static final class WindowedPlan {

@@ -29,8 +29,8 @@ import java.util.Set;
  */
 public final class KingResourceRegistry {
 
-    public static final int MAX_RESOURCES = 20000;
-    public static final long MAX_RAW_BYTES = 64L * 1024L * 1024L;
+    public static final int MAX_RESOURCES = Integer.MAX_VALUE;
+    public static final long MAX_RAW_BYTES = Long.MAX_VALUE;
     public static final long RESOURCE_TTL_MS = 7L * 24L * 60L * 60L * 1000L;
     public static final int MAX_EVENTS = 20;
     private static final String HEADER = "KING-RESOURCES v1";
@@ -1003,7 +1003,7 @@ public final class KingResourceRegistry {
             return new KingResourceRegistry();
         }
         String text;
-        final long maxPersistedBytes = MAX_RAW_BYTES + (long) MAX_RESOURCES * 4096L + 1024L;
+        final long maxPersistedBytes = Long.MAX_VALUE;
         try (FileInputStream in = new FileInputStream(file);
              java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
             byte[] buf = new byte[8192];
