@@ -89,7 +89,7 @@ public final class KingSelectionOwner {
         // First pass validates every entry before the registry is touched. The parser
         // materializes one entry at a time, so payload size no longer implies a second
         // payload-sized object tree in memory.
-        KingJsonParser.visitArray(payloadJson, item -> validateIngestItem(item));
+        KingJsonParser.visitArray(payloadJson, item -> validateIngestItem(item, defaultCore));
 
         final int[] counts = new int[3];
         final List<String> reasons = new ArrayList<>();
@@ -110,13 +110,13 @@ public final class KingSelectionOwner {
                     registry.add(config, coreText, kind, source, nowMs);
             switch (result.status) {
                 case ADDED:
-                    counts[0]++;
+                    counts[0] = incrementSaturated(counts[0]);
                     break;
                 case DUPLICATE_MERGED:
-                    counts[1]++;
+                    counts[1] = incrementSaturated(counts[1]);
                     break;
                 default:
-                    counts[2]++;
+                    counts[2] = incrementSaturated(counts[2]);
                     reasons.add(result.status.name()
                             + (result.issues.isEmpty() ? "" : ":" + result.issues.get(0)));
                     break;
@@ -125,7 +125,7 @@ public final class KingSelectionOwner {
         return new IngestResult(counts[0], counts[1], counts[2], reasons);
     }
 
-    private static void validateIngestItem(Object item) {
+    private static int incrementSaturated(int value) {\n        return value == Integer.MAX_VALUE ? Integer.MAX_VALUE : value + 1;\n    }\n\n    private static void validateIngestItem(Object item, String defaultCore) {
         if (!(item instanceof Map)) {
             throw new IllegalArgumentException("payload entry must be an object");
         }
@@ -140,6 +140,13 @@ public final class KingSelectionOwner {
         if (coreValue != null && !(coreValue instanceof String)) {
             throw new IllegalArgumentException("invalid coreId");
         }
+        String requestedCore = coreValue instanceof String
+                && !((String) coreValue).trim().isEmpty()
+                ? (String) coreValue : defaultCore;
+        // Validate the effective core during the non-mutating pass. Otherwise a bad
+        // defaultCore could throw halfway through the second pass after earlier entries
+        // have already been committed to the registry.
+        KingCoreIds.requireCanonical(requestedCore);
         Object kindValue = entry.get("sourceKind");
         if (kindValue != null) {
             if (!(kindValue instanceof String) || ((String) kindValue).trim().isEmpty()) {

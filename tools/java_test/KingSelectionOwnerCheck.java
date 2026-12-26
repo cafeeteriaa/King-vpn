@@ -109,6 +109,14 @@ public final class KingSelectionOwnerCheck {
                 "invalid later coreId");
         check(o0.registry().revision() == rev0,
                 "invalid later coreId leaves registry unchanged");
+        expectIae(() -> o0.ingest("[" + entry(valid, "ok", "xray") + "]",
+                "not-a-runtime", NOW), "invalid default core");
+        check(o0.registry().revision() == rev0,
+                "invalid default core leaves registry unchanged");
+        expectIae(() -> o0.ingest("[" + sourcedEntry(valid, "not-a-runtime", "ONLINE", "bad-core") + "]",
+                "xray", NOW), "unknown explicit core");
+        check(o0.registry().revision() == rev0,
+                "unknown explicit core leaves registry unchanged");
         StringBuilder many = new StringBuilder("[");
         for (int i = 0; i < 96; i++) {
             if (i > 0) many.append(',');
