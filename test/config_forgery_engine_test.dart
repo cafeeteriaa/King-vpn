@@ -3714,6 +3714,25 @@ void main() {
       );
     });
 
+    test('bounds JSON nesting and aggregate traversal before serialization', () {
+      dynamic deeplyNested = 'leaf';
+      for (var index = 0; index < 70; index++) {
+        deeplyNested = <String, dynamic>{'next': deeplyNested};
+      }
+      expect(
+        KingConfigTransformationProfile.validationErrors({'extension': deeplyNested}),
+        contains('profile exceeds the maximum JSON nesting depth'),
+      );
+
+      final oversizedTree = <String, dynamic>{
+        'extension': List<int>.generate(100001, (index) => index),
+      };
+      expect(
+        KingConfigTransformationProfile.validationErrors(oversizedTree),
+        contains('profile exceeds the maximum JSON node count'),
+      );
+    });
+
     test('rejects profiles whose serialized representation exceeds the safety bound', () {
       final chunk = List<String>.filled(1024, 'a').join();
       final oversized = <String, dynamic>{

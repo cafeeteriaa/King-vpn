@@ -3244,6 +3244,51 @@ class KingConfigTransformationProfile {
   static Map<String, dynamic> _object(Object? value) =>
       value is Map ? _cloneJsonMap(value) : <String, dynamic>{};
 
+  /// Walks persisted JSON iteratively before encoding it. This bounds depth,
+  /// aggregate nodes and string data without recursive stack growth or creating
+  /// a second, potentially enormous encoded copy of hostile input.
+  static String? _jsonBudgetViolation(Object? root) {
+    const maximumDepth = 64;
+    const maximumNodes = 100000;
+    const maximumStringCharacters = 8 * 1024 * 1024;
+    final pending = <({Object? value, int depth})>[(value: root, depth: 0)];
+    var nodes = 0;
+    var stringCharacters = 0;
+    while (pending.isNotEmpty) {
+      final current = pending.removeLast();
+      nodes++;
+      if (nodes > maximumNodes) return 'profile exceeds the maximum JSON node count';
+      if (current.depth > maximumDepth) return 'profile exceeds the maximum JSON nesting depth';
+      final item = current.value;
+      if (item is String) {
+        stringCharacters += item.length;
+        if (stringCharacters > maximumStringCharacters) {
+          return 'profile exceeds the maximum aggregate string size';
+        }
+      } else if (item is Map) {
+        for (final entry in item.entries) {
+          if (entry.key is! String) return 'profile contains a non-string JSON object key';
+          final key = entry.key as String;
+          stringCharacters += key.length;
+          if (stringCharacters > maximumStringCharacters) {
+            return 'profile exceeds the maximum aggregate string size';
+          }
+          pending.add((value: entry.value, depth: current.depth + 1));
+        }
+      } else if (item is List) {
+        for (final child in item) {
+          pending.add((value: child, depth: current.depth + 1));
+        }
+      } else if (item == null || item is bool || item is int ||
+          item is double && item.isFinite) {
+        // JSON scalar.
+      } else {
+        return 'profile contains a non-JSON value';
+      }
+    }
+    return null;
+  }
+
   /// Strictly validates persisted JSON before the permissive compatibility
   /// decoder can normalize values. Invalid known fields are rejected atomically;
   /// unknown JSON extension fields remain forward-compatible.
@@ -3425,19 +3470,24 @@ class KingConfigTransformationProfile {
         errors.add('outboundAdditions must be a list of objects');
       }
     }
-    try {
-      final encodedProfile = jsonEncode(value);
-      // A profile is user-controlled persisted input. Bound its serialized
-      // representation as well as individual collections before cloning it.
-      const maximumEncodedCharacters = 8 * 1024 * 1024;
-      if (encodedProfile.length > maximumEncodedCharacters) {
-        errors.add(
-          'profile exceeds the maximum serialized size of '
-          '${maximumEncodedCharacters} characters',
-        );
+    final budgetViolation = _jsonBudgetViolation(value);
+    if (budgetViolation != null) {
+      errors.add(budgetViolation);
+    } else {
+      try {
+        final encodedProfile = jsonEncode(value);
+        // The preflight bounds the walk; this final exact check accounts for
+        // JSON escaping and punctuation without accepting oversized storage.
+        const maximumEncodedCharacters = 8 * 1024 * 1024;
+        if (encodedProfile.length > maximumEncodedCharacters) {
+          errors.add(
+            'profile exceeds the maximum serialized size of '
+            '${maximumEncodedCharacters} characters',
+          );
+        }
+      } catch (_) {
+        errors.add('profile contains a non-JSON value');
       }
-    } catch (_) {
-      errors.add('profile contains a non-JSON value');
     }
     return List<String>.unmodifiable(errors);
   }
