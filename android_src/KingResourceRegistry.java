@@ -1002,35 +1002,53 @@ public final class KingResourceRegistry {
             skippedOut[0] = 0;
             return new KingResourceRegistry();
         }
-        String text;
-        final long maxPersistedBytes = Long.MAX_VALUE;
-        try (FileInputStream in = new FileInputStream(file);
-             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
-            byte[] buf = new byte[8192];
-            long total = 0L;
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                total += n;
-                if (total > maxPersistedBytes) throw new IOException("registry file exceeds size limit");
-                out.write(buf, 0, n);
+
+        // Restore one record at a time. The previous whole-file byte buffer + String[]
+        // duplicated the complete registry in memory and made large registries fail
+        // long before the registry's actual addressable capacity was reached.
+        KingResourceRegistry reg = new KingResourceRegistry();
+        int skipped = 0;
+        boolean validHeader;
+        java.nio.charset.CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT);
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                new FileInputStream(file), decoder), 64 * 1024)) {
+            String header = reader.readLine();
+            validHeader = HEADER.equals(header);
+            if (validHeader) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.isEmpty()) continue;
+                    try {
+                        Entry decoded = decode(line);
+                        long bytes = rawBytes(decoded);
+                        if (reg.byId.containsKey(decoded.id)
+                                || reg.byId.size() >= MAX_RESOURCES
+                                || bytes < 0L || reg.totalRawBytes < 0L
+                                || bytes > MAX_RAW_BYTES - reg.totalRawBytes) {
+                            if (skipped < Integer.MAX_VALUE) skipped++;
+                            continue;
+                        }
+                        reg.put(decoded);
+                    } catch (RuntimeException ex) {
+                        if (skipped < Integer.MAX_VALUE) skipped++;
+                    }
+                }
             }
-            try {
-                text = StandardCharsets.UTF_8.newDecoder()
-                        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-                        .decode(java.nio.ByteBuffer.wrap(out.toByteArray())).toString();
-            } catch (java.nio.charset.CharacterCodingException ex) {
-                throw new IOException("registry file is not valid UTF-8", ex);
-            }
+        } catch (java.nio.charset.CharacterCodingException ex) {
+            throw new IOException("registry file is not valid UTF-8", ex);
         }
-        if (!text.startsWith(HEADER + "\n") && !text.equals(HEADER)) {
+
+        if (!validHeader) {
             File aside = new File(file.getPath() + ".corrupt");
             if (aside.exists() && !aside.delete()) throw new IOException("cannot replace corrupt copy");
             if (!file.renameTo(aside)) throw new IOException("cannot move corrupt registry aside");
             skippedOut[0] = 0;
             return new KingResourceRegistry();
         }
-        return parse(text, skippedOut);
+        skippedOut[0] = skipped;
+        return reg;
     }
 
     /** Parses registry text. Throws IllegalArgumentException when the header is not a registry header. */
