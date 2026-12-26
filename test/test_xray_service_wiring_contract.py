@@ -160,8 +160,9 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         sample = SERVICE[SERVICE.index("private void sampleProcessResources()"):
                          SERVICE.index("private void openSelectionStore()")]
         self.assertIn("processTelemetry.sample(", sample)
-        self.assertIn("latestResourceSnapshot = processTelemetry.latest();", sample)
-        self.assertNotIn("latestResourceSnapshot = processTelemetry.sample(", sample)
+        self.assertNotIn("latestResourceSnapshot", SERVICE)
+        snapshot = SERVICE[SERVICE.index("public Map<String, Object> getResourceSnapshot()"):]
+        self.assertIn("KingProcessTelemetry.Snapshot s = processTelemetry.latest();", snapshot)
 
     def test_android_proc_reader_propagates_unavailable_fd_listing(self):
         reader = (ROOT / "android_src/KingAndroidProcReader.java").read_text(encoding="utf-8")
