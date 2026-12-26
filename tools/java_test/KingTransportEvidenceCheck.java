@@ -60,6 +60,11 @@ public final class KingTransportEvidenceCheck {
     }
 
     public static void main(String[] args) throws IOException {
+        // Invalid timestamps and arithmetic extremes must never become fresh through overflow.
+        check(!KingEvidencePolicy.isFresh(1L, Long.MIN_VALUE),
+                "negative clock cannot overflow into fresh evidence");
+        check(!KingEvidencePolicy.isFresh(0L, 1L), "zero observation timestamp is never fresh");
+        check(!KingEvidencePolicy.isFresh(-1L, Long.MAX_VALUE), "negative observation timestamp is never fresh");
         // Policy: freshness boundaries.
         check(KingEvidencePolicy.isFresh(NOW, NOW), "fresh at now");
         check(KingEvidencePolicy.isFresh(NOW - KingEvidencePolicy.TTL_MS, NOW), "fresh exactly at TTL");
