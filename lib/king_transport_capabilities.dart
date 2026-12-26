@@ -532,6 +532,8 @@ Map<String, Object> kingTransportCapabilityAuditSnapshot() {
   final layerCounts = <String, int>{};
   final stateCounts = <String, int>{};
   final malformedIds = <String>[];
+  final malformedAliases = <String>[];
+  final duplicateAliases = <String>[];
   for (final item in kingTransportCapabilities) {
     final id = item.id.trim().toLowerCase();
     if (id.isEmpty || id != item.id ||
@@ -543,11 +545,569 @@ Map<String, Object> kingTransportCapabilityAuditSnapshot() {
     layerCounts.update(layer, (count) => count + 1, ifAbsent: () => 1);
     final state = item.state.statusName;
     stateCounts.update(state, (count) => count + 1, ifAbsent: () => 1);
+    final aliasesSeenForItem = <String>{};
     for (final rawAlias in item.aliases) {
       final alias = rawAlias.trim().toLowerCase();
-      if (alias.isNotEmpty) {
-        aliasOwners.putIfAbsent(alias, () => <String>{}).add(id);
+      if (alias.isEmpty || alias != rawAlias ||
+          !RegExp(r'^[a-z0-9_]+
+  }
+  final duplicateIds = idCounts.entries
+      .where((entry) => entry.value > 1)
+      .map((entry) => entry.key)
+      .toList()..sort();
+  final aliasCollisions = <String>[];
+  for (final entry in aliasOwners.entries) {
+    final idOwners = <String>{...entry.value};
+    if (idCounts.containsKey(entry.key)) idOwners.add(entry.key);
+    if (idOwners.length > 1) aliasCollisions.add(entry.key);
+  }
+  aliasCollisions.sort();
+  malformedIds.sort();
+  malformedAliases.sort();
+  duplicateAliases.sort();
+  final integrityStatus = duplicateIds.isEmpty &&
+          aliasCollisions.isEmpty && malformedIds.isEmpty &&
+          malformedAliases.isEmpty && duplicateAliases.isEmpty
+      ? 'STRUCTURALLY_UNIQUE'
+      : 'COLLISIONS_FOUND';
+  return Map<String, Object>.unmodifiable(<String, Object>{
+    'schemaVersion': 1,
+    'entryCount': kingTransportCapabilities.length,
+    'uniqueIdCount': idCounts.length,
+    'duplicateIds': List<String>.unmodifiable(duplicateIds),
+    'aliasCollisions': List<String>.unmodifiable(aliasCollisions),
+    'malformedIds': List<String>.unmodifiable(malformedIds),
+    'malformedAliases': List<String>.unmodifiable(malformedAliases),
+    'duplicateAliases': List<String>.unmodifiable(duplicateAliases),
+    'layerCounts': Map<String, int>.unmodifiable(layerCounts),
+    'stateCounts': Map<String, int>.unmodifiable(stateCounts),
+    'aliasCount': aliasOwners.length,
+    'integrityStatus': integrityStatus,
+  });
+}
+
+List<KingTransportCapability> kingTransportCapabilitiesForLayer(String layer) {
+  final normalized = layer.trim().toLowerCase();
+  if (normalized.isEmpty) return const <KingTransportCapability>[];
+  return List<KingTransportCapability>.unmodifiable(
+    kingTransportCapabilities.where((item) => item.layer == normalized),
+  );
+}
+
+/// Returns an immutable snapshot of capabilities in any requested state.
+List<KingTransportCapability> kingTransportCapabilitiesInStates(
+  Iterable<KingTransportState> states,
+) {
+  final selected = states.toSet();
+  if (selected.isEmpty) return const <KingTransportCapability>[];
+  return List<KingTransportCapability>.unmodifiable(
+    kingTransportCapabilities.where((item) => selected.contains(item.state)),
+  );
+}
+
+class KingProbeCancellation {
+  bool _cancelled = false;
+  final Set<Socket> _sockets = {};
+  final Set<ConnectionTask<Socket>> _tasks = {};
+  final Set<HttpClient> _httpClients = {};
+  bool get isCancelled => _cancelled;
+  void cancel() {
+    _cancelled = true;
+    for (final task in _tasks.toList()) { task.cancel(); }
+    _tasks.clear();
+    for (final client in _httpClients.toList()) { client.close(force: true); }
+    _httpClients.clear();
+    for (final socket in _sockets.toList()) { socket.destroy(); }
+    _sockets.clear();
+  }
+  void track(Socket socket) { if (_cancelled) { socket.destroy(); } else { _sockets.add(socket); } }
+  void untrack(Socket socket) => _sockets.remove(socket);
+  void trackTask(ConnectionTask<Socket> task) {
+    if (_cancelled) { task.cancel(); } else { _tasks.add(task); }
+  }
+  void untrackTask(ConnectionTask<Socket> task) => _tasks.remove(task);
+  void trackHttpClient(HttpClient client) {
+    if (_cancelled) { client.close(force: true); } else { _httpClients.add(client); }
+  }
+  void untrackHttpClient(HttpClient client) => _httpClients.remove(client);
+}
+
+class KingEndpointProbeResult {
+  final Uri endpoint;
+  final bool reachable;
+  final Duration? latency;
+  final String state, detail;
+  const KingEndpointProbeResult(this.endpoint, this.reachable, this.latency, this.state, this.detail);
+  Map<String,Object?> toJson() => {
+    'endpoint': endpoint.toString(), 'reachable': reachable,
+    'latencyMs': latency?.inMilliseconds, 'state': state, 'detail': detail,
+    'evidenceScope': state == 'HTTP_RESPONDED'
+        ? 'http_response_with_platform_tls_validation'
+        : 'tcp_connect_only',
+  };
+}
+
+/// Probes only explicitly supplied endpoints; bounded, deduplicated and cancellable.
+/// HTTP(S) endpoints use HEAD; HTTPS retains platform certificate validation.
+/// Results prove endpoint reachability only, never tunnel traversal or DPI behavior.
+class KingProtocolAvailabilityRadar {
+  const KingProtocolAvailabilityRadar();
+  Future<List<KingEndpointProbeResult>> scan(
+    Iterable<Uri> endpoints, {
+    int concurrency = 2,
+    int maxEndpoints = 32,
+    Duration timeout = const Duration(seconds: 4),
+    KingProbeCancellation? cancellation,
+  }) async {
+    if (timeout <= Duration.zero) throw ArgumentError.value(timeout, 'timeout');
+    final token = cancellation ?? KingProbeCancellation();
+    final unique = <String,Uri>{};
+    for (final uri in endpoints) {
+      if (unique.length >= maxEndpoints.clamp(1,64)) break;
+      if (const {'tcp','http','https'}.contains(uri.scheme) &&
+          uri.host.isNotEmpty && uri.port > 0 && uri.port <= 65535 &&
+          uri.userInfo.isEmpty) {
+        final key = uri.scheme + '://' + uri.host.toLowerCase() + ':' +
+            uri.port.toString() + uri.path;
+        unique.putIfAbsent(key, () => uri);
       }
+    }
+    final queue = unique.values.toList(growable:false);
+    final results = List<KingEndpointProbeResult?>.filled(queue.length,null);
+    var cursor = 0;
+    Future<void> worker() async {
+      while (!token.isCancelled) {
+        final index = cursor++;
+        if (index >= queue.length) return;
+        results[index] = await _probe(queue[index],timeout,token);
+      }
+    }
+    final workers = min(concurrency.clamp(1,4), queue.length).toInt();
+    await Future.wait(List.generate(workers, (_) => worker()));
+    for (var i=0;i<results.length;i++) {
+      results[i] ??= KingEndpointProbeResult(queue[i],false,null,'CANCELLED','Cancelled before probe completed');
+    }
+    return results.cast<KingEndpointProbeResult>();
+  }
+
+  Future<KingEndpointProbeResult> _probe(Uri uri, Duration timeout, KingProbeCancellation token) async {
+    if (token.isCancelled) return KingEndpointProbeResult(uri,false,null,'CANCELLED','Cancelled before probe');
+    final watch = Stopwatch()..start();
+    if (uri.scheme == 'http' || uri.scheme == 'https') {
+      final client = HttpClient()
+        ..connectionTimeout = timeout
+        ..idleTimeout = timeout
+        ..findProxy = ((_) => 'DIRECT');
+      token.trackHttpClient(client);
+      try {
+        if (token.isCancelled) {
+          return KingEndpointProbeResult(uri,false,null,'CANCELLED','Cancelled before HTTP request');
+        }
+        final request = await client.openUrl('HEAD', uri).timeout(timeout);
+        request.followRedirects = false;
+        final response = await request.close().timeout(timeout);
+        await response.drain<void>().timeout(timeout);
+        watch.stop();
+        if (token.isCancelled) {
+          return KingEndpointProbeResult(uri,false,watch.elapsed,'CANCELLED','Cancelled after HTTP response');
+        }
+        return KingEndpointProbeResult(uri,true,watch.elapsed,'HTTP_RESPONDED',
+          'HTTP status ' + response.statusCode.toString() +
+          '; HTTPS certificate validation is enforced by the platform');
+      } on TimeoutException {
+        watch.stop();
+        return KingEndpointProbeResult(uri,false,watch.elapsed,'TIMEOUT','HTTP request timed out');
+      } on SocketException catch (error) {
+        watch.stop();
+        return KingEndpointProbeResult(uri,false,watch.elapsed,token.isCancelled?'CANCELLED':'UNREACHABLE',error.message);
+      } on HttpException catch (error) {
+        watch.stop();
+        return KingEndpointProbeResult(uri,false,watch.elapsed,
+          token.isCancelled ? 'CANCELLED' : 'HTTP_ERROR',error.message);
+      } finally {
+        token.untrackHttpClient(client);
+        client.close(force:true);
+      }
+    }
+    Socket? socket;
+    ConnectionTask<Socket>? task;
+    try {
+      task = await Socket.startConnect(uri.host,uri.port);
+      token.trackTask(task);
+      socket = await task.socket.timeout(timeout);
+      token.untrackTask(task);
+      token.track(socket);
+      if (token.isCancelled) return KingEndpointProbeResult(uri,false,null,'CANCELLED','Cancelled after connect');
+      watch.stop();
+      return KingEndpointProbeResult(uri,true,watch.elapsed,'TCP_REACHABLE','TCP handshake completed; higher-layer protocol not verified');
+    } on SocketException catch (error) {
+      watch.stop();
+      return KingEndpointProbeResult(uri,false,watch.elapsed,token.isCancelled?'CANCELLED':'UNREACHABLE',error.message);
+    } on TimeoutException {
+      watch.stop();
+      if (task != null) { task.cancel(); token.untrackTask(task); }
+      return KingEndpointProbeResult(uri,false,watch.elapsed,'TIMEOUT','TCP connect timed out');
+    } finally {
+      if (task != null) token.untrackTask(task);
+      if (socket != null) { token.untrack(socket); socket.destroy(); }
+    }
+  }
+}
+
+/// Bounded opt-in scheduler jitter; does not rewrite native TCP segments.
+class KingBoundedSegmentDelay {
+  final Random _random;
+  final Duration minimum, maximum;
+  KingBoundedSegmentDelay({this.minimum=Duration.zero,this.maximum=const Duration(milliseconds:250),int? seed})
+      : _random=Random(seed) {
+    if (minimum.isNegative || maximum < minimum || maximum > const Duration(seconds:5)) {
+      throw ArgumentError('Delay bounds must be ordered and no greater than five seconds');
+    }
+  }
+  Duration nextDelay() {
+    final span=maximum.inMicroseconds-minimum.inMicroseconds;
+    return Duration(microseconds:minimum.inMicroseconds+(span==0?0:_random.nextInt(span+1)));
+  }
+}
+
+/// Byte-rate reservation primitive for an owning stream scheduler; not yet wired to Xray.
+class KingConstantRatePacer {
+  final int bytesPerSecond;
+  DateTime _next=DateTime.fromMillisecondsSinceEpoch(0);
+  KingConstantRatePacer({required this.bytesPerSecond}) {
+    if (bytesPerSecond<1 || bytesPerSecond>104857600) throw ArgumentError.value(bytesPerSecond);
+  }
+  Duration reserve(int bytes,{DateTime? now}) {
+    if(bytes<0) throw ArgumentError.value(bytes);
+    final current=now??DateTime.now();
+    final start=_next.isAfter(current)?_next:current;
+    final wait=start.difference(current);
+    final micros=(bytes*Duration.microsecondsPerSecond/bytesPerSecond).ceil();
+    _next=start.add(Duration(microseconds:micros));
+    return wait;
+  }
+  void reset()=>_next=DateTime.fromMillisecondsSinceEpoch(0);
+}
+
+/// Health-score hysteresis/cooldown policy. The native service owns switching.
+class KingGatewayHealthPolicy {
+  final Map<String,int> _scores={}, _failures={};
+  final Map<String,DateTime> _cooldownUntil={};
+  final int failureThreshold,switchMargin;
+  final Duration cooldown;
+  KingGatewayHealthPolicy({this.failureThreshold=2,this.switchMargin=3,this.cooldown=const Duration(seconds:45)}) {
+    if(failureThreshold<1||switchMargin<1||cooldown.isNegative) throw ArgumentError('Invalid gateway policy bounds');
+  }
+  void record(String gateway,{required bool healthy,DateTime? now}) {
+    final current=_scores[gateway]??0, time=now??DateTime.now();
+    if(healthy) { _failures[gateway]=0; _scores[gateway]=current>=20?20:current+1; _cooldownUntil.remove(gateway); }
+    else {
+      final n=(_failures[gateway]??0)+1; _failures[gateway]=n; _scores[gateway]=current<=-18?-20:current-2;
+      if(n>=failureThreshold) { _cooldownUntil[gateway]=time.add(cooldown); _failures[gateway]=0; }
+    }
+  }
+  String? choose({required String current,required Iterable<String> gateways,DateTime? now}) {
+    final time=now??DateTime.now();
+    final candidates=gateways.where((g) {
+      final until=_cooldownUntil[g];
+      return g!=current&&(until==null||!time.isBefore(until));
+    }).toList();
+    if(candidates.isEmpty) return null;
+    candidates.sort((a,b)=>(_scores[b]??0).compareTo(_scores[a]??0));
+    final best=candidates.first;
+    return (_scores[best]??0)>=(_scores[current]??0)+switchMargin?best:null;
+  }
+  int scoreOf(String gateway)=>_scores[gateway]??0;
+  bool isCoolingDown(String gateway,{DateTime? now}) {
+    final until=_cooldownUntil[gateway];
+    return until!=null&&(now??DateTime.now()).isBefore(until);
+  }
+}
+).hasMatch(id)) {
+      malformedIds.add(item.id);
+    }
+    idCounts[id] = (idCounts[id] ?? 0) + 1;
+    layerCounts[item.layer] = (layerCounts[item.layer] ?? 0) + 1;
+    stateCounts[item.state.statusName] =
+        (stateCounts[item.state.statusName] ?? 0) + 1;
+    for (final alias in item.aliases) {
+      final normalized = alias.trim().toLowerCase();
+      if (normalized.isNotEmpty) {
+        (aliasOwners[normalized] ??= <String>{}).add(item.id);
+      }
+    }
+  }
+  final duplicateIds = idCounts.entries
+      .where((entry) => entry.value > 1)
+      .map((entry) => entry.key).toList()..sort();
+  final aliasCollisions = aliasOwners.entries
+      .where((entry) => entry.value.length > 1 ||
+          idCounts.containsKey(entry.key))
+      .map((entry) => entry.key).toList()..sort();
+  return Map<String, Object>.unmodifiable({
+    'schemaVersion': 1,
+    'entryCount': kingTransportCapabilities.length,
+    'uniqueIdCount': idCounts.length,
+    'duplicateIds': List<String>.unmodifiable(duplicateIds),
+    'aliasCollisions': List<String>.unmodifiable(aliasCollisions),
+    'malformedIds': List<String>.unmodifiable(malformedIds),
+    'layerCounts': Map<String, int>.unmodifiable(Map.fromEntries(
+      layerCounts.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    )),
+    'stateCounts': Map<String, int>.unmodifiable(Map.fromEntries(
+      stateCounts.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    )),
+    'integrityStatus': duplicateIds.isEmpty && aliasCollisions.isEmpty &&
+            malformedIds.isEmpty ? 'STRUCTURALLY_UNIQUE' : 'COLLISIONS_FOUND',
+  });
+}
+
+/// Returns an immutable snapshot for a UI layer or diagnostic subsystem.
+List<KingTransportCapability> kingTransportCapabilitiesForLayer(String layer) {
+  final normalized = layer.trim().toLowerCase();
+  if (normalized.isEmpty) return const <KingTransportCapability>[];
+  return List<KingTransportCapability>.unmodifiable(
+    kingTransportCapabilities.where((item) => item.layer == normalized),
+  );
+}
+
+/// Returns an immutable snapshot of capabilities in any requested state.
+List<KingTransportCapability> kingTransportCapabilitiesInStates(
+  Iterable<KingTransportState> states,
+) {
+  final selected = states.toSet();
+  if (selected.isEmpty) return const <KingTransportCapability>[];
+  return List<KingTransportCapability>.unmodifiable(
+    kingTransportCapabilities.where((item) => selected.contains(item.state)),
+  );
+}
+
+class KingProbeCancellation {
+  bool _cancelled = false;
+  final Set<Socket> _sockets = {};
+  final Set<ConnectionTask<Socket>> _tasks = {};
+  final Set<HttpClient> _httpClients = {};
+  bool get isCancelled => _cancelled;
+  void cancel() {
+    _cancelled = true;
+    for (final task in _tasks.toList()) { task.cancel(); }
+    _tasks.clear();
+    for (final client in _httpClients.toList()) { client.close(force: true); }
+    _httpClients.clear();
+    for (final socket in _sockets.toList()) { socket.destroy(); }
+    _sockets.clear();
+  }
+  void track(Socket socket) { if (_cancelled) { socket.destroy(); } else { _sockets.add(socket); } }
+  void untrack(Socket socket) => _sockets.remove(socket);
+  void trackTask(ConnectionTask<Socket> task) {
+    if (_cancelled) { task.cancel(); } else { _tasks.add(task); }
+  }
+  void untrackTask(ConnectionTask<Socket> task) => _tasks.remove(task);
+  void trackHttpClient(HttpClient client) {
+    if (_cancelled) { client.close(force: true); } else { _httpClients.add(client); }
+  }
+  void untrackHttpClient(HttpClient client) => _httpClients.remove(client);
+}
+
+class KingEndpointProbeResult {
+  final Uri endpoint;
+  final bool reachable;
+  final Duration? latency;
+  final String state, detail;
+  const KingEndpointProbeResult(this.endpoint, this.reachable, this.latency, this.state, this.detail);
+  Map<String,Object?> toJson() => {
+    'endpoint': endpoint.toString(), 'reachable': reachable,
+    'latencyMs': latency?.inMilliseconds, 'state': state, 'detail': detail,
+    'evidenceScope': state == 'HTTP_RESPONDED'
+        ? 'http_response_with_platform_tls_validation'
+        : 'tcp_connect_only',
+  };
+}
+
+/// Probes only explicitly supplied endpoints; bounded, deduplicated and cancellable.
+/// HTTP(S) endpoints use HEAD; HTTPS retains platform certificate validation.
+/// Results prove endpoint reachability only, never tunnel traversal or DPI behavior.
+class KingProtocolAvailabilityRadar {
+  const KingProtocolAvailabilityRadar();
+  Future<List<KingEndpointProbeResult>> scan(
+    Iterable<Uri> endpoints, {
+    int concurrency = 2,
+    int maxEndpoints = 32,
+    Duration timeout = const Duration(seconds: 4),
+    KingProbeCancellation? cancellation,
+  }) async {
+    if (timeout <= Duration.zero) throw ArgumentError.value(timeout, 'timeout');
+    final token = cancellation ?? KingProbeCancellation();
+    final unique = <String,Uri>{};
+    for (final uri in endpoints) {
+      if (unique.length >= maxEndpoints.clamp(1,64)) break;
+      if (const {'tcp','http','https'}.contains(uri.scheme) &&
+          uri.host.isNotEmpty && uri.port > 0 && uri.port <= 65535 &&
+          uri.userInfo.isEmpty) {
+        final key = uri.scheme + '://' + uri.host.toLowerCase() + ':' +
+            uri.port.toString() + uri.path;
+        unique.putIfAbsent(key, () => uri);
+      }
+    }
+    final queue = unique.values.toList(growable:false);
+    final results = List<KingEndpointProbeResult?>.filled(queue.length,null);
+    var cursor = 0;
+    Future<void> worker() async {
+      while (!token.isCancelled) {
+        final index = cursor++;
+        if (index >= queue.length) return;
+        results[index] = await _probe(queue[index],timeout,token);
+      }
+    }
+    final workers = min(concurrency.clamp(1,4), queue.length).toInt();
+    await Future.wait(List.generate(workers, (_) => worker()));
+    for (var i=0;i<results.length;i++) {
+      results[i] ??= KingEndpointProbeResult(queue[i],false,null,'CANCELLED','Cancelled before probe completed');
+    }
+    return results.cast<KingEndpointProbeResult>();
+  }
+
+  Future<KingEndpointProbeResult> _probe(Uri uri, Duration timeout, KingProbeCancellation token) async {
+    if (token.isCancelled) return KingEndpointProbeResult(uri,false,null,'CANCELLED','Cancelled before probe');
+    final watch = Stopwatch()..start();
+    if (uri.scheme == 'http' || uri.scheme == 'https') {
+      final client = HttpClient()
+        ..connectionTimeout = timeout
+        ..idleTimeout = timeout
+        ..findProxy = ((_) => 'DIRECT');
+      token.trackHttpClient(client);
+      try {
+        if (token.isCancelled) {
+          return KingEndpointProbeResult(uri,false,null,'CANCELLED','Cancelled before HTTP request');
+        }
+        final request = await client.openUrl('HEAD', uri).timeout(timeout);
+        request.followRedirects = false;
+        final response = await request.close().timeout(timeout);
+        await response.drain<void>().timeout(timeout);
+        watch.stop();
+        if (token.isCancelled) {
+          return KingEndpointProbeResult(uri,false,watch.elapsed,'CANCELLED','Cancelled after HTTP response');
+        }
+        return KingEndpointProbeResult(uri,true,watch.elapsed,'HTTP_RESPONDED',
+          'HTTP status ' + response.statusCode.toString() +
+          '; HTTPS certificate validation is enforced by the platform');
+      } on TimeoutException {
+        watch.stop();
+        return KingEndpointProbeResult(uri,false,watch.elapsed,'TIMEOUT','HTTP request timed out');
+      } on SocketException catch (error) {
+        watch.stop();
+        return KingEndpointProbeResult(uri,false,watch.elapsed,token.isCancelled?'CANCELLED':'UNREACHABLE',error.message);
+      } on HttpException catch (error) {
+        watch.stop();
+        return KingEndpointProbeResult(uri,false,watch.elapsed,
+          token.isCancelled ? 'CANCELLED' : 'HTTP_ERROR',error.message);
+      } finally {
+        token.untrackHttpClient(client);
+        client.close(force:true);
+      }
+    }
+    Socket? socket;
+    ConnectionTask<Socket>? task;
+    try {
+      task = await Socket.startConnect(uri.host,uri.port);
+      token.trackTask(task);
+      socket = await task.socket.timeout(timeout);
+      token.untrackTask(task);
+      token.track(socket);
+      if (token.isCancelled) return KingEndpointProbeResult(uri,false,null,'CANCELLED','Cancelled after connect');
+      watch.stop();
+      return KingEndpointProbeResult(uri,true,watch.elapsed,'TCP_REACHABLE','TCP handshake completed; higher-layer protocol not verified');
+    } on SocketException catch (error) {
+      watch.stop();
+      return KingEndpointProbeResult(uri,false,watch.elapsed,token.isCancelled?'CANCELLED':'UNREACHABLE',error.message);
+    } on TimeoutException {
+      watch.stop();
+      if (task != null) { task.cancel(); token.untrackTask(task); }
+      return KingEndpointProbeResult(uri,false,watch.elapsed,'TIMEOUT','TCP connect timed out');
+    } finally {
+      if (task != null) token.untrackTask(task);
+      if (socket != null) { token.untrack(socket); socket.destroy(); }
+    }
+  }
+}
+
+/// Bounded opt-in scheduler jitter; does not rewrite native TCP segments.
+class KingBoundedSegmentDelay {
+  final Random _random;
+  final Duration minimum, maximum;
+  KingBoundedSegmentDelay({this.minimum=Duration.zero,this.maximum=const Duration(milliseconds:250),int? seed})
+      : _random=Random(seed) {
+    if (minimum.isNegative || maximum < minimum || maximum > const Duration(seconds:5)) {
+      throw ArgumentError('Delay bounds must be ordered and no greater than five seconds');
+    }
+  }
+  Duration nextDelay() {
+    final span=maximum.inMicroseconds-minimum.inMicroseconds;
+    return Duration(microseconds:minimum.inMicroseconds+(span==0?0:_random.nextInt(span+1)));
+  }
+}
+
+/// Byte-rate reservation primitive for an owning stream scheduler; not yet wired to Xray.
+class KingConstantRatePacer {
+  final int bytesPerSecond;
+  DateTime _next=DateTime.fromMillisecondsSinceEpoch(0);
+  KingConstantRatePacer({required this.bytesPerSecond}) {
+    if (bytesPerSecond<1 || bytesPerSecond>104857600) throw ArgumentError.value(bytesPerSecond);
+  }
+  Duration reserve(int bytes,{DateTime? now}) {
+    if(bytes<0) throw ArgumentError.value(bytes);
+    final current=now??DateTime.now();
+    final start=_next.isAfter(current)?_next:current;
+    final wait=start.difference(current);
+    final micros=(bytes*Duration.microsecondsPerSecond/bytesPerSecond).ceil();
+    _next=start.add(Duration(microseconds:micros));
+    return wait;
+  }
+  void reset()=>_next=DateTime.fromMillisecondsSinceEpoch(0);
+}
+
+/// Health-score hysteresis/cooldown policy. The native service owns switching.
+class KingGatewayHealthPolicy {
+  final Map<String,int> _scores={}, _failures={};
+  final Map<String,DateTime> _cooldownUntil={};
+  final int failureThreshold,switchMargin;
+  final Duration cooldown;
+  KingGatewayHealthPolicy({this.failureThreshold=2,this.switchMargin=3,this.cooldown=const Duration(seconds:45)}) {
+    if(failureThreshold<1||switchMargin<1||cooldown.isNegative) throw ArgumentError('Invalid gateway policy bounds');
+  }
+  void record(String gateway,{required bool healthy,DateTime? now}) {
+    final current=_scores[gateway]??0, time=now??DateTime.now();
+    if(healthy) { _failures[gateway]=0; _scores[gateway]=current>=20?20:current+1; _cooldownUntil.remove(gateway); }
+    else {
+      final n=(_failures[gateway]??0)+1; _failures[gateway]=n; _scores[gateway]=current<=-18?-20:current-2;
+      if(n>=failureThreshold) { _cooldownUntil[gateway]=time.add(cooldown); _failures[gateway]=0; }
+    }
+  }
+  String? choose({required String current,required Iterable<String> gateways,DateTime? now}) {
+    final time=now??DateTime.now();
+    final candidates=gateways.where((g) {
+      final until=_cooldownUntil[g];
+      return g!=current&&(until==null||!time.isBefore(until));
+    }).toList();
+    if(candidates.isEmpty) return null;
+    candidates.sort((a,b)=>(_scores[b]??0).compareTo(_scores[a]??0));
+    final best=candidates.first;
+    return (_scores[best]??0)>=(_scores[current]??0)+switchMargin?best:null;
+  }
+  int scoreOf(String gateway)=>_scores[gateway]??0;
+  bool isCoolingDown(String gateway,{DateTime? now}) {
+    final until=_cooldownUntil[gateway];
+    return until!=null&&(now??DateTime.now()).isBefore(until);
+  }
+}
+).hasMatch(alias)) {
+        malformedAliases.add('${item.id}:$rawAlias');
+        continue;
+      }
+      if (!aliasesSeenForItem.add(alias)) {
+        duplicateAliases.add('${item.id}:$alias');
+      }
+      aliasOwners.putIfAbsent(alias, () => <String>{}).add(id);
     }
   }
   final duplicateIds = idCounts.entries

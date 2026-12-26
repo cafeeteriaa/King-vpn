@@ -12,6 +12,8 @@ void main() {
       expect(snapshot['duplicateIds'], isA<List<String>>());
       expect(snapshot['aliasCollisions'], isA<List<String>>());
       expect(snapshot['malformedIds'], isA<List<String>>());
+      expect(snapshot['malformedAliases'], isA<List<String>>());
+      expect(snapshot['duplicateAliases'], isA<List<String>>());
       expect(snapshot['layerCounts'], isA<Map<String, int>>());
       expect(snapshot['stateCounts'], isA<Map<String, int>>());
       expect(snapshot['aliasCount'], isA<int>());
@@ -47,6 +49,14 @@ void main() {
       );
       expect(
         () => (snapshot['duplicateIds'] as List<String>).add('tamper'),
+        throwsUnsupportedError,
+      );
+      expect(
+        () => (snapshot['malformedAliases'] as List<String>).add('tamper'),
+        throwsUnsupportedError,
+      );
+      expect(
+        () => (snapshot['duplicateAliases'] as List<String>).add('tamper'),
         throwsUnsupportedError,
       );
       expect(
