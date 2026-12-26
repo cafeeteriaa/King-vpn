@@ -811,11 +811,11 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a blank WebSocket path");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"wsSettings\":{\"path\":\"/tunnel\"}}}]}")),
                 "Xray preflight accepts a populated WebSocket path");
-        check(!KingXrayConfigPreflight.validate("{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\",\\"allocate\\":{\\"strategy\\":\\"  \\"}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"allocate\":{\"strategy\":\"  \"}}]}").isEmpty(),
                 "Xray preflight rejects a blank inbound allocation strategy");
-        check(!KingXrayConfigPreflight.validate("{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\",\\"proxySettings\\":{\\"tag\\":\\"  \\"}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"proxySettings\":{\"tag\":\"  \"}}]}").isEmpty(),
                 "Xray preflight rejects a blank inbound proxy tag");
-        check("".equals(KingXrayConfigPreflight.validate("{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\",\\"allocate\\":{\\"strategy\\":\\"always\\",\\"refresh\\":5,\\"concurrency\\":3},\\"proxySettings\\":{\\"tag\\":\\"upstream\\",\\"transportLayer\\":true}}]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"allocate\":{\"strategy\":\"always\",\"refresh\":5,\"concurrency\":3},\"proxySettings\":{\"tag\":\"upstream\",\"transportLayer\":true}}]}")),
                 "Xray preflight accepts populated allocation and proxy settings");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
