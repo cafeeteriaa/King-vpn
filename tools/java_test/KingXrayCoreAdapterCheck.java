@@ -324,6 +324,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects null policy levels");
         check(!KingXrayConfigPreflight.validate("{\"policy\":{\"levels\":{\"0\":{\"connIdle\":\"30\"}}}}").isEmpty(),
                 "Xray preflight rejects non-numeric policy level limits");
+        check(!KingXrayConfigPreflight.validate("{\"policy\":{\"levels\":{\"0\":{\"statsUserUplink\":1}}}}").isEmpty(),
+                "Xray preflight rejects non-boolean per-user statistics policy");
+        check("".equals(KingXrayConfigPreflight.validate("{\"policy\":{\"levels\":{\"0\":{\"handshake\":4,\"connIdle\":300,\"statsUserUplink\":true,\"statsUserDownlink\":false}}}}")),
+                "Xray preflight accepts numeric timeouts and boolean per-user statistics policy");
         check(!KingXrayConfigPreflight.validate("{\"policy\":{\"system\":{\"statsInboundUplink\":1}}}").isEmpty(),
                 "Xray preflight rejects non-boolean system policy switches");
         check("".equals(KingXrayConfigPreflight.validate("{\"policy\":{\"levels\":{\"0\":{\"handshake\":4,\"connIdle\":300}},\"system\":{\"statsInboundUplink\":true}},\"stats\":{}}")),
