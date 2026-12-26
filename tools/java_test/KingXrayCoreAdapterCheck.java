@@ -724,8 +724,6 @@ public final class KingXrayCoreAdapterCheck {
         check(KingXrayCoreAdapter.remainingMs(nearWrapDeadline, Long.MAX_VALUE - 1L) == 1L,
                 "one-millisecond deadline remains precise at the signed counter boundary");
 
-        System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
-    }
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"  \"}}]}").isEmpty(),
                 "Xray preflight rejects a blank stream network");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"\"}}]}").isEmpty(),
@@ -736,4 +734,6 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a blank outbound sendThrough address");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":1080}]}")),
                 "Xray preflight accepts a valid explicit inbound listen address");
+        System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
+    }
 }
