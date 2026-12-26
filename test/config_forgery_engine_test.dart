@@ -44,6 +44,53 @@ void main() {
         ]
       };
 
+  group('lazy CIDR address expansion', () {
+    test('streams all usable IPv4 addresses and preserves point-to-point ranges', () {
+      expect(
+        KingConfigProfileTransformationEngine.expandIpRanges(
+          ['192.0.2.0/30', '198.51.100.8/31', '203.0.113.9/32'],
+        ).toList(),
+        ['192.0.2.1', '192.0.2.2', '198.51.100.8',
+          '198.51.100.9', '203.0.113.9'],
+      );
+    });
+
+    test('streams IPv6 ranges and resumes across concatenated CIDRs', () {
+      final all = KingConfigProfileTransformationEngine.expandIpRanges(
+        ['2001:db8::/126', '2001:db8:1::/127'],
+      );
+      expect(all.take(4).toList(), [
+        '2001:db8::', '2001:db8::1', '2001:db8::2', '2001:db8::3',
+      ]);
+      expect(
+        KingConfigProfileTransformationEngine.expandIpRanges(
+          ['2001:db8::/126', '2001:db8:1::/127'],
+          offset: BigInt.from(3),
+        ).take(3).toList(),
+        ['2001:db8::3', '2001:db8:1::', '2001:db8:1::1'],
+      );
+    });
+
+    test('large address spaces can be consumed without materializing the range', () {
+      var visited = 0;
+      for (final _ in KingConfigProfileTransformationEngine.expandIpRanges(
+        ['10.0.0.0/8'],
+      ).take(3)) {
+        visited++;
+      }
+      expect(visited, 3);
+    });
+
+    test('negative lazy expansion offsets are rejected', () {
+      expect(
+        () => KingConfigProfileTransformationEngine.expandIpRanges(
+          ['192.0.2.0/30'], offset: BigInt.from(-1),
+        ).take(1).toList(),
+        throwsArgumentError,
+      );
+    });
+  });
+
   group('KING config round-trip and preservation', () {
     test('applies complete native gRPC transport settings without losing existing fields', () {
       final source = sampleTlsConfig();

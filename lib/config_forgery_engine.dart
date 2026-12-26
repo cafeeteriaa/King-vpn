@@ -992,15 +992,17 @@ class KingConfigProfileTransformationEngine {
         prefix <= (ip.type == InternetAddressType.IPv4 ? 32 : 128);
   }
 
-  /// Materialize a bounded, resumable page from IPv4 or IPv6 CIDR ranges.
-  /// The offset is across the concatenated ranges; no network-sized list is built.
-  static List<String> _ipRangePage(
-    List<String> ranges, BigInt offset, int limit,
-  ) {
-    var skip = offset;
-    final output = <String>[];
+  /// Lazily expands every usable address in IPv4 and IPv6 CIDR ranges.
+  /// The iterable is resumable and does not allocate a network-sized list;
+  /// callers can stop early, or pass an offset to continue from a later page.
+  static Iterable<String> expandIpRanges(
+    Iterable<String> ranges, {BigInt? offset}
+  ) sync* {
+    var skip = offset ?? BigInt.zero;
+    if (skip < BigInt.zero) {
+      throw ArgumentError.value(offset, 'offset', 'must not be negative');
+    }
     for (final range in ranges) {
-      if (output.length >= limit) break;
       if (!_cidr(range)) continue;
       final parts = range.split('/');
       final ip = InternetAddress.tryParse(parts[0]);
@@ -1027,20 +1029,25 @@ class KingConfigProfileTransformationEngine {
       }
       var index = skip;
       skip = BigInt.zero;
-      while (index < count && output.length < limit) {
+      while (index < count) {
         final value = first + index;
         final bytes = Uint8List.fromList(List<int>.generate(
           ip.rawAddress.length,
           (i) => ((value >> (8 * (ip.rawAddress.length - i - 1))) &
                   BigInt.from(255)).toInt(),
         ));
-        output.add(InternetAddress.fromRawAddress(bytes).address);
+        yield InternetAddress.fromRawAddress(bytes).address;
         index += BigInt.one;
       }
-      if (output.length >= limit) break;
-      // The current range was exhausted; continue at the next CIDR.
     }
-    return output;
+  }
+
+  /// Materialize only the requested page; the underlying address space remains lazy.
+  static List<String> _ipRangePage(
+    List<String> ranges, BigInt offset, int limit,
+  ) {
+    if (limit < 1) return <String>[];
+    return expandIpRanges(ranges, offset: offset).take(limit).toList();
   }
 
   static BigInt _ipRangePageTotal(List<String> ranges) {
