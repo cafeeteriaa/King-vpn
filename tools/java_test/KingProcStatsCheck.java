@@ -125,8 +125,8 @@ public final class KingProcStatsCheck {
         KingProcessTelemetry.Snapshot outOfOrder = telemetry.sample(reader, 9000L, 100L);
         check(outOfOrder.cpuPercent == KingProcStats.INVALID,
                 "out-of-order sample has no CPU rate");
-        check(telemetry.latest().observedAtMs == 11000L,
-                "out-of-order sample cannot roll back published diagnostics");
+        check(telemetry.latest().observedAtMs == 12000L,
+                "out-of-order sample cannot roll back the latest published diagnostic snapshot");
         proc.put("/proc/self/stat", "1 (king) S 1 1 1 0 -1 0 0 0 0 0 300 0 0 0 20 0 1 0 1 0 0");
         KingProcessTelemetry.Snapshot duplicate = telemetry.sample(reader, 11000L, 100L);
         check(duplicate.cpuPercent == KingProcStats.INVALID,
