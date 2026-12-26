@@ -220,14 +220,14 @@ public final class KingXrayPolicyCheck {
         // DNS server objects require an address; an empty object otherwise passes
         // preflight and fails only after the native core starts resolving traffic.
         check(KingXrayConfigPreflight.validate(
-                "{\\"dns\\":{\\"servers\\":[{\\"address\\":\\"1.1.1.1\\",\\"port\\":53}]}}").isEmpty(),
+                "{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"port\":53}]}}").isEmpty(),
                 "DNS object server with address is accepted");
         check(KingXrayConfigPreflight.validate(
-                "{\\"dns\\":{\\"servers\\":[{}]}}").contains(
+                "{\"dns\":{\"servers\":[{}]}}").contains(
                         "dns.servers[0].address must be a non-empty string"),
                 "DNS object server without address is rejected");
         check(KingXrayConfigPreflight.validate(
-                "{\\"dns\\":{\\"servers\\":[{\\"address\\":\\"   \\"}]}}").contains(
+                "{\"dns\":{\"servers\":[{\"address\":\"   \"}]}}").contains(
                         "dns.servers[0].address must be a non-empty string"),
                 "DNS object server with blank address is rejected");
 
