@@ -3756,12 +3756,29 @@ void main() {
       expect(KingConfigTransformationProfile.validationErrors(expanded), isEmpty);
     });
 
-    test('validates all entries in large profile lists without a count cap', () {
+    test('validates and preserves large values in every profile list without a count cap', () {
       final expanded = <String, dynamic>{
-        'ipPool': List<String>.generate(2100, (index) => '10.0.${index ~/ 256}.${index % 256}'),
+        'ipPool': List<String>.generate(
+          2100, (index) => '10.0.${index ~/ 256}.${index % 256}',
+        ),
+        'ipRanges': List<String>.generate(
+          2100, (index) => '10.${index ~/ 256}.${index % 256}.0/24',
+        ),
+        'domainPool': List<String>.generate(
+          2100, (index) => 'edge-$index.example.net',
+        ),
+        'alpn': List<String>.generate(2100, (index) => 'h$index'),
+        'dnsServers': List<String>.generate(
+          2100, (index) => 'https://dns$index.example/dns-query',
+        ),
       };
-      final errors = KingConfigTransformationProfile.validationErrors(expanded);
-      expect(errors, isEmpty);
+      expect(KingConfigTransformationProfile.validationErrors(expanded), isEmpty);
+      final decoded = KingConfigTransformationProfile.fromJson(expanded);
+      expect(decoded.ipPool, expanded['ipPool']);
+      expect(decoded.ipRanges, expanded['ipRanges']);
+      expect(decoded.domainPool, expanded['domainPool']);
+      expect(decoded.alpn, expanded['alpn']);
+      expect(decoded.dnsServers, expanded['dnsServers']);
     });
 
     test('rejects duplicate, blank and control-bearing profile lists', () {
