@@ -386,6 +386,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         out.put("observedAtMs", s.observedAtMs);
         out.put("cpuPercent", s.cpuPercent);
         out.put("cpuValid", s.cpuPercent >= 0.0);
+        out.put("cpuIntervalMs", s.cpuIntervalMs);
+        out.put("cpuIntervalValid", s.cpuIntervalMs > 0L);
         out.put("rssKb", s.rssKb);
         // Compatibility alias for the existing RAM telemetry vocabulary; same procfs evidence.
         out.put("ramRssKb", s.rssKb);

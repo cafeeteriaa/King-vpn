@@ -44,6 +44,7 @@ public final class KingProcessTelemetryCheck {
         KingProcessTelemetry telemetry = new KingProcessTelemetry();
         KingProcessTelemetry.Snapshot first = telemetry.sample(f, 1000L, 100L);
         check(first.cpuPercent == KingProcStats.INVALID, "first CPU sample must be invalid");
+        check(first.cpuIntervalMs == KingProcStats.INVALID, "first CPU interval must be invalid");
         check(first.rssKb == 512L, "RSS parsed");
         check(first.virtualSizeKb == 4096L, "virtual address-space size parsed");
         check(first.peakRssKb == 768L, "peak resident memory parsed");
@@ -55,13 +56,16 @@ public final class KingProcessTelemetryCheck {
         f.files.put("/proc/self/stat", stat(180, 70));
         KingProcessTelemetry.Snapshot second = telemetry.sample(f, 2000L, 100L);
         check(Math.abs(second.cpuPercent - 100.0) < 0.0001, "CPU delta is measured over monotonic interval");
+        check(second.cpuIntervalMs == 1000L, "CPU sample exposes its monotonic measurement interval");
 
         KingProcessTelemetry.Snapshot regressed = telemetry.sample(f, 1500L, 100L);
         check(regressed.cpuPercent == KingProcStats.INVALID, "clock regression invalidates current sample");
+        check(regressed.cpuIntervalMs == KingProcStats.INVALID, "clock regression invalidates interval evidence");
         f.files.put("/proc/self/stat", stat(260, 90));
         KingProcessTelemetry.Snapshot recovered = telemetry.sample(f, 3000L, 100L);
         check(Math.abs(recovered.cpuPercent - 100.0) < 0.0001,
                 "clock regression must not rewind the last good CPU baseline");
+        check(recovered.cpuIntervalMs == 2000L, "recovered CPU interval spans the retained baseline");
 
         f.descriptors = new String[] {"0", "1", "2"};
         f.links.remove("/proc/self/fd/2"); // descriptor vanished between list and readlink

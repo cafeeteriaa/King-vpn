@@ -38,6 +38,8 @@ public final class KingProcessTelemetry {
     public static final class Snapshot {
         public final long observedAtMs;
         public final double cpuPercent;
+        /** Elapsed monotonic milliseconds represented by cpuPercent; INVALID when CPU is invalid. */
+        public final long cpuIntervalMs;
         public final long rssKb;
         public final long virtualSizeKb;
         public final long peakRssKb;
@@ -48,11 +50,12 @@ public final class KingProcessTelemetry {
         /** Number of this process's descriptors whose procfs target is socket:[inode]. */
         public final long socketFdCount;
 
-        Snapshot(long observedAtMs, double cpuPercent, long rssKb, long virtualSizeKb,
+        Snapshot(long observedAtMs, double cpuPercent, long cpuIntervalMs, long rssKb, long virtualSizeKb,
                  long peakRssKb, long swapKb, long threadCount,
                  long openFdCount, long socketFdCount) {
             this.observedAtMs = observedAtMs;
             this.cpuPercent = cpuPercent;
+            this.cpuIntervalMs = cpuIntervalMs;
             this.rssKb = rssKb;
             this.virtualSizeKb = virtualSizeKb;
             this.peakRssKb = peakRssKb;
@@ -63,7 +66,7 @@ public final class KingProcessTelemetry {
         }
 
         public static Snapshot empty() {
-            return new Snapshot(0L, KingProcStats.INVALID, KingProcStats.INVALID,
+            return new Snapshot(0L, KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID,
                     KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID,
                     KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID);
         }
@@ -79,7 +82,7 @@ public final class KingProcessTelemetry {
         // poison the next CPU delta even after the clock becomes monotonic again.
         if (reader == null || nowMs <= 0L ||
                 (previousAtMs > 0L && nowMs <= previousAtMs)) {
-            latest = new Snapshot(Math.max(0L, nowMs), KingProcStats.INVALID, KingProcStats.INVALID,
+            latest = new Snapshot(Math.max(0L, nowMs), KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID,
                     KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID,
                     KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID);
             return latest;
@@ -110,14 +113,17 @@ public final class KingProcessTelemetry {
         } catch (IOException | RuntimeException ignored) { /* unavailable is not zero */ }
 
         double cpu = KingProcStats.INVALID;
+        long cpuIntervalMs = KingProcStats.INVALID;
         if (ticks >= 0L && previousTicks >= 0L && previousAtMs > 0L && nowMs > previousAtMs) {
-            cpu = KingProcStats.cpuPercent(previousTicks, ticks, nowMs - previousAtMs, ticksPerSecond);
+            cpuIntervalMs = nowMs - previousAtMs;
+            cpu = KingProcStats.cpuPercent(previousTicks, ticks, cpuIntervalMs, ticksPerSecond);
+            if (cpu < 0.0) cpuIntervalMs = KingProcStats.INVALID;
         }
         if (ticks >= 0L) {
             previousTicks = ticks;
             previousAtMs = nowMs;
         }
-        latest = new Snapshot(nowMs, cpu, rss, virtualSize, peakRss, swap, threads, openFds, sockets);
+        latest = new Snapshot(nowMs, cpu, cpuIntervalMs, rss, virtualSize, peakRss, swap, threads, openFds, sockets);
         return latest;
     }
 
