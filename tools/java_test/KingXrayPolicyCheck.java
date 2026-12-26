@@ -163,6 +163,32 @@ public final class KingXrayPolicyCheck {
                         .contains("api.services[0] must not be empty"),
                 "blank API service is rejected");
 
+
+        // Socket marks and TCP keepalive options are integer kernel values, not arbitrary JSON numbers.
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"mark\\":4294967295}}}]}").isEmpty(),
+                "sockopt mark accepts uint32 maximum");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"mark\\":4294967296}}}]}").contains(
+                        "mark must be an integer from 0 to 4294967295"),
+                "sockopt mark rejects values above uint32");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"mark\\":1.5}}}]}").contains(
+                        "mark must be an integer from 0 to 4294967295"),
+                "sockopt mark rejects fractional values");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"tcpKeepAliveInterval\\":-1}}}]}").contains(
+                        "tcpKeepAliveInterval must be a non-negative 32-bit integer"),
+                "negative TCP keepalive interval is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"tcpKeepAliveInterval\\":30}}}]}").isEmpty(),
+                "integer TCP keepalive interval remains accepted");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

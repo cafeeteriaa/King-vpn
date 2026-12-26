@@ -751,6 +751,23 @@ public final class KingXrayConfigPreflight {
             }
         }
 
+        if ("sockopt".equals(name)) {
+            // Linux SO_MARK is an unsigned 32-bit value. The generic JSON-number
+            // check above is not sufficient: JNI/native conversion must not receive
+            // fractional or out-of-range values.
+            if (option.containsKey("mark")
+                    && !isIntegerInRange(option.get("mark"), 0L, 4294967295L)) {
+                return prefix + "mark must be an integer from 0 to 4294967295";
+            }
+            for (String field : new String[] {"tcpKeepAliveInterval", "tcpKeepAliveIdle",
+                    "tcpUserTimeout", "tcpWindowClamp"}) {
+                if (option.containsKey(field)
+                        && !isIntegerInRange(option.get(field), 0L, Integer.MAX_VALUE)) {
+                    return prefix + field + " must be a non-negative 32-bit integer";
+                }
+            }
+        }
+
         if ("tlsSettings".equals(name) && option.containsKey("certificates")) {
             Object certificatesValue = option.get("certificates");
             if (!(certificatesValue instanceof List)) {
