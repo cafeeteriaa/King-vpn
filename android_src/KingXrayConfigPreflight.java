@@ -75,6 +75,27 @@ public final class KingXrayConfigPreflight {
                                     + " must be a string";
                         }
                     }
+                    Object streamSettings = entry.get("streamSettings");
+                    if (streamSettings instanceof Map) {
+                        Map<?, ?> stream = (Map<?, ?>) streamSettings;
+                        for (String stringField : new String[] {"network", "security"}) {
+                            if (stream.containsKey(stringField)
+                                    && !(stream.get(stringField) instanceof String)) {
+                                return "Xray " + section + "[" + i
+                                        + "].streamSettings." + stringField + " must be a string";
+                            }
+                        }
+                        for (String objectField : new String[] {"sockopt", "tlsSettings",
+                                "realitySettings", "wsSettings", "grpcSettings", "kcpSettings",
+                                "tcpSettings", "httpSettings", "httpupgradeSettings",
+                                "splithttpSettings", "quicSettings", "dsSettings"}) {
+                            if (stream.containsKey(objectField)
+                                    && !(stream.get(objectField) instanceof Map)) {
+                                return "Xray " + section + "[" + i
+                                        + "].streamSettings." + objectField + " must be an object";
+                            }
+                        }
+                    }
                 }
             } else if ("routing".equals(section)) {
                 Object rules = ((Map<?, ?>) value).get("rules");

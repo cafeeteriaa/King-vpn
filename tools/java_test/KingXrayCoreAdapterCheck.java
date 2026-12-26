@@ -84,6 +84,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-string outbound sendThrough value");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":true}}],\"outbounds\":[{\"protocol\":\"freedom\",\"mux\":{\"enabled\":true}}]}")),
                 "Xray preflight accepts valid inbound and outbound extension shapes");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":42}}]}").isEmpty(),
+                "Xray preflight rejects a non-string stream transport");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":[]}}]}").isEmpty(),
+                "Xray preflight rejects a non-object TLS settings block");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"xhttp\",\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"edge.example\"}}}]}")),
+                "Xray preflight accepts XHTTP and REALITY extension settings");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[null]}").isEmpty(),
                 "Xray preflight rejects a null outbound entry");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":[]}]}").isEmpty(),
