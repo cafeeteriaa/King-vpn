@@ -392,9 +392,17 @@ public final class KingXrayConfigPreflight {
             }
         }
         Object port = endpoint.get("port");
-        if (port != null && !(port instanceof Number)) {
-            return "Xray " + section + "[" + entry + "].settings." + field
-                    + "[" + item + "].port must be a number";
+        if (port != null) {
+            if (!(port instanceof Number)) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "].port must be a number";
+            }
+            double numericPort = ((Number) port).doubleValue();
+            if (!Double.isFinite(numericPort) || numericPort != Math.rint(numericPort)
+                    || numericPort < 1d || numericPort > 65535d) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "].port must be an integer from 1 to 65535";
+            }
         }
         return null;
     }
