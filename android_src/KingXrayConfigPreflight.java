@@ -410,7 +410,7 @@ public final class KingXrayConfigPreflight {
     private static String validateUser(Map<?, ?> user, String section, int entry,
                                        String field, int item, int index) {
         for (String name : new String[] {"id", "email", "password", "flow",
-                "encryption", "security", "alterId", "level"}) {
+                "encryption", "security", "alterId", "level", "user", "pass"}) {
             Object value = user.get(name);
             if (value == null) continue;
             if ("level".equals(name) || "alterId".equals(name)) {
@@ -433,6 +433,9 @@ public final class KingXrayConfigPreflight {
             case "trojan":
             case "shadowsocks":
                 return new String[] {"clients"};
+            case "socks":
+            case "http":
+                return new String[] {"accounts"};
             default:
                 return new String[0];
         }

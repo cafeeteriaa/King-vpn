@@ -116,6 +116,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-string inbound client identity");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\",\"flow\":\"xtls-rprx-vision\"}]}]}}]}")),
                 "Xray preflight accepts valid VLESS endpoint and user field types");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":42,\"pass\":\"secret\"}]}}]}").isEmpty(),
+                "Xray preflight rejects non-string SOCKS account credentials");
+        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":\"client\",\"pass\":\"secret\"}]}}]}")),
+                "Xray preflight accepts valid SOCKS inbound accounts");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"headers\":{\"Host\":42}}}}]}").isEmpty(),
                 "Xray preflight rejects non-string WebSocket header values");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"grpc\",\"grpcSettings\":{\"multiMode\":\"true\"}}}]}").isEmpty(),
