@@ -292,7 +292,7 @@ public final class KingXrayConfigPreflight {
     private static String validateStreamOption(Map<?, ?> option, String section,
                                                int entry, String name) {
         String prefix = "Xray " + section + "[" + entry + "].streamSettings." + name + ".";
-        String[] stringFields;
+        String[] stringFields = new String[0];
         String[] listFields = new String[0];
         String[] booleanFields = new String[0];
         String[] numberFields = new String[0];
@@ -301,27 +301,36 @@ public final class KingXrayConfigPreflight {
             listFields = new String[] {"alpn"};
             booleanFields = new String[] {"allowInsecure", "rejectUnknownSni", "enableSessionResumption"};
         } else if ("realitySettings".equals(name)) {
-            stringFields = new String[] {"serverName", "fingerprint", "serverName", "publicKey",
-                    "shortId", "spiderX", "dest", "show"};
+            stringFields = new String[] {"serverName", "fingerprint", "publicKey", "shortId", "spiderX", "dest"};
             listFields = new String[] {"serverNames", "shortIds"};
             booleanFields = new String[] {"show"};
         } else if ("wsSettings".equals(name) || "httpupgradeSettings".equals(name)) {
             stringFields = new String[] {"path", "host"};
-            booleanFields = new String[] {"useBrowserForwarding"};
         } else if ("grpcSettings".equals(name)) {
             stringFields = new String[] {"serviceName", "authority", "userAgent"};
-            booleanFields = new String[] {"multiMode", "idle_timeout"};
-            numberFields = new String[] {" health_check_timeout"};
+            booleanFields = new String[] {"multiMode"};
+            numberFields = new String[] {"idle_timeout", "health_check_timeout"};
         } else if ("sockopt".equals(name)) {
-            stringFields = new String[] {"interface", "tcp congestion", "domainStrategy", "dialerProxy"};
+            stringFields = new String[] {"interface", "tcpCongestion", "domainStrategy", "dialerProxy"};
             booleanFields = new String[] {"tcpFastOpen", "tcpMptcp", "tproxy"};
             numberFields = new String[] {"mark", "tcpKeepAliveInterval", "tcpKeepAliveIdle",
-                    "tcpUserTimeout", "tcpWindowClamp", "dialerDetour"};
+                    "tcpUserTimeout", "tcpWindowClamp"};
         } else if ("splithttpSettings".equals(name)) {
-            stringFields = new String[] {"path", "host", "mode", "extra"};
+            stringFields = new String[] {"path", "host", "mode"};
             booleanFields = new String[] {"noSSEHeader", "noGRPCHeader"};
-        } else {
-            stringFields = new String[] {"header", "path", "host", "mode", "serviceName"};
+        } else if ("httpSettings".equals(name)) {
+            stringFields = new String[] {"path"};
+            listFields = new String[] {"host"};
+        } else if ("kcpSettings".equals(name)) {
+            stringFields = new String[] {"seed"};
+            numberFields = new String[] {"mtu", "tti", "uplinkCapacity", "downlinkCapacity",
+                    "congestion", "readBufferSize", "writeBufferSize"};
+        } else if ("quicSettings".equals(name)) {
+            stringFields = new String[] {"security", "key"};
+        } else if ("tcpSettings".equals(name)) {
+            stringFields = new String[] {"header"};
+        } else if ("dsSettings".equals(name)) {
+            stringFields = new String[] {"path", "host"};
         }
         for (String field : stringFields) {
             if (option.containsKey(field) && !(option.get(field) instanceof String)) {
@@ -343,20 +352,27 @@ public final class KingXrayConfigPreflight {
                 return prefix + field + " must be a number";
             }
         }
-        Object headers = option.get("headers");
-        if (headers != null) {
-            if (!(headers instanceof Map)) return prefix + "headers must be an object";
-            for (Map.Entry<?, ?> header : ((Map<?, ?>) headers).entrySet()) {
-                if (!(header.getKey() instanceof String) || !(header.getValue() instanceof String)) {
-                    return prefix + "headers must contain string names and values";
+        for (String field : new String[] {"headers"}) {
+            Object headers = option.get(field);
+            if (headers != null) {
+                if (!(headers instanceof Map)) return prefix + field + " must be an object";
+                for (Map.Entry<?, ?> header : ((Map<?, ?>) headers).entrySet()) {
+                    if (!(header.getKey() instanceof String) || !(header.getValue() instanceof String)) {
+                        return prefix + field + " must contain string names and values";
+                    }
                 }
             }
         }
         Object header = option.get("header");
-        if (header != null && header instanceof Map) {
+        if (header != null) {
+            if (!(header instanceof Map)) return prefix + "header must be an object";
             Object type = ((Map<?, ?>) header).get("type");
             if (type != null && !(type instanceof String)) return prefix + "header.type must be a string";
-    }
+        }
+        Object extra = option.get("extra");
+        if (extra != null && !(extra instanceof Map) && !(extra instanceof String)) {
+            return prefix + "extra must be an object or string";
+        }
         return null;
     }
 
