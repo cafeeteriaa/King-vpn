@@ -165,6 +165,11 @@ public final class KingLiveMeasurementCheck {
                 Long.MAX_VALUE / 4, 10_000, () -> { throw new IllegalStateException("cancel callback failed"); }, null);
         check(callbackFailure.status == KingLiveMeasurement.Status.CANCELLED && hits.get() == 0,
                 "throwing cancellation callback fails closed before network I/O");
+        KingLiveMeasurement.Result callbackError = KingLiveMeasurement.run(rid, rid + "/callback-error-2", cfg,
+                "xray", new URL(base + "/ok"), up, System.currentTimeMillis(), 2_000, 2_000,
+                Long.MAX_VALUE / 4, 10_000, () -> { throw new AssertionError("cancel callback error"); }, null);
+        check(callbackError.status == KingLiveMeasurement.Status.CANCELLED && hits.get() == 0,
+                "cancellation callback errors also fail closed before network I/O");
 
         // 1. A complete live run: real bytes, runtime observed, bound to the resource and the run.
         long now = System.currentTimeMillis();
