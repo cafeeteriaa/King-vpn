@@ -80,11 +80,13 @@ public final class KingProcessTelemetry {
         // A clock regression or duplicate timestamp cannot produce a meaningful rate.
         // Keep the last good baseline: accepting an older timestamp would rewind it and
         // poison the next CPU delta even after the clock becomes monotonic again.
-        if (reader == null || nowMs <= 0L ||
-                (previousAtMs > 0L && nowMs <= previousAtMs)) {
-            latest = new Snapshot(Math.max(0L, nowMs), KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID,
-                    KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID,
-                    KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID);
+        if (previousAtMs > 0L && nowMs > 0L && nowMs <= previousAtMs) {
+            // Concurrent callers can capture elapsedRealtime before entering this synchronized method.
+            // A stale caller receives invalid data but cannot replace the newest published snapshot.
+            return invalidSnapshot(nowMs);
+        }
+        if (reader == null || nowMs <= 0L) {
+            latest = invalidSnapshot(Math.max(0L, nowMs));
             return latest;
         }
         long ticks = KingProcStats.INVALID;
@@ -125,6 +127,13 @@ public final class KingProcessTelemetry {
         }
         latest = new Snapshot(nowMs, cpu, cpuIntervalMs, rss, virtualSize, peakRss, swap, threads, openFds, sockets);
         return latest;
+    }
+
+    private static Snapshot invalidSnapshot(long observedAtMs) {
+        return new Snapshot(observedAtMs, KingProcStats.INVALID, KingProcStats.INVALID,
+                KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID,
+                KingProcStats.INVALID, KingProcStats.INVALID, KingProcStats.INVALID,
+                KingProcStats.INVALID);
     }
 
     private static final class DescriptorCounts {
