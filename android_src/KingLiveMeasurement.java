@@ -133,7 +133,7 @@ public final class KingLiveMeasurement {
             return refused(Status.CORE_NOT_RUNNING, resourceId, runId, coreId, nowMs,
                     "the core is not running; no measurement is made");
         }
-        if (cancel != null && cancel.isCancelled()) {
+        if (isCancelled(cancel)) {
             return refused(Status.CANCELLED, resourceId, runId, coreId, nowMs, "cancelled before the run");
         }
         String protocol = url.getProtocol();
@@ -176,7 +176,7 @@ public final class KingLiveMeasurement {
         Thread watcher = new Thread(() -> {
             try {
                 while (!done.get()) {
-                    if (cancel != null && cancel.isCancelled()) {
+                    if (isCancelled(cancel)) {
                         cancelled.set(true);
                         closeQuietly(sockRef);
                         return;
@@ -314,7 +314,7 @@ public final class KingLiveMeasurement {
             byte[] buf = new byte[CHUNK];
             long chunkLeft = -1L;
             while (bytes < maxBytes && (chunked || contentLength < 0L || bytes < contentLength)) {
-                if (cancel != null && cancel.isCancelled()) {
+                if (isCancelled(cancel)) {
                     return refused(Status.CANCELLED, resourceId, runId, coreId, nowMs, "cancelled during the transfer");
                 }
                 long left = remainingMs(start, deadlineMs);
@@ -398,6 +398,16 @@ public final class KingLiveMeasurement {
             done.set(true);
             watcher.interrupt();
             closeQuietly(sockRef);
+        }
+    }
+
+    private static boolean isCancelled(Cancellation cancel) {
+        if (cancel == null) return false;
+        try {
+            return cancel.isCancelled();
+        } catch (RuntimeException e) {
+            // A broken cancellation callback fails closed; the caller will not keep network work alive.
+            return true;
         }
     }
 

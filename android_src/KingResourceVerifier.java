@@ -126,7 +126,7 @@ public final class KingResourceVerifier {
         int pending = 0;
         KingCapabilityState.Evidence weakest = null;
         for (KingFailoverPlanner.Candidate p : planned) {
-            if (cancel != null && cancel.isCancelled()) {
+            if (isCancelled(cancel)) {
                 if (startedHere) registry.cancelVerification(resourceId, previousState);
                 return out(Status.CANCELLED, resourceId, planned.size(), verified, reasons);
             }
@@ -156,7 +156,7 @@ public final class KingResourceVerifier {
             }
         }
 
-        if (cancel != null && cancel.isCancelled()) {
+        if (isCancelled(cancel)) {
             if (startedHere) registry.cancelVerification(resourceId, previousState);
             return out(Status.CANCELLED, resourceId, planned.size(), verified, reasons);
         }
@@ -174,6 +174,16 @@ public final class KingResourceVerifier {
             return out(Status.STATE_REFUSED, resourceId, planned.size(), verified, reasons);
         }
         return out(Status.PENDING_EVIDENCE, resourceId, planned.size(), verified, reasons);
+    }
+
+    private static boolean isCancelled(Cancellation cancel) {
+        if (cancel == null) return false;
+        try {
+            return cancel.isCancelled();
+        } catch (RuntimeException e) {
+            // Cancellation callbacks are external; callback failure must not leave verification half-owned.
+            return true;
+        }
     }
 
     private static Outcome out(Status s, String id, int candidates, int verified, List<String> reasons) {
