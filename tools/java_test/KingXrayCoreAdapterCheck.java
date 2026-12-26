@@ -120,6 +120,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts numeric REALITY compatibility options");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":\"1\"}}}]}").isEmpty(),
                 "Xray preflight rejects non-numeric REALITY xver");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":1.5}}}]}").isEmpty(),
+                "Xray preflight rejects fractional REALITY xver");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":256}}}]}").isEmpty(),
+                "Xray preflight rejects out-of-range REALITY xver");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"maxTimeDiff\":-1}}}]}").isEmpty(),
+                "Xray preflight rejects negative REALITY maxTimeDiff");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":42}}").isEmpty(),
                 "Xray preflight rejects a non-string routing domain strategy");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"selector\":\"proxy\"}]}}").isEmpty(),

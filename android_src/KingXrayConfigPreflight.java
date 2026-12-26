@@ -478,6 +478,16 @@ public final class KingXrayConfigPreflight {
                 return prefix + field + " must be a number";
             }
         }
+        if ("realitySettings".equals(name)) {
+            Object xver = option.get("xver");
+            if (xver != null && !isIntegerInRange(xver, 0L, 255L)) {
+                return prefix + "xver must be an integer from 0 to 255";
+            }
+            Object maxTimeDiff = option.get("maxTimeDiff");
+            if (maxTimeDiff != null && !isNonNegativeNumber(maxTimeDiff)) {
+                return prefix + "maxTimeDiff must be a non-negative number";
+            }
+        }
         for (String field : new String[] {"headers"}) {
             Object headers = option.get(field);
             if (headers != null) {
@@ -604,6 +614,29 @@ public final class KingXrayConfigPreflight {
                 return new String[0];
             default:
                 return new String[0];
+        }
+    }
+
+    private static boolean isIntegerInRange(Object value, long minimum, long maximum) {
+        BigDecimal numeric = decimalValue(value);
+        return numeric != null && numeric.stripTrailingZeros().scale() <= 0
+                && numeric.compareTo(BigDecimal.valueOf(minimum)) >= 0
+                && numeric.compareTo(BigDecimal.valueOf(maximum)) <= 0;
+    }
+
+    private static boolean isNonNegativeNumber(Object value) {
+        BigDecimal numeric = decimalValue(value);
+        return numeric != null && numeric.signum() >= 0;
+    }
+
+    private static BigDecimal decimalValue(Object value) {
+        if (!(value instanceof Number)) return null;
+        try {
+            return value instanceof KingJsonNumber
+                    ? new BigDecimal(((KingJsonNumber) value).lexeme)
+                    : new BigDecimal(value.toString());
+        } catch (NumberFormatException invalidNumber) {
+            return null;
         }
     }
 
