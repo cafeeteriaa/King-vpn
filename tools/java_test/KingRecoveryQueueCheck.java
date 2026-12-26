@@ -243,9 +243,11 @@ public final class KingRecoveryQueueCheck {
         } catch (LinkageError expected) {
             fatalRecoveryCallbackPropagated = true;
         }
-        check(fatalRecoveryCallbackPropagated && !callbackQueue.isDraining()
-                        && callbackQueue.get(callbackId).attempts == 0,
-                "fatal JVM errors propagate while recovery drain ownership is released");
+        KingRecoveryQueue.DrainResult afterFatalCallback = callbackQueue.drain(callbackDue, null,
+                (id, now) -> KingRecoveryQueue.Attempt.failed("AFTER_FATAL"), budget());
+        check(fatalRecoveryCallbackPropagated && afterFatalCallback.probed == 1
+                        && callbackQueue.get(callbackId).attempts == 1,
+                "fatal JVM errors propagate and the recovery queue can be drained again");
         KingRecoveryQueue.DrainResult callbackError = callbackQueue.drain(callbackDue,
                 () -> { throw new AssertionError("cancel callback error"); },
                 (id, now) -> { throw new AssertionError("probe must not run"); }, budget());
