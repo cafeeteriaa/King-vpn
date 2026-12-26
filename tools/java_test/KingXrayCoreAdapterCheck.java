@@ -211,6 +211,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts valid routing balancers and structured DNS servers");
         check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"future-rule-kind\",\"outboundTag\":\"proxy\"}]}}")),
                 "Xray preflight accepts forward-compatible routing rule types");
+        check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":\"FutureDomainStrategy\",\"domainMatcher\":\"future-matcher\"}}")),
+                "Xray preflight accepts forward-compatible routing strategy and matcher names");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":\"\"}}").isEmpty(),
+                "Xray preflight rejects an empty routing domain strategy");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"domainMatcher\":\"  \"}}").isEmpty(),
+                "Xray preflight rejects a blank routing domain matcher");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"\",\"outboundTag\":\"proxy\"}]}}").isEmpty(),
                 "Xray preflight rejects an empty routing rule type");
         check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"port\":0}]}}").isEmpty(),

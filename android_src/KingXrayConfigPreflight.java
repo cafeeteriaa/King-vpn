@@ -238,8 +238,10 @@ public final class KingXrayConfigPreflight {
             } else if ("routing".equals(section)) {
                 Map<?, ?> routing = (Map<?, ?>) value;
                 for (String field : new String[] {"domainStrategy", "domainMatcher"}) {
-                    if (routing.containsKey(field) && !(routing.get(field) instanceof String)) {
-                        return "Xray routing." + field + " must be a string";
+                    if (routing.containsKey(field)
+                            && (!(routing.get(field) instanceof String)
+                                || ((String) routing.get(field)).trim().isEmpty())) {
+                        return "Xray routing." + field + " must be a non-empty string";
                     }
                 }
                 Object balancersValue = routing.get("balancers");
