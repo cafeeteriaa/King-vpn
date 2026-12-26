@@ -120,6 +120,11 @@ public final class KingLiveMeasurement {
         if (resourceId == null || resourceId.isEmpty() || runId == null || !runId.startsWith(resourceId + "/")) {
             return refused(Status.INVALID, resourceId, runId, coreId, nowMs, "run id is not bound to the resource");
         }
+        if (configKey == null || configKey.isEmpty() || coreId == null || coreId.trim().isEmpty()
+                || nowMs <= 0L) {
+            return refused(Status.INVALID, resourceId, runId, coreId, nowMs,
+                    "config, core and positive observation timestamp are required");
+        }
         if (url == null || route == null || connectTimeoutMs < 1 || readTimeoutMs < 1 || maxBytes < 1 || deadlineMs < 1) {
             return refused(Status.INVALID, resourceId, runId, coreId, nowMs, "invalid run parameters");
         }

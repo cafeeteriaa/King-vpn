@@ -139,6 +139,16 @@ public final class KingLiveMeasurementCheck {
         check(unbound.status == KingLiveMeasurement.Status.INVALID && hits.get() == before, "unbound run id is refused before any request");
 
         // 5. Invalid parameters are refused.
+        before = hits.get();
+        KingLiveMeasurement.Result zeroTimestamp = KingLiveMeasurement.run(rid, rid + "/bad-time", cfg, "xray",
+                new URL(base + "/ok"), up, 0L, 2_000, 2_000, Long.MAX_VALUE / 4, 10_000, null, null);
+        check(zeroTimestamp.status == KingLiveMeasurement.Status.INVALID && hits.get() == before,
+                "zero observation timestamp is refused before network I/O");
+        KingLiveMeasurement.Result missingConfig = KingLiveMeasurement.run(rid, rid + "/bad-config", "",
+                "xray", new URL(base + "/ok"), up, now, 2_000, 2_000, Long.MAX_VALUE / 4, 10_000, null, null);
+        check(missingConfig.status == KingLiveMeasurement.Status.INVALID && hits.get() == before,
+                "empty config key is refused before network I/O");
+
         KingLiveMeasurement.Result zeroCap = KingLiveMeasurement.run(rid, rid + "/r5", cfg, "xray", new URL(base + "/ok"),
                 up, now, 2_000, 2_000, 0, 10_000, null, null);
         check(zeroCap.status == KingLiveMeasurement.Status.INVALID, "zero byte cap is invalid");
