@@ -14,6 +14,21 @@ void main() {
       expect(snapshot['malformedIds'], isA<List<String>>());
       expect(snapshot['layerCounts'], isA<Map<String, int>>());
       expect(snapshot['stateCounts'], isA<Map<String, int>>());
+      expect(snapshot['aliasCount'], isA<int>());
+      expect(
+        (snapshot['layerCounts'] as Map<String, int>)
+            .values.fold<int>(0, (sum, count) => sum + count),
+        snapshot['entryCount'],
+      );
+      expect(
+        (snapshot['stateCounts'] as Map<String, int>)
+            .values.fold<int>(0, (sum, count) => sum + count),
+        snapshot['entryCount'],
+      );
+      expect(
+        snapshot['uniqueIdCount'],
+        lessThanOrEqualTo(snapshot['entryCount']),
+      );
       expect(
         snapshot['integrityStatus'],
         anyOf('STRUCTURALLY_UNIQUE', 'COLLISIONS_FOUND'),
