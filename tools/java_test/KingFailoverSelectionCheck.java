@@ -167,18 +167,16 @@ public final class KingFailoverSelectionCheck {
         // Fail-closed inputs and refused windows.
         check(KingFailoverPlanner.planWindow(null, wide, 5).ordered.isEmpty(), "window with null primary is empty");
         boolean refusedZero = false;
-        boolean refusedHigh = false;
         try {
             KingFailoverPlanner.planWindow(p, wide, 0);
         } catch (IllegalArgumentException e) {
             refusedZero = true;
         }
-        try {
-            KingFailoverPlanner.planWindow(p, wide, KingFailoverPlanner.MAX_WINDOW + 1);
-        } catch (IllegalArgumentException e) {
-            refusedHigh = true;
-        }
-        check(refusedZero && refusedHigh, "window outside 1..MAX_WINDOW refused");
+        check(refusedZero, "zero-sized window refused");
+        KingFailoverPlanner.WindowedPlan unboundedWindow =
+                KingFailoverPlanner.planWindow(p, wide, Integer.MAX_VALUE);
+        check(unboundedWindow.ordered.size() == 41 && unboundedWindow.droppedByWindow == 0,
+                "candidate window accepts the full integer range without a fixed ceiling");
         // The ordinary selection path also retains every distinct candidate, not just an eight-item prefix.
         check(KingFailoverSelection.select(p, wide, null).size() == 41,
                 "live selection keeps all 40 distinct backups");

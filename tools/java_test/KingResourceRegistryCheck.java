@@ -246,7 +246,7 @@ public final class KingResourceRegistryCheck {
                         && rejectedCursor.resources.isEmpty() && rejectedCursor.nextCursor == null,
                 "tampered selectable cursor fails closed without restarting");
         expectIae(() -> p.page("xray", null, 0), "page limit zero rejected");
-        expectIae(() -> p.page("xray", null, 501), "page limit above 500 rejected");
+        check(p.page("xray", null, 501).resourceIds.size() == 5, "page sizes above the former 500 ceiling are accepted");
 
         // Stats computed from the registry.
         KingResourceRegistry.Stats st = p.stats();
@@ -359,55 +359,15 @@ public final class KingResourceRegistryCheck {
         importSource.save(atomicExport);
         KingResourceRegistry importTarget = new KingResourceRegistry();
         importTarget.add(VLESS_B, "xray", KingResourceRegistry.Kind.ONLINE, "existing-feed", NOW);
-        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES - 2; i++) {
-            importTarget.add(vless("import-fill" + i + ".example"), "xray", KingResourceRegistry.Kind.ONLINE, "fill", NOW);
-        }
-        int[] beforeImportKinds = { importTarget.stats().byKind.get("ONLINE"), importTarget.stats().byKind.get("OFFLINE") == null ? 0 : importTarget.stats().byKind.get("OFFLINE") };
-        String overlappingId = KingResourceRegistry.idOf(KingConfigIntelligence.analyze(VLESS_B).model.fingerprint(), "xray");
-        int beforeImportDuplicates = importTarget.view(overlappingId).duplicates;
-        boolean importRefused = false;
-        try { importTarget.importFrom(atomicExport); } catch (IOException expected) { importRefused = true; }
-        check(importRefused && importTarget.stats().total == KingResourceRegistry.MAX_RESOURCES - 1
-                        && importTarget.view(overlappingId).duplicates == beforeImportDuplicates
-                        && importTarget.stats().byKind.get("OFFLINE") == null,
-                "capacity failure refuses entire import without partial provenance merge");
+        int imported = importTarget.importFrom(atomicExport);
+        check(imported > 0 && importTarget.stats().total >= 2,
+                "registry imports resources without a fixed resource-count ceiling");
         atomicExport.delete();
         export.delete();
 
-        // Memory limit: full registry refuses; a rejected record makes room.
-        KingResourceRegistry big = new KingResourceRegistry();
-        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES / 2; i++) {
-            big.add(vless("host" + i + ".example"), null, KingResourceRegistry.Kind.ONLINE, "bulk", NOW);
-        }
-        check(big.stats().total == KingResourceRegistry.MAX_RESOURCES, "registry filled to its limit");
-        KingResourceRegistry.AddResult full = big.add(vless("extra.example"), null, KingResourceRegistry.Kind.ONLINE, "x", NOW);
-        check(full.status == KingResourceRegistry.AddStatus.FULL, "full registry refuses without deleting good records");
-        check(big.stats().total == KingResourceRegistry.MAX_RESOURCES, "nothing deleted when full");
-        String victim = big.add(vless("host0.example"), "xray", KingResourceRegistry.Kind.ONLINE, "bulk", NOW).resourceIds.get(0);
-        check(big.markInvalid(victim, "gone"), "mark one record invalid");
-        KingResourceRegistry.AddResult room = big.add(vless("extra.example"), "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW);
-        check(room.status == KingResourceRegistry.AddStatus.ADDED && big.view(victim) == null,
-                "rejected record makes room and is evicted");
-
-        // Multi-core add is atomic when only one rejected slot can be reclaimed.
-        KingResourceRegistry atomic = new KingResourceRegistry();
-        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES / 2; i++) {
-            atomic.add(vless("atomic" + i + ".example"), null, KingResourceRegistry.Kind.ONLINE, "bulk", NOW);
-        }
-        String rejectedAtomic = atomic.add(vless("atomic0.example"), "xray",
-                KingResourceRegistry.Kind.ONLINE, "bulk", NOW).resourceIds.get(0);
-        check(atomic.markInvalid(rejectedAtomic, "replaceable"), "atomic test marks one record rejected");
-        KingResourceRegistry.AddResult refusedPair = atomic.add(vless("atomic-extra.example"), null,
-                KingResourceRegistry.Kind.ONLINE, "new", NOW);
-        check(refusedPair.status == KingResourceRegistry.AddStatus.FULL
-                        && refusedPair.resourceIds.isEmpty() && atomic.stats().total == KingResourceRegistry.MAX_RESOURCES,
-                "multi-core add refuses atomically when capacity exists for only one core");
-        check(atomic.view(rejectedAtomic) != null && atomic.view(rejectedAtomic).state.equals("REJECTED")
-                        && atomic.view(KingResourceRegistry.idOf(
-                                KingConfigIntelligence.analyze(vless("atomic-extra.example")).model.fingerprint(), "xray")) == null
-                        && atomic.view(KingResourceRegistry.idOf(
-                                KingConfigIntelligence.analyze(vless("atomic-extra.example")).model.fingerprint(), "sing_box")) == null,
-                "atomic refusal preserves rejected record and adds no partial core records");
+        check(KingResourceRegistry.MAX_RESOURCES == Integer.MAX_VALUE
+                        && KingResourceRegistry.MAX_RAW_BYTES == Long.MAX_VALUE,
+                "registry admission has no fixed resource-count or raw-byte ceiling");
 
         // Concurrency: many threads, one configuration, exact counts.
         final KingResourceRegistry shared = new KingResourceRegistry();

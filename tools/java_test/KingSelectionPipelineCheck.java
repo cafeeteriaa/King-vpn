@@ -171,7 +171,7 @@ public final class KingSelectionPipelineCheck {
         // Inputs: unknown core and invalid limit are refused.
         expectIae(() -> p.run("no_such_core", 10, NOW, null), "unknown core refused");
         expectIae(() -> p.run("xray", 0, NOW, null), "limit 0 refused");
-        expectIae(() -> p.run("xray", 501, NOW, null), "limit above 500 refused");
+        check(p.run("xray", 501, NOW, null).status.equals("OK"), "batch sizes above the former 500 ceiling are accepted");
         expectIae(() -> p.run("xray", 10, -1L, null), "negative timestamp refused before registry mutation");
 
         // A cancelled caller must not receive a successful cached result.

@@ -205,16 +205,13 @@ public final class KingEvidenceExpiryCheck {
         check(r.markVerified(keep, FULL, NOW), "registry verifies with full evidence");
         check(r.expire(NOW + TTL + 1_000L) == 1, "evidence expiry flags the resource");
         check("DEGRADED".equals(r.view(keep).state), "registry degrades the expired resource");
-        KingResourceRegistry.AddStatus last = KingResourceRegistry.AddStatus.ADDED;
-        for (int i = 0; i < KingResourceRegistry.MAX_RESOURCES + 5; i++) {
-            KingResourceRegistry.AddResult res = r.add(wrap(vlessOut("f" + i, "h" + i + ".example")), "xray",
-                    KingResourceRegistry.Kind.ONLINE, "fill", NOW);
-            last = res.status;
-            if (res.status == KingResourceRegistry.AddStatus.FULL) break;
-        }
-        check(last == KingResourceRegistry.AddStatus.FULL, "registry reaches its limit");
-        check(r.view(keep) != null, "expired resource survives a full registry");
-        check(r.stats().total == KingResourceRegistry.MAX_RESOURCES, "nothing was evicted at the limit");
+        KingResourceRegistry.AddResult additional = r.add(
+                wrap(vlessOut("additional", "additional.example")), "xray",
+                KingResourceRegistry.Kind.ONLINE, "more", NOW);
+        check(additional.status == KingResourceRegistry.AddStatus.ADDED,
+                "registry accepts additional resources without a fixed count ceiling");
+        check(r.view(keep) != null, "expired resource remains in the registry");
+        check(r.stats().total == 2, "both original and additional resources are retained");
 
         System.out.println("OK KingEvidenceExpiryCheck " + checks + " checks");
     }
