@@ -148,6 +148,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects unsupported routing rule types");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"domain\":[\"\"]}]}}").isEmpty(),
                 "Xray preflight rejects empty routing domain selectors");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":\"10.0.0.1\"}]}}").isEmpty(),
+                "Xray preflight requires routing source selectors to be string arrays");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"user\":[42]}]}}").isEmpty(),
+                "Xray preflight rejects non-string routing user selectors");
+        check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"10.0.0.0/8\"],\"user\":[\"alice\"],\"sourcePort\":\"1000-2000\"}]}}")),
+                "Xray preflight accepts valid routing source and user selectors");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"\"}]}}").isEmpty(),
                 "Xray preflight rejects an empty routing outbound target");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"path\":\"/edge\",\"headers\":{\"Host\":\"edge.example\"}}}}]}")),

@@ -231,14 +231,15 @@ public final class KingXrayConfigPreflight {
                             return "Xray routing.rules[" + i + "] must be an object";
                         }
                         Map<?, ?> rule = (Map<?, ?>) entries.get(i);
-                        for (String field : new String[] {"inboundTag", "domain", "ip", "protocol"}) {
+                        for (String field : new String[] {"inboundTag", "domain", "ip",
+                                "protocol", "source", "user"}) {
                             if (rule.containsKey(field) && !isStringList(rule.get(field))) {
                                 return "Xray routing.rules[" + i + "]." + field
                                         + " must be an array of strings";
                             }
                         }
                         for (String field : new String[] {"type", "outboundTag", "balancerTag",
-                                "network", "port", "attrs"}) {
+                                "network", "port", "sourcePort", "attrs"}) {
                             if (rule.containsKey(field) && !(rule.get(field) instanceof String)) {
                                 return "Xray routing.rules[" + i + "]." + field + " must be a string";
                             }
