@@ -164,6 +164,22 @@ public final class KingEvidenceExpiryCheck {
         check("DISCOVERED".equals(stateOf(obudget, idBudget)),
                 "budget exhaustion restores DISCOVERED state");
 
+        String cfgRetry = wrap(vlessOut("retry", "retry.example"));
+        KingSelectionOwner retryOwner = new KingSelectionOwner(true);
+        String retryId = ingestOne(retryOwner, cfgRetry, "retry", NOW);
+        check(retryOwner.registry().beginVerification(retryId, NOW),
+                "retry fixture enters verification before a transient failure");
+        check(retryOwner.registry().recordTransientFailure(retryId, "connect timeout", NOW),
+                "retry fixture records a transient failure");
+        check("TEMPORARILY_FAILED".equals(stateOf(retryOwner, retryId)),
+                "retry fixture is temporarily failed");
+        KingResourceVerifier.Outcome retryCancelled =
+                retryOwner.verify(retryId, "xray", NOW + 1, () -> true, null);
+        check(retryCancelled.status == KingResourceVerifier.Status.CANCELLED,
+                "cancelled retry returns CANCELLED");
+        check("TEMPORARILY_FAILED".equals(stateOf(retryOwner, retryId)),
+                "cancelled retry restores TEMPORARILY_FAILED state");
+
         // markVerified refuses evidence that is stale or dated in the future.
         KingResourceRegistry rv = new KingResourceRegistry();
         String idV = rv.add(cfgQ, "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW).resourceIds.get(0);
