@@ -148,7 +148,7 @@ public final class KingXrayCoreAdapterCheck {
                         && Boolean.TRUE.equals(initialLifecycle.get("canReleaseTun")),
                 "runtime snapshot contains coherent initial lifecycle ownership evidence");
         boolean lifecycleSnapshotImmutable = false;
-        try { initialLifecycle.put("state", "RUNNING"); }
+        try { ((java.util.Map) initialLifecycle).put("state", "RUNNING"); }
         catch (UnsupportedOperationException expected) { lifecycleSnapshotImmutable = true; }
         check(lifecycleSnapshotImmutable, "lifecycle evidence snapshot is immutable");
         check(initialRuntime.get("lifecycleState").equals(initialLifecycle.get("state")),
@@ -177,7 +177,7 @@ public final class KingXrayCoreAdapterCheck {
                         && ((Long) initialBackoff.get("maxDelayMs")) == KingStartBackoff.MAX_MS,
                 "runtime snapshot exposes the active restart-backoff policy without changing it");
         boolean backoffSnapshotImmutable = false;
-        try { initialBackoff.put("retryAfterMs", 99L); }
+        try { ((java.util.Map) initialBackoff).put("retryAfterMs", 99L); }
         catch (UnsupportedOperationException expected) { backoffSnapshotImmutable = true; }
         check(backoffSnapshotImmutable, "restart-backoff diagnostics are immutable");
 
