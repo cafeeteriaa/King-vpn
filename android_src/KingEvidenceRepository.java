@@ -36,7 +36,9 @@ public final class KingEvidenceRepository {
     }
 
     private void bumpRevision() {
-        if (revision < Long.MAX_VALUE) revision++;
+        // A wrapping generation is safer than saturation: the selection cache has a short TTL,
+        // so a changed signed revision always invalidates its current entry even at Long.MAX_VALUE.
+        revision++;
     }
 
     /** Same key the failover planner uses: config, a NUL separator, and the normalized core. */
