@@ -255,9 +255,6 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** Process telemetry sampled by the existing VPN watchdog; invalid values remain -1. */
     private final KingProcessTelemetry processTelemetry = new KingProcessTelemetry();
-    private volatile KingProcessTelemetry.Snapshot latestResourceSnapshot =
-            KingProcessTelemetry.Snapshot.empty();
-
     private void sampleProcessResources() {
         long ticksPerSecond;
         try {
@@ -267,8 +264,6 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         processTelemetry.sample(
                 KingAndroidProcReader.INSTANCE, android.os.SystemClock.elapsedRealtime(), ticksPerSecond);
-        // Publish the current synchronized latest value, not this caller's possibly stale return.
-        latestResourceSnapshot = processTelemetry.latest();
     }
 
     /** Opens the encrypted Xray resource store; failures never enable plaintext persistence. */
@@ -382,7 +377,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         // A foreground diagnostics request gets a fresh procfs sample; the periodic watchdog
         // remains an independent sampler and keeps its existing schedule.
         sampleProcessResources();
-        KingProcessTelemetry.Snapshot s = latestResourceSnapshot;
+        KingProcessTelemetry.Snapshot s = processTelemetry.latest();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("available", s.observedAtMs > 0L);
         out.put("observedAtMs", s.observedAtMs);
