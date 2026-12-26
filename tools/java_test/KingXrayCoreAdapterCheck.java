@@ -772,6 +772,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a blank DNS client IP");
         check("".equals(KingXrayConfigPreflight.validate("{\"api\":{\"tag\":\"api\"},\"dns\":{\"queryStrategy\":\"UseIP\",\"clientIp\":\"1.2.3.4\"}}")),
                 "Xray preflight accepts populated API tag and DNS scalar options");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"destOverride\":[\"http\",\"  "]}}]}").isEmpty(),
+                "Xray preflight rejects an empty sniffing destination override");
+        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\"]}}]}")),
+                "Xray preflight accepts populated sniffing destination overrides");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

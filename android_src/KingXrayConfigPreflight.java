@@ -533,9 +533,16 @@ public final class KingXrayConfigPreflight {
                     return prefix + "sniffing." + field + " must be a boolean";
                 }
             }
-            if (sniffing.containsKey("destOverride")
-                    && !isStringList(sniffing.get("destOverride"))) {
-                return prefix + "sniffing.destOverride must be an array of strings";
+            if (sniffing.containsKey("destOverride")) {
+                if (!isStringList(sniffing.get("destOverride"))) {
+                    return prefix + "sniffing.destOverride must be an array of strings";
+                }
+                List<?> overrides = (List<?>) sniffing.get("destOverride");
+                for (int item = 0; item < overrides.size(); item++) {
+                    if (((String) overrides.get(item)).trim().isEmpty()) {
+                        return prefix + "sniffing.destOverride[" + item + "] must not be empty";
+                    }
+                }
             }
         }
         Object allocateValue = entry.get("allocate");
