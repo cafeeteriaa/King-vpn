@@ -246,6 +246,14 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts valid VLESS endpoint and user field types");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":42,\"pass\":\"secret\"}]}}]}").isEmpty(),
                 "Xray preflight rejects non-string SOCKS account credentials");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":null}]}").isEmpty(),
+                "Xray preflight rejects explicitly null sniffing options");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"allocate\":null}]}").isEmpty(),
+                "Xray preflight rejects explicitly null allocation options");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"proxySettings\":null}]}").isEmpty(),
+                "Xray preflight rejects explicitly null proxy options");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"mux\":null}]}").isEmpty(),
+                "Xray preflight rejects explicitly null mux options");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":\"true\"}}]}").isEmpty(),
                 "Xray preflight rejects non-boolean sniffing enabled flag");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"mux\":{\"concurrency\":\"8\"}}]}").isEmpty(),

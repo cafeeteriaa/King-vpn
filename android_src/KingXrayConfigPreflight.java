@@ -371,6 +371,11 @@ public final class KingXrayConfigPreflight {
 
     private static String validateEntryOptions(Map<?, ?> entry, String section, int index) {
         String prefix = "Xray " + section + "[" + index + "].";
+        for (String objectField : new String[] {"sniffing", "allocate", "proxySettings", "mux"}) {
+            if (entry.containsKey(objectField) && !(entry.get(objectField) instanceof Map)) {
+                return prefix + objectField + " must be an object";
+            }
+        }
         Object sniffingValue = entry.get("sniffing");
         if (sniffingValue instanceof Map) {
             Map<?, ?> sniffing = (Map<?, ?>) sniffingValue;
