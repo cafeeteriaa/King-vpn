@@ -66,20 +66,26 @@ public final class KingXrayConfigPreflight {
                                         return "Xray " + section + "[" + i + "].settings."
                                                 + field + "[" + item + "] must be an object";
                                     }
-                                    if ("vnext".equals(field)) {
-                                        Object usersValue = ((Map<?, ?>) values.get(item)).get("users");
+                                    Map<?, ?> endpoint = (Map<?, ?>) values.get(item);
+                                    String endpointError = validateEndpoint(endpoint, section, i, field, item);
+                                    if (endpointError != null) return endpointError;
+                                    if ("vnext".equals(field) || "servers".equals(field)) {
+                                        Object usersValue = endpoint.get("users");
                                         if (usersValue != null) {
                                             if (!(usersValue instanceof List)) {
                                                 return "Xray " + section + "[" + i
-                                                        + "].settings.vnext[" + item + "].users must be an array";
+                                                        + "].settings." + field + "[" + item + "].users must be an array";
                                             }
                                             List<?> users = (List<?>) usersValue;
                                             for (int user = 0; user < users.size(); user++) {
                                                 if (!(users.get(user) instanceof Map)) {
                                                     return "Xray " + section + "[" + i
-                                                            + "].settings.vnext[" + item
+                                                            + "].settings." + field + "[" + item
                                                             + "].users[" + user + "] must be an object";
                                                 }
+                                                String userError = validateUser((Map<?, ?>) users.get(user),
+                                                        section, i, field, item, user);
+                                                if (userError != null) return userError;
                                             }
                                         }
                                     }
@@ -94,6 +100,9 @@ public final class KingXrayConfigPreflight {
                                         return "Xray " + section + "[" + i
                                                 + "].settings.clients[" + client + "] must be an object";
                                     }
+                                    String clientError = validateUser((Map<?, ?>) clients.get(client),
+                                            section, i, "clients", 0, client);
+                                    if (clientError != null) return clientError;
                                 }
                             }
                         } else {
@@ -267,6 +276,41 @@ public final class KingXrayConfigPreflight {
             }
         }
         return "";
+    }
+
+    private static String validateEndpoint(Map<?, ?> endpoint, String section,
+                                           int entry, String field, int item) {
+        for (String name : new String[] {"address", "password", "method", "email"}) {
+            if (endpoint.containsKey(name) && !(endpoint.get(name) instanceof String)) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "]." + name + " must be a string";
+            }
+        }
+        Object port = endpoint.get("port");
+        if (port != null && !(port instanceof Number)) {
+            return "Xray " + section + "[" + entry + "].settings." + field
+                    + "[" + item + "].port must be a number";
+        }
+        return null;
+    }
+
+    private static String validateUser(Map<?, ?> user, String section, int entry,
+                                       String field, int item, int index) {
+        for (String name : new String[] {"id", "email", "password", "flow",
+                "encryption", "security", "alterId", "level"}) {
+            Object value = user.get(name);
+            if (value == null) continue;
+            if ("level".equals(name) || "alterId".equals(name)) {
+                if (!(value instanceof Number)) {
+                    return "Xray " + section + "[" + entry + "].settings." + field
+                            + "[" + item + "][" + index + "]." + name + " must be a number";
+                }
+            } else if (!(value instanceof String)) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "][" + index + "]." + name + " must be a string";
+            }
+        }
+        return null;
     }
 
     private static String[] inboundArrayFields(String protocol) {
