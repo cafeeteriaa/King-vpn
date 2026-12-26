@@ -148,6 +148,8 @@ public final class KingXrayConfigPreflight {
                                     + " must be a string";
                         }
                     }
+                    String inboundOptionError = validateEntryOptions(entry, section, i);
+                    if (inboundOptionError != null) return inboundOptionError;
                     Object streamSettings = entry.get("streamSettings");
                     if (streamSettings instanceof Map) {
                         Map<?, ?> stream = (Map<?, ?>) streamSettings;
@@ -305,6 +307,66 @@ public final class KingXrayConfigPreflight {
             }
         }
         return "";
+    }
+
+    private static String validateEntryOptions(Map<?, ?> entry, String section, int index) {
+        String prefix = "Xray " + section + "[" + index + "].";
+        Object sniffingValue = entry.get("sniffing");
+        if (sniffingValue instanceof Map) {
+            Map<?, ?> sniffing = (Map<?, ?>) sniffingValue;
+            for (String field : new String[] {"enabled", "metadataOnly", "routeOnly"}) {
+                if (sniffing.containsKey(field) && !(sniffing.get(field) instanceof Boolean)) {
+                    return prefix + "sniffing." + field + " must be a boolean";
+                }
+            }
+            if (sniffing.containsKey("destOverride")
+                    && !isStringList(sniffing.get("destOverride"))) {
+                return prefix + "sniffing.destOverride must be an array of strings";
+            }
+        }
+        Object allocateValue = entry.get("allocate");
+        if (allocateValue instanceof Map) {
+            Map<?, ?> allocate = (Map<?, ?>) allocateValue;
+            if (allocate.containsKey("strategy") && !(allocate.get("strategy") instanceof String)) {
+                return prefix + "allocate.strategy must be a string";
+            }
+            for (String field : new String[] {"refresh", "concurrency"}) {
+                Object value = allocate.get(field);
+                if (value != null && !(value instanceof Number)) {
+                    return prefix + "allocate." + field + " must be a number";
+                }
+            }
+        }
+        Object proxyValue = entry.get("proxySettings");
+        if (proxyValue instanceof Map) {
+            Map<?, ?> proxy = (Map<?, ?>) proxyValue;
+            if (proxy.containsKey("tag") && !(proxy.get("tag") instanceof String)) {
+                return prefix + "proxySettings.tag must be a string";
+            }
+            if (proxy.containsKey("transportLayer")
+                    && !(proxy.get("transportLayer") instanceof Boolean)) {
+                return prefix + "proxySettings.transportLayer must be a boolean";
+            }
+            if (proxy.containsKey("userLevel") && !(proxy.get("userLevel") instanceof Number)) {
+                return prefix + "proxySettings.userLevel must be a number";
+            }
+        }
+        Object muxValue = entry.get("mux");
+        if (muxValue instanceof Map) {
+            Map<?, ?> mux = (Map<?, ?>) muxValue;
+            for (String field : new String[] {"enabled", "concurrency", "xudpConcurrency"}) {
+                Object value = mux.get(field);
+                if (value != null && !(value instanceof Number)
+                        && !("enabled".equals(field) && value instanceof Boolean)) {
+                    return prefix + "mux." + field + " has an invalid value type";
+                }
+            }
+            if (mux.containsKey("xudpProxyUDP443")
+                    && !(mux.get("xudpProxyUDP443") instanceof String)) {
+                return prefix + "mux.xudpProxyUDP443 must be a string";
+            }
+        }
+        return null;
     }
 
     private static String validateStreamOption(Map<?, ?> option, String section,

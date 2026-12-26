@@ -118,6 +118,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts valid VLESS endpoint and user field types");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":42,\"pass\":\"secret\"}]}}]}").isEmpty(),
                 "Xray preflight rejects non-string SOCKS account credentials");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":\"true\"}}]}").isEmpty(),
+                "Xray preflight rejects non-boolean sniffing enabled flag");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"mux\":{\"concurrency\":\"8\"}}]}").isEmpty(),
+                "Xray preflight rejects non-numeric mux concurrency");
+        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\"]}}]}")),
+                "Xray preflight accepts valid sniffing options");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":\"client\",\"pass\":\"secret\"}]}}]}")),
                 "Xray preflight accepts valid SOCKS inbound accounts");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"headers\":{\"Host\":42}}}}]}").isEmpty(),
