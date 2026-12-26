@@ -282,7 +282,16 @@ public final class KingSelectionOwnerCheck {
         check(pipe.source == KingSelectionGate.Source.PIPELINE, "verified resource selects the pipeline path");
         boolean found = false;
         for (KingFailoverPlanner.Candidate c : pipe.order) if (c.config.equals(uri)) found = true;
-        check(found, "verified candidate is in the pipeline order");
+        check(found, "verified candidate is in the pipeline order");        java.util.Map<String, Object> selectionStats = o4.selectionDiagnosticsSnapshot();
+        check(((Integer) selectionStats.get("schemaVersion")) == 1,
+                "owner exposes versioned selection diagnostics");
+        check(((Long) selectionStats.get("totalRuns")) == 1L
+                        && ((Long) selectionStats.get("okRuns")) == 1L,
+                "owner diagnostics reflect the successful pipeline run");
+        boolean selectionStatsImmutable = false;
+        try { selectionStats.put("totalRuns", 0L); }
+        catch (UnsupportedOperationException expected) { selectionStatsImmutable = true; }
+        check(selectionStatsImmutable, "owner selection diagnostics are immutable");
 
         // 6. Budget charging on the real evidence path, exhaustion is explicit, nothing cached.
         KingSelectionOwner o5 = new KingSelectionOwner(true);

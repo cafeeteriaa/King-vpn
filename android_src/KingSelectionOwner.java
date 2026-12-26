@@ -247,5 +247,11 @@ public final class KingSelectionOwner {
                                              KingStageBudget budget) {
         KingStageBudget run = budget != null ? budget : new KingStageBudget();
         return gate.choose(core, SCAN_BATCH, nowMs, cancel, legacyOrder, run);
+    }    /**
+     * Read-only snapshot of the one owned selection pipeline. This does not execute selection,
+     * enable the gate, or change the legacy fallback path.
+     */
+    public Map<String, Object> selectionDiagnosticsSnapshot() {
+        return pipeline.diagnosticsSnapshot();
     }
 }
