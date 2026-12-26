@@ -833,6 +833,16 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects non-string sniffing destination override entries");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"futureTransportExtension\":{\"mode\":\"adaptive\",\"values\":[1,true]}}]}")),
                 "Xray preflight preserves forward-compatible unknown Xray extension fields");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"alpn\":\"h2\"}}}]}").isEmpty(),
+                "Xray preflight rejects a scalar TLS ALPN value");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"alpn\":[\"h2\",false]}}}]}").isEmpty(),
+                "Xray preflight rejects non-string TLS ALPN entries");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"maxTimeDiff\":-1}}}]}").isEmpty(),
+                "Xray preflight rejects a negative Reality maxTimeDiff");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[{\"oneTimeLoading\":\"true\"}]}}}]}").isEmpty(),
+                "Xray preflight rejects a non-boolean certificate oneTimeLoading option");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"alpn\":[\"h2\",\"http/1.1\"],\"certificates\":[{\"oneTimeLoading\":true,\"buildChain\":false,\"ocspStapling\":0}]}}}]}")),
+                "Xray preflight accepts valid TLS ALPN and certificate options");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
