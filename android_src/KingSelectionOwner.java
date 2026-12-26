@@ -140,10 +140,6 @@ public final class KingSelectionOwner {
         if (!(config instanceof String) || ((String) config).isEmpty()) {
             throw new IllegalArgumentException("payload entry without config");
         }
-        Object core = entry.get("coreId");
-        if (core != null && !(core instanceof String)) {
-            throw new IllegalArgumentException("invalid coreId");
-        }
         Object kindValue = entry.get("sourceKind");
         if (kindValue != null) {
             if (!(kindValue instanceof String) || ((String) kindValue).trim().isEmpty()) {

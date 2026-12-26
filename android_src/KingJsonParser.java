@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * Strict JSON reader for config intelligence. It rejects trailing data, duplicate object keys,
- * raw control characters, and nesting deeper than MAX_DEPTH. Input size is capped by the caller.
+ * raw control characters, and nesting deeper than MAX_DEPTH. Callers own input admission and memory policy.
  * Values: Map (LinkedHashMap), List, String, KingJsonNumber, Boolean, or null.
  */
 public final class KingJsonParser {
