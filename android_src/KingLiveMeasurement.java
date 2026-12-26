@@ -336,7 +336,7 @@ public final class KingLiveMeasurement {
                     bytes += n;
                     chunkLeft -= n;
                     if (chunkLeft == 0L) {
-                        readHeaderLine(in);
+                        if (!readHeaderLine(in).isEmpty()) throw new IOException("malformed chunk terminator");
                         chunkLeft = -1L;
                     }
                 } else {
@@ -486,15 +486,21 @@ public final class KingLiveMeasurement {
     }
 
     /** Size of one chunk from its hex size line; chunk extensions after ';' are ignored. */
-    private static long parseChunkSize(String line) throws IOException {
+    static long parseChunkSize(String line) throws IOException {
+        if (line == null) throw new IOException("missing chunk size");
         int semi = line.indexOf(';');
-        String hex = (semi >= 0 ? line.substring(0, semi) : line).trim();
+        String hex = semi >= 0 ? line.substring(0, semi) : line;
+        if (hex.isEmpty()) throw new IOException("empty chunk size");
+        for (int i = 0; i < hex.length(); i++) {
+            char c = hex.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
+                throw new IOException("malformed chunk size");
+            }
+        }
         try {
-            long size = Long.parseLong(hex, 16);
-            if (size < 0L) throw new IOException("negative chunk size");
-            return size;
+            return Long.parseLong(hex, 16);
         } catch (NumberFormatException e) {
-            throw new IOException("malformed chunk size");
+            throw new IOException("chunk size overflow");
         }
     }
 

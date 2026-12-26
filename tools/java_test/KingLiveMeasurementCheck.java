@@ -86,6 +86,15 @@ public final class KingLiveMeasurementCheck {
         expectIOException(() -> KingLiveMeasurement.readHeaderLine(
                 new java.io.ByteArrayInputStream("status\\rX".getBytes(java.nio.charset.StandardCharsets.US_ASCII))),
                 "bare CR is rejected in HTTP lines");
+        try {
+            check(KingLiveMeasurement.parseChunkSize("a;extension=value") == 10L,
+                    "hex chunk size with extension is parsed");
+        } catch (IOException e) { check(false, "hex chunk size with extension is parsed"); }
+        expectIOException(() -> KingLiveMeasurement.parseChunkSize("+a"), "signed chunk size is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseChunkSize(" a"), "whitespace in chunk size is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseChunkSize(""), "empty chunk size is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseChunkSize("fffffffffffffffff"),
+                "overflowing chunk size is rejected");
         check(!KingLiveMeasurement.parseResponseFraming(java.util.Arrays.asList("Content-Length: 12")).chunked,
                 "content-length response framing is accepted");
         check(KingLiveMeasurement.parseResponseFraming(java.util.Arrays.asList("Transfer-Encoding: chunked")).chunked,
