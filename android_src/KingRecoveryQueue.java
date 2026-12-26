@@ -449,7 +449,7 @@ public final class KingRecoveryQueue {
         if (cancel == null) return false;
         try {
             return cancel.isCancelled();
-        } catch (RuntimeException | Error callbackFailure) {
+        } catch (RuntimeException | AssertionError callbackFailure) {
             // Cancellation sources are external; callback failure must stop the drain before new work starts.
             return true;
         }

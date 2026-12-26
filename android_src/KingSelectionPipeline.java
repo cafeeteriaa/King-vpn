@@ -376,7 +376,7 @@ public final class KingSelectionPipeline {
         if (c == null) return false;
         try {
             return c.isCancelled();
-        } catch (RuntimeException | Error callbackFailure) {
+        } catch (RuntimeException | AssertionError callbackFailure) {
             // A broken cancellation source must stop work, never accidentally authorize more scanning.
             return true;
         }

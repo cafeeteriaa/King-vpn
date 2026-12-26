@@ -405,7 +405,7 @@ public final class KingLiveMeasurement {
         if (cancel == null) return false;
         try {
             return cancel.isCancelled();
-        } catch (RuntimeException | Error callbackFailure) {
+        } catch (RuntimeException | AssertionError callbackFailure) {
             // A broken cancellation callback fails closed; the caller will not keep network work alive.
             return true;
         }
