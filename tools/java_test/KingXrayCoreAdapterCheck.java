@@ -104,6 +104,8 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-array VLESS server list");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[42]}}]}").isEmpty(),
                 "Xray preflight rejects a non-object inbound client");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[false]}]}}]}").isEmpty(),
+                "Xray preflight rejects a non-object VLESS user");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),
                 "Xray preflight accepts a valid VLESS server-list container");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[null]}").isEmpty(),

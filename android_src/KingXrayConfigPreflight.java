@@ -59,6 +59,32 @@ public final class KingXrayConfigPreflight {
                                 return "Xray " + section + "[" + i + "].settings." + field
                                         + " must be an array";
                             }
+                            if (settings.get(field) instanceof List) {
+                                List<?> values = (List<?>) settings.get(field);
+                                for (int item = 0; item < values.size(); item++) {
+                                    if (!(values.get(item) instanceof Map)) {
+                                        return "Xray " + section + "[" + i + "].settings."
+                                                + field + "[" + item + "] must be an object";
+                                    }
+                                    if ("vnext".equals(field)) {
+                                        Object usersValue = ((Map<?, ?>) values.get(item)).get("users");
+                                        if (usersValue != null) {
+                                            if (!(usersValue instanceof List)) {
+                                                return "Xray " + section + "[" + i
+                                                        + "].settings.vnext[" + item + "].users must be an array";
+                                            }
+                                            List<?> users = (List<?>) usersValue;
+                                            for (int user = 0; user < users.size(); user++) {
+                                                if (!(users.get(user) instanceof Map)) {
+                                                    return "Xray " + section + "[" + i
+                                                            + "].settings.vnext[" + item
+                                                            + "].users[" + user + "] must be an object";
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if ("inbounds".equals(section)) {
                             if (settings.containsKey("clients") && settings.get("clients") instanceof List) {
