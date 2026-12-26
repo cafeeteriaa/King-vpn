@@ -375,6 +375,22 @@ public final class KingXrayCoreAdapterCheck {
         check(KingXrayCoreAdapter.deadlineAfterMillis(123L, -1L) == 123L,
                 "negative stop duration cannot extend a monotonic deadline");
 
+        // System.nanoTime() is an arbitrary signed counter and may wrap. A
+        // deadline that crosses Long.MAX_VALUE must still have the same
+        // positive remaining duration under subtraction-based comparisons.
+        long wrapStart = Long.MAX_VALUE - 4_000_000L;
+        long wrapDeadline = KingXrayCoreAdapter.deadlineAfterMillis(wrapStart, 10L);
+        check(wrapDeadline < 0L,
+                "monotonic deadline is allowed to wrap across the signed boundary");
+        check(KingXrayCoreAdapter.remainingMs(wrapDeadline, wrapStart) == 10L,
+                "remaining duration is preserved when a deadline crosses Long.MAX_VALUE");
+        check(KingXrayCoreAdapter.remainingMs(wrapDeadline, wrapDeadline + 1L) == 0L,
+                "wrapped deadline is recognized as expired after its instant");
+        long nearWrapDeadline = KingXrayCoreAdapter.deadlineAfterMillis(
+                Long.MAX_VALUE - 1L, 1L);
+        check(KingXrayCoreAdapter.remainingMs(nearWrapDeadline, Long.MAX_VALUE - 1L) == 1L,
+                "one-millisecond deadline remains precise at the signed counter boundary");
+
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
