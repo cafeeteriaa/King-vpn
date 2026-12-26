@@ -686,7 +686,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private static boolean awaitUntil(FutureTask<Boolean> task, long deadlineNanos) throws Exception {
         long remainingNanos = deadlineNanos - System.nanoTime();
         if (remainingNanos <= 0L) throw new TimeoutException("native operation deadline elapsed");
-        return await(task, remainingNanos, TimeUnit.NANOSECONDS);
+        return task.get(remainingNanos, TimeUnit.NANOSECONDS);
     }
 
     @Override

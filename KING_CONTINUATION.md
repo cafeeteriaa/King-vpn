@@ -361,3 +361,13 @@ Continue Xray Package 4 with a targeted source/test audit of native-stop timeout
 
 ### First next action
 Run exact-head Xray Plugin Import Regression and Android CI; inspect every remaining failure, fix only concrete production/test defects, and continue Package 4 recovery/resource integration. Do not start sing-box before all Xray packages and CORE AUDIT are complete.
+
+
+## Session 059 — Restore Xray policy JVM compile inputs (2026-12-26)
+
+- Branch: `dev/xray-completion-20261218`; parent HEAD: `c4a574d025563719e84a9a356e3404ed928aa409`; PR #155 remains Draft/unmerged.
+- Exact-head CI failures: Plugin Regression [51904173158](https://github.com/cafeeteriaa/King-vpn/actions/runs/51904173158), Native Build JVM contract [51904169486](https://github.com/cafeeteriaa/King-vpn/actions/runs/51904169486), Android CI [51904173205](https://github.com/cafeeteriaa/King-vpn/actions/runs/51904173205).
+- Fixed the policy JVM harness source set to compile the existing JSON parser and Xray config preflight dependencies. Fixed `awaitUntil` to call the supported timed FutureTask.get overload using the same monotonic remaining-nanos deadline.
+- Remaining confirmed failure: `tools/java_test/KingXrayCoreAdapterCheck.java` contains over-escaped JSON fixture literals and must be corrected before regression can pass. Android source-repair guard failure also remains to be isolated from the Android CI job log.
+- No CI was cancelled; latest repository-wide queued/in-progress scan returned none. No device/network validation claimed.
+- First next action: fix the two malformed Java JSON fixture lines and isolate the source-repair guard failure; rerun exact-head workflows.
