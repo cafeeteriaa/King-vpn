@@ -128,6 +128,8 @@ public final class KingXrayConcurrencyCheck {
         boolean refused = false;
         try { a4.isRunning(); } catch (IllegalStateException expected) { refused = true; }
         check(refused, "query during an in-flight stop is refused, never reported as a state");
+        check(((Long) a4.runtimeSnapshot().get("queryAdmissionRejections")) == 1L,
+                "query rejected by the mutation gate is counted separately from native query failures");
         check(m.running, "native still running while stopCore is in flight (no early STOPPED)");
         s4stop.join(15_000L);
         check(!s4stop.isAlive(), "S4 stop finished");

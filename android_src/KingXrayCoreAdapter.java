@@ -77,6 +77,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final java.util.concurrent.atomic.AtomicLong workerLaunchFailures = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong queryTimeouts = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong queryFailures = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong queryAdmissionRejections = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong startTimeouts = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong stopTimeouts = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeStartFailures = new java.util.concurrent.atomic.AtomicLong();
@@ -263,6 +264,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("restartBackoff", backoffSnapshot);
         out.put("queryTimeouts", queryTimeouts.get());
         out.put("queryFailures", queryFailures.get());
+        out.put("queryAdmissionRejections", queryAdmissionRejections.get());
         out.put("startTimeouts", startTimeouts.get());
         out.put("stopTimeouts", stopTimeouts.get());
         out.put("nativeStartFailures", nativeStartFailures.get());
@@ -412,6 +414,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         publishLock.lock();
         try {
             if (mutatingPending()) {
+                incrementSaturated(queryAdmissionRejections);
                 lastDiagnostic = "Xray state unknown: native start or stop in flight";
                 throw new IllegalStateException(lastDiagnostic);
             }

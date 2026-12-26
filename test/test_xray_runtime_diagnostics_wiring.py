@@ -14,7 +14,7 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
                       "nativeStartFailures", "nativeStopFailures", "verifiedStops",
                       "nativeCallCount", "nativeCallDurationTotalMs", "nativeCallDurationMaxMs",
                       "nativeCallTrueResults", "nativeCallFalseResults", "nativeCallExceptions",
-                      "nativeControllerInitialized", "lifecycle", "restartBackoff",
+                      "queryAdmissionRejections", "nativeControllerInitialized", "lifecycle", "restartBackoff",
                       "startDeadlineMs", "stopDeadlineMs", "queryDeadlineMs",
                       "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
