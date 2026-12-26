@@ -626,6 +626,15 @@ public final class KingResourceRegistry {
         return ok;
     }
 
+    /** Rolls back a verifier-owned PENDING_VERIFICATION transition without erasing retry history. */
+    public synchronized boolean cancelVerification(String id, KingCapabilityState.State previousState) {
+        Entry e = byId.get(id);
+        if (e == null || !e.cap.cancelVerification(previousState)) return false;
+        e.event("verification-cancelled");
+        bumpRevision();
+        return true;
+    }
+
     public synchronized View view(String id) {
         Entry e = byId.get(id);
         return e == null ? null : new View(e);

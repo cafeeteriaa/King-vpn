@@ -144,6 +144,26 @@ public final class KingEvidenceExpiryCheck {
                 "verifier does not return VERIFIED from an expired evidence state");
         check(!oq.registry().isSelectable(idQ, late), "late verifier call leaves the resource unselectable");
 
+        // Cancellation and budget exhaustion roll back only the PENDING state created by this verifier call.
+        String cfgCancel = wrap(vlessOut("ca", "cancel.example"));
+        KingSelectionOwner oc = new KingSelectionOwner(true);
+        String idCancel = ingestOne(oc, cfgCancel, "cancel", NOW);
+        KingResourceVerifier.Outcome cancelled = oc.verify(idCancel, "xray", NOW, () -> true, null);
+        check(cancelled.status == KingResourceVerifier.Status.CANCELLED, "pre-cancelled verification returns CANCELLED");
+        check("DISCOVERED".equals(stateOf(oc, idCancel)),
+                "pre-cancelled verification restores DISCOVERED state");
+
+        String cfgBudget = "{\\"outbounds\\":[" + vlessOut("ba", "budget-a.example") + "," 
+                + vlessOut("bb", "budget-b.example") + "]}";
+        KingSelectionOwner obudget = new KingSelectionOwner(true);
+        String idBudget = ingestOne(obudget, cfgBudget, "budget", NOW);
+        KingStageBudget oneCandidate = new KingStageBudget(5_000, 2_000, 1, 50);
+        KingResourceVerifier.Outcome exhausted = obudget.verify(idBudget, "xray", NOW, null, oneCandidate);
+        check(exhausted.status == KingResourceVerifier.Status.BUDGET_EXHAUSTED,
+                "partial evidence budget returns BUDGET_EXHAUSTED");
+        check("DISCOVERED".equals(stateOf(obudget, idBudget)),
+                "budget exhaustion restores DISCOVERED state");
+
         // markVerified refuses evidence that is stale or dated in the future.
         KingResourceRegistry rv = new KingResourceRegistry();
         String idV = rv.add(cfgQ, "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW).resourceIds.get(0);
