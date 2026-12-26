@@ -180,7 +180,7 @@ public final class KingResourceVerifier {
         if (cancel == null) return false;
         try {
             return cancel.isCancelled();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error callbackFailure) {
             // Cancellation callbacks are external; callback failure must not leave verification half-owned.
             return true;
         }
