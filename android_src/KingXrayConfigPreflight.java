@@ -535,6 +535,14 @@ public final class KingXrayConfigPreflight {
                     return "Xray " + section + "[" + entry + "].settings." + field
                             + "[" + item + "][" + index + "]." + name + " must be a number";
                 }
+                double numeric = ((Number) value).doubleValue();
+                double maximum = "alterId".equals(name) ? 65535d : 4294967295d;
+                if (Double.isNaN(numeric) || Double.isInfinite(numeric)
+                        || numeric != Math.rint(numeric) || numeric < 0d || numeric > maximum) {
+                    return "Xray " + section + "[" + entry + "].settings." + field
+                            + "[" + item + "][" + index + "]." + name
+                            + " must be a non-negative integer in range";
+                }
             } else if (!(value instanceof String)) {
                 return "Xray " + section + "[" + entry + "].settings." + field
                         + "[" + item + "][" + index + "]." + name + " must be a string";
