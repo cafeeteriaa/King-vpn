@@ -209,7 +209,9 @@ public final class KingSelectionPipeline {
         if (result.truncated) truncatedRuns = saturatedAdd(truncatedRuns, 1L);
         for (Map.Entry<String, Integer> rejection : result.rejected.entrySet()) {
             String reason = rejection.getKey();
-            if (!rejectedTotals.containsKey(reason) && rejectedTotals.size() >= MAX_REJECTION_REASONS) {
+            if (!rejectedTotals.containsKey(reason) && !"OTHER".equals(reason)
+                    && rejectedTotals.size() >= MAX_REJECTION_REASONS - 1) {
+                // Reserve one stable bucket so the diagnostic key set never exceeds its hard bound.
                 reason = "OTHER";
             }
             long previous = rejectedTotals.containsKey(reason) ? rejectedTotals.get(reason) : 0L;
