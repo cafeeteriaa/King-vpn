@@ -138,6 +138,18 @@ public final class KingXrayPolicyCheck {
                         .contains("ruleTag must be a non-empty string"),
                 "non-string routing ruleTag is rejected before JNI");
 
+        // Xray sockopt.tproxy is a mode string, not a boolean.
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"tproxy\\":\\"redirect\\"}}}]}")
+                        .isEmpty(),
+                "string-valued sockopt.tproxy mode is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"streamSettings\\":{\\"sockopt\\":{\\"tproxy\\":true}}}]}")
+                        .contains("sockopt.tproxy must be a string"),
+                "boolean sockopt.tproxy is rejected with its schema type");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

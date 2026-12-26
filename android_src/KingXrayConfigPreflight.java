@@ -658,8 +658,12 @@ public final class KingXrayConfigPreflight {
             booleanFields = new String[] {"multiMode"};
             numberFields = new String[] {"idle_timeout", "health_check_timeout"};
         } else if ("sockopt".equals(name)) {
-            stringFields = new String[] {"interface", "tcpCongestion", "domainStrategy", "dialerProxy"};
-            booleanFields = new String[] {"tcpFastOpen", "tcpMptcp", "tproxy"};
+            // Xray's sockopt.tproxy selects a string-valued transparent-proxy mode
+            // (for example "redirect" or "tproxy"); treating it as a boolean rejects
+            // valid routing configurations before they can reach the native core.
+            stringFields = new String[] {"interface", "tcpCongestion", "domainStrategy",
+                    "dialerProxy", "tproxy"};
+            booleanFields = new String[] {"tcpFastOpen", "tcpMptcp"};
             numberFields = new String[] {"mark", "tcpKeepAliveInterval", "tcpKeepAliveIdle",
                     "tcpUserTimeout", "tcpWindowClamp"};
         } else if ("splithttpSettings".equals(name) || "xhttpSettings".equals(name)) {
