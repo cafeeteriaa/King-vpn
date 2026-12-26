@@ -116,6 +116,14 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects non-string WebSocket header values");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"grpc\",\"grpcSettings\":{\"multiMode\":\"true\"}}}]}").isEmpty(),
                 "Xray preflight rejects a non-boolean gRPC multiMode value");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"tcp\",\"tcpSettings\":{\"header\":{\"type\":42}}}}]}").isEmpty(),
+                "Xray preflight rejects an invalid TCP header type");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"show\":\"yes\"}}}]}").isEmpty(),
+                "Xray preflight rejects a non-boolean REALITY show flag");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"alpn\":\"h2\"}}}]}").isEmpty(),
+                "Xray preflight rejects scalar TLS ALPN instead of a string list");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":\"IPAlways\"}}").isEmpty(),
+                "Xray preflight rejects unsupported routing domain strategy values");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"path\":\"/edge\",\"headers\":{\"Host\":\"edge.example\"}}}}]}")),
                 "Xray preflight accepts valid WebSocket transport headers");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),

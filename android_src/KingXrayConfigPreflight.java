@@ -213,6 +213,13 @@ public final class KingXrayConfigPreflight {
                         }
                     }
                 }
+                Object domainStrategy = routing.get("domainStrategy");
+                if (domainStrategy instanceof String
+                        && !((String) domainStrategy).trim().isEmpty()
+                        && !java.util.Arrays.asList("AsIs", "IPIfNonMatch", "IPOnDemand")
+                                .contains(domainStrategy)) {
+                    return "Xray routing.domainStrategy has an unsupported value";
+                }
                 Object rules = routing.get("rules");
                 if (rules != null) {
                     if (!(rules instanceof List)) return "Xray routing.rules must be an array";
