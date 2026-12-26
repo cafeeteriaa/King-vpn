@@ -346,6 +346,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         out.put("accepted", ingest.accepted);
         out.put("merged", ingest.merged);
         out.put("rejected", ingest.rejected);
+        out.put("rejectionReasons", ingest.reasons);
         Map<String, Object> folders = new LinkedHashMap<>();
         long observedAtMs = android.os.SystemClock.elapsedRealtime();
         Map<KingResourceRegistry.Kind, KingResourceRegistry.FolderStats> health =
