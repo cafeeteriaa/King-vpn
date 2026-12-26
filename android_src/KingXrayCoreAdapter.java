@@ -360,7 +360,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                     nativeCallDurationTotalMs.updateAndGet(value ->
                             Long.MAX_VALUE - value < elapsedMs ? Long.MAX_VALUE : value + elapsedMs);
                     nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max);
-                    if (pendingReleased.compareAndSet(false, true)) pendingNative.decrementAndGet();
+                    if (pendingReleased.compareAndSet(false, true)) releasePendingSlot(pendingNative);
                 }
             }
         }, pendingReleased);

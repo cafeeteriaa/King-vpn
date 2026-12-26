@@ -31,6 +31,10 @@ public final class KingXrayCoreAdapterCheck {
         pendingBoundary.set(1);
         check(KingXrayCoreAdapter.releasePendingSlot(pendingBoundary) && pendingBoundary.get() == 0,
                 "pending-native release decrements one owned slot");
+        pendingBoundary.set(Integer.MAX_VALUE);
+        check(KingXrayCoreAdapter.releasePendingSlot(pendingBoundary)
+                        && pendingBoundary.get() == Integer.MAX_VALUE - 1,
+                "pending-native release safely decrements a saturated counter");
         long wrappingDeadline = KingXrayCoreAdapter.deadlineAfterMillis(
                 Long.MAX_VALUE - 100L, 1_000L);
         check(KingXrayCoreAdapter.remainingMs(
