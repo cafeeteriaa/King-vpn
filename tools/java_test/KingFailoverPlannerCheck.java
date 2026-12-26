@@ -130,6 +130,16 @@ public final class KingFailoverPlannerCheck {
         expect(render(KingFailoverPlanner.plan(PRIMARY, dupHeavy)).equals("cfgA:xray same:xray fresh:xray"),
                 "80 duplicates merge and the later distinct backup is retained");
 
+        KingFailoverPlanner.WindowedPlan immutableWindow =
+                KingFailoverPlanner.planWindow(PRIMARY,
+                        java.util.Collections.singletonList(c("window-backup", "xray")), 4);
+        expect(immutableWindow.ordered.size() == 2,
+                "windowed plan retains the primary and eligible backup");
+        boolean windowImmutable = false;
+        try { immutableWindow.ordered.add(c("mutated", "xray")); }
+        catch (UnsupportedOperationException expected) { windowImmutable = true; }
+        expect(windowImmutable, "windowed plan exposes an immutable ordered snapshot");
+
         System.out.println("KingFailoverPlannerCheck OK: " + checks + " checks");
     }
 }

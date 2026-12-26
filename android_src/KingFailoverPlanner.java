@@ -113,7 +113,7 @@ public final class KingFailoverPlanner {
         public final int droppedByWindow;
 
         private WindowedPlan(List<Candidate> ordered, int droppedByWindow) {
-            this.ordered = Collections.unmodifiableList(ordered);
+            this.ordered = Collections.unmodifiableList(new ArrayList<>(ordered));
             this.droppedByWindow = droppedByWindow;
         }
     }
