@@ -3309,6 +3309,61 @@ class KingConfigTransformationProfile {
     )) {
       errors.add('headers must contain string names and values');
     }
+    final congestion = value['tcpcongestion'];
+    if (congestion != null && congestion is! String) {
+      errors.add('tcpcongestion must be a string');
+    }
+    // Domain pools are persisted independently from IP pools and must not be
+    // silently discarded by the compatibility decoder.
+    checkList('domainPool');
+
+    int? parsedInteger(String key) {
+      final raw = value[key];
+      if (raw is int) return raw;
+      if (raw is String) return int.tryParse(raw);
+      return null;
+    }
+    for (final key in const ['endpointPort', 'cdnEndpointPort']) {
+      if (value[key] == null) continue;
+      final port = parsedInteger(key);
+      if (port != null && (port < 1 || port > 65535)) {
+        errors.add('$key must be between 1 and 65535');
+      }
+    }
+    final offset = parsedInteger('ipRangeOffset');
+    if (offset != null && offset < 0) {
+      errors.add('ipRangeOffset must not be negative');
+    }
+    final limit = parsedInteger('ipRangeLimit');
+    if (limit != null && limit < 1) {
+      errors.add('ipRangeLimit must be greater than zero');
+    }
+    const tcpRanges = <String, List<int>>{
+      'tcpMaxSeg': [536, 65535],
+      'tcpKeepAliveInterval': [0, 86400],
+      'tcpKeepAliveIdle': [0, 86400],
+      'tcpUserTimeout': [0, 2147483647],
+      'tcpWindowClamp': [1, 2147483647],
+    };
+    for (final entry in tcpRanges.entries) {
+      final parsed = parsedInteger(entry.key);
+      if (parsed != null &&
+          (parsed < entry.value[0] || parsed > entry.value[1])) {
+        errors.add(
+          '${entry.key} must be between ${entry.value[0]} and ${entry.value[1]}',
+        );
+      }
+    }
+    for (final key in const [
+      'endpointAddress', 'selectedIp', 'host', 'sni', 'cdnEndpointAddress',
+      'wsPath', 'ipRangeCursor',
+    ]) {
+      final raw = value[key];
+      if (raw is String && (raw.contains('\\r') || raw.contains('\\n') ||
+          raw.contains('\\u0000'))) {
+        errors.add('$key contains a forbidden control character');
+      }
+    }
     final additions = value['outboundAdditions'];
     if (additions != null &&
         (additions is! List || additions.any((item) => item is! Map))) {
