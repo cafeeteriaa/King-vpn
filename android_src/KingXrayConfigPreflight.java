@@ -204,7 +204,7 @@ public final class KingXrayConfigPreflight {
                     }
                 }
                 Object balancersValue = routing.get("balancers");
-                if (balancersValue != null) {
+                if (routing.containsKey("balancers")) {
                     if (!(balancersValue instanceof List)) return "Xray routing.balancers must be an array";
                     List<?> balancers = (List<?>) balancersValue;
                     for (int i = 0; i < balancers.size(); i++) {
@@ -236,7 +236,7 @@ public final class KingXrayConfigPreflight {
                     return "Xray routing.domainStrategy has an unsupported value";
                 }
                 Object rules = routing.get("rules");
-                if (rules != null) {
+                if (routing.containsKey("rules")) {
                     if (!(rules instanceof List)) return "Xray routing.rules must be an array";
                     List<?> entries = (List<?>) rules;
                     for (int i = 0; i < entries.size(); i++) {

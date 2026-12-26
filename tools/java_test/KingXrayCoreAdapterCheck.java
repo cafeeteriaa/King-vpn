@@ -158,6 +158,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects negative REALITY maxTimeDiff");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":42}}").isEmpty(),
                 "Xray preflight rejects a non-string routing domain strategy");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":null}}").isEmpty(),
+                "Xray preflight rejects an explicitly null routing balancers list");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":null}}").isEmpty(),
+                "Xray preflight rejects an explicitly null routing rules list");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"selector\":\"proxy\"}]}}").isEmpty(),
                 "Xray preflight rejects a scalar balancer selector");
         check(!KingXrayConfigPreflight.validate("{\"dns\":{\"disableCache\":\"yes\"}}").isEmpty(),
