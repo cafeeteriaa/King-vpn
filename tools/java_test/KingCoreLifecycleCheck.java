@@ -24,6 +24,7 @@ public final class KingCoreLifecycleCheck {
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 1L,
                 "rejected transition does not advance lifecycle revision");
         expect(lc.startSucceeded(a1), "start succeeds for current attempt");
+        expect(lc.lastReason().isEmpty(), "successful start clears lifecycle diagnostics");
         expect(lc.state() == KingCoreLifecycle.State.RUNNING, "running state");
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 2L,
                 "start success advances lifecycle revision");

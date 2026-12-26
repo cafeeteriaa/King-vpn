@@ -49,6 +49,9 @@ public final class KingCoreLifecycle {
         if (state != State.STARTING || attempt != currentAttempt) return false;
         state = State.RUNNING;
         if (stateRevision != Long.MAX_VALUE) stateRevision++;
+        // A committed start is a clean lifecycle outcome; do not expose an earlier
+        // transient diagnostic as if it still described the running runtime.
+        lastReason = "";
         return true;
     }
 
