@@ -93,6 +93,18 @@ public final class KingXrayConfigPreflight {
                             }
                         }
                         if ("inbounds".equals(section)) {
+                            if (settings.containsKey("accounts") && settings.get("accounts") instanceof List) {
+                                List<?> accounts = (List<?>) settings.get("accounts");
+                                for (int account = 0; account < accounts.size(); account++) {
+                                    if (!(accounts.get(account) instanceof Map)) {
+                                        return "Xray " + section + "[" + i
+                                                + "].settings.accounts[" + account + "] must be an object";
+                                    }
+                                    String accountError = validateUser((Map<?, ?>) accounts.get(account),
+                                            section, i, "accounts", 0, account);
+                                    if (accountError != null) return accountError;
+                                }
+                            }
                             if (settings.containsKey("clients") && settings.get("clients") instanceof List) {
                                 List<?> clients = (List<?>) settings.get("clients");
                                 for (int client = 0; client < clients.size(); client++) {
