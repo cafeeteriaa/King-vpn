@@ -780,7 +780,6 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a blank DNS client IP");
         check("".equals(KingXrayConfigPreflight.validate("{\"api\":{\"tag\":\"api\"},\"dns\":{\"queryStrategy\":\"UseIP\",\"clientIp\":\"1.2.3.4\"}}")),
                 "Xray preflight accepts populated API tag and DNS scalar options");
-        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"destOverride\":[\"http\",\"  "]}}]}").isEmpty(),
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"destOverride\":[\"http\",\"  \"]}}]}").isEmpty(),
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\"]}}]}")),
                 "Xray preflight accepts populated sniffing destination overrides");
@@ -812,6 +811,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a blank WebSocket path");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"wsSettings\":{\"path\":\"/tunnel\"}}}]}")),
                 "Xray preflight accepts a populated WebSocket path");
+        check(!KingXrayConfigPreflight.validate("{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\",\\"allocate\\":{\\"strategy\\":\\"  \\"}}]}").isEmpty(),
+                "Xray preflight rejects a blank inbound allocation strategy");
+        check(!KingXrayConfigPreflight.validate("{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\",\\"proxySettings\\":{\\"tag\\":\\"  \\"}}]}").isEmpty(),
+                "Xray preflight rejects a blank inbound proxy tag");
+        check("".equals(KingXrayConfigPreflight.validate("{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\",\\"allocate\\":{\\"strategy\\":\\"always\\",\\"refresh\\":5,\\"concurrency\\":3},\\"proxySettings\\":{\\"tag\\":\\"upstream\\",\\"transportLayer\\":true}}]}")),
+                "Xray preflight accepts populated allocation and proxy settings");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

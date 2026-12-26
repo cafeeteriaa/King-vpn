@@ -548,8 +548,10 @@ public final class KingXrayConfigPreflight {
         Object allocateValue = entry.get("allocate");
         if (allocateValue instanceof Map) {
             Map<?, ?> allocate = (Map<?, ?>) allocateValue;
-            if (allocate.containsKey("strategy") && !(allocate.get("strategy") instanceof String)) {
-                return prefix + "allocate.strategy must be a string";
+            if (allocate.containsKey("strategy")
+                    && (!(allocate.get("strategy") instanceof String)
+                        || ((String) allocate.get("strategy")).trim().isEmpty())) {
+                return prefix + "allocate.strategy must be a non-empty string";
             }
             for (String field : new String[] {"refresh", "concurrency"}) {
                 Object value = allocate.get(field);
@@ -561,8 +563,10 @@ public final class KingXrayConfigPreflight {
         Object proxyValue = entry.get("proxySettings");
         if (proxyValue instanceof Map) {
             Map<?, ?> proxy = (Map<?, ?>) proxyValue;
-            if (proxy.containsKey("tag") && !(proxy.get("tag") instanceof String)) {
-                return prefix + "proxySettings.tag must be a string";
+            if (proxy.containsKey("tag")
+                    && (!(proxy.get("tag") instanceof String)
+                        || ((String) proxy.get("tag")).trim().isEmpty())) {
+                return prefix + "proxySettings.tag must be a non-empty string";
             }
             if (proxy.containsKey("transportLayer")
                     && !(proxy.get("transportLayer") instanceof Boolean)) {
