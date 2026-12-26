@@ -354,11 +354,13 @@ public final class KingXrayConfigPreflight {
         Object muxValue = entry.get("mux");
         if (muxValue instanceof Map) {
             Map<?, ?> mux = (Map<?, ?>) muxValue;
-            for (String field : new String[] {"enabled", "concurrency", "xudpConcurrency"}) {
+            if (mux.containsKey("enabled") && !(mux.get("enabled") instanceof Boolean)) {
+                return prefix + "mux.enabled must be a boolean";
+            }
+            for (String field : new String[] {"concurrency", "xudpConcurrency"}) {
                 Object value = mux.get(field);
-                if (value != null && !(value instanceof Number)
-                        && !("enabled".equals(field) && value instanceof Boolean)) {
-                    return prefix + "mux." + field + " has an invalid value type";
+                if (value != null && !(value instanceof Number)) {
+                    return prefix + "mux." + field + " must be a number";
                 }
             }
             if (mux.containsKey("xudpProxyUDP443")

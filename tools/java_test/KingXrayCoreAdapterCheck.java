@@ -122,6 +122,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects non-boolean sniffing enabled flag");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"mux\":{\"concurrency\":\"8\"}}]}").isEmpty(),
                 "Xray preflight rejects non-numeric mux concurrency");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"mux\":{\"enabled\":1}}]}").isEmpty(),
+                "Xray preflight rejects numeric mux enabled flags");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"mux\":{\"enabled\":true,\"concurrency\":8}}]}")),
+                "Xray preflight accepts valid mux option types");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\"]}}]}")),
                 "Xray preflight accepts valid sniffing options");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":\"client\",\"pass\":\"secret\"}]}}]}")),
