@@ -135,6 +135,13 @@ public final class KingSelectionPipelineCheck {
                 "cancellation callback failure stops selection fail-closed");
         check("CANCELLED".equals(callbackFailurePipeline.diagnosticsSnapshot().get("lastStatus")),
                 "cancellation callback failure is retained in diagnostics");
+        boolean fatalCallbackPropagated = false;
+        try {
+            callbackFailurePipeline.run("xray", 400, NOW + 2, () -> { throw new LinkageError("fatal runtime failure"); });
+        } catch (LinkageError expected) {
+            fatalCallbackPropagated = true;
+        }
+        check(fatalCallbackPropagated, "fatal JVM errors from cancellation callbacks are not swallowed");
         KingResourceRegistry oneEvidenceResource = new KingResourceRegistry();
         String oneEvidenceId = oneEvidenceResource.add("vless://" + UUID + "@late-cancel.example:443?security=tls#late",
                 "xray", KingResourceRegistry.Kind.ONLINE, "file", NOW).resourceIds.get(0);

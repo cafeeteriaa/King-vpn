@@ -236,6 +236,16 @@ public final class KingRecoveryQueueCheck {
                 (id, now) -> { throw new AssertionError("probe must not run"); }, budget());
         check("CANCELLED".equals(callbackRuntime.status) && callbackQueue.get(callbackId).attempts == 0,
                 "runtime cancellation callback failure stops before charging an attempt");
+        boolean fatalRecoveryCallbackPropagated = false;
+        try {
+            callbackQueue.drain(callbackDue, () -> { throw new LinkageError("fatal cancellation failure"); },
+                    (id, now) -> { throw new AssertionError("probe must not run"); }, budget());
+        } catch (LinkageError expected) {
+            fatalRecoveryCallbackPropagated = true;
+        }
+        check(fatalRecoveryCallbackPropagated && !callbackQueue.isDraining()
+                        && callbackQueue.get(callbackId).attempts == 0,
+                "fatal JVM errors propagate while recovery drain ownership is released");
         KingRecoveryQueue.DrainResult callbackError = callbackQueue.drain(callbackDue,
                 () -> { throw new AssertionError("cancel callback error"); },
                 (id, now) -> { throw new AssertionError("probe must not run"); }, budget());
