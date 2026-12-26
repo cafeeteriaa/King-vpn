@@ -28,6 +28,16 @@ public final class KingEvidenceRepository {
 
     private final LinkedHashMap<String, ArrayDeque<KingTransportMeasurement>> runs = new LinkedHashMap<>();
     private int skippedOnLoad = 0;
+    /** Changes on every accepted mutation, including replacements after a per-key queue reaches its cap. */
+    private long revision = 0L;
+
+    public synchronized long revision() {
+        return revision;
+    }
+
+    private void bumpRevision() {
+        if (revision < Long.MAX_VALUE) revision++;
+    }
 
     /** Same key the failover planner uses: config, a NUL separator, and the normalized core. */
     public static String keyOf(String configKey, String coreId) {
@@ -45,6 +55,7 @@ public final class KingEvidenceRepository {
             runs.put(key, queue);
         }
         queue.addLast(m);
+        bumpRevision();
         while (queue.size() > KingEvidencePolicy.MAX_RUNS_PER_KEY) {
             queue.removeFirst();
         }
@@ -103,6 +114,7 @@ public final class KingEvidenceRepository {
                 it.remove();
             }
         }
+        if (removed > 0) bumpRevision();
         return removed;
     }
 

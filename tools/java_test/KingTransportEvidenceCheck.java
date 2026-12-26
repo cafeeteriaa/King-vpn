@@ -157,6 +157,13 @@ public final class KingTransportEvidenceCheck {
         }
         check(bounded.window("K", "xray", NOW).size() == KingEvidencePolicy.MAX_RUNS_PER_KEY, "runs per key bounded");
         check(bounded.window("K", "xray", NOW).get(0).runId.equals("r5"), "oldest runs dropped first");
+        long boundedRevision = bounded.revision();
+        int boundedCount = bounded.runCount();
+        bounded.record(plain("K", "xray", "replacement", NOW + 100, 10));
+        check(bounded.runCount() == boundedCount, "full evidence queue retains its bounded run count");
+        check(bounded.revision() > boundedRevision, "replacement at the queue cap advances evidence revision");
+        check(bounded.window("K", "xray", NOW + 100).get(boundedCount - 1).runId.equals("replacement"),
+                "new evidence replaces the oldest run at the queue cap");
         KingEvidenceRepository many = new KingEvidenceRepository();
         for (int i = 0; i < KingEvidencePolicy.MAX_KEYS + 1; i++) {
             many.record(plain("cfg" + i, "xray", "r", NOW, 10));

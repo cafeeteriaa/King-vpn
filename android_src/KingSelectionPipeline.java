@@ -24,7 +24,7 @@ import java.util.TreeMap;
  * (fail-closed, not cached) instead of a mixed listing.
  *
  * Duplicate work prevention: run() is synchronized, so concurrent callers share one computation. OK and EMPTY
- * results are cached for CACHE_TTL_MS, keyed by registry revision and evidence run count, so any change
+ * results are cached for CACHE_TTL_MS, keyed by registry revision and evidence mutation revision, so any change
  * invalidates them. Cancellation is checked between batches, between resources and before ranking. Cancelled
  * and SNAPSHOT_CHANGED runs are never cached.
  */
@@ -130,7 +130,7 @@ public final class KingSelectionPipeline {
             throw new IllegalArgumentException("resource limit 1..500");
         }
         registry.expire(nowMs);
-        String key = want + "|" + batchSize + "|" + registry.revision() + "|" + evidence.runCount();
+        String key = want + "|" + batchSize + "|" + registry.revision() + "|" + evidence.revision();
         CacheEntry hit = cache.get(key);
         if (hit != null && nowMs >= hit.computedAt && nowMs - hit.computedAt < CACHE_TTL_MS) {
             return hit.result.asCached();
