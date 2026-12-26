@@ -78,7 +78,12 @@ List<String> natExpandCidr(String cidr, {int maxPerBlock = 4096}) {
 }
 
 /// Lazily expands every address in an inclusive IPv4 range.
-Iterable<String> natExpandDashIterable(String range) sync* {
+Iterable<String> natExpandDashIterable(
+  String range, {BigInt offset = BigInt.zero}
+) sync* {
+  if (offset < BigInt.zero) {
+    throw ArgumentError.value(offset, 'offset', 'must not be negative');
+  }
   final parts = range.trim().split('-');
   if (parts.length != 2) return;
   int? toInt(String ip) {
@@ -95,7 +100,9 @@ Iterable<String> natExpandDashIterable(String range) sync* {
   final first = toInt(parts[0]);
   final last = toInt(parts[1]);
   if (first == null || last == null || last < first) return;
-  for (var value = first; value <= last; value++) {
+  final count = BigInt.from(last - first + 1);
+  if (offset >= count) return;
+  for (var value = first + offset.toInt(); value <= last; value++) {
     yield '${(value >> 24) & 255}.${(value >> 16) & 255}.${(value >> 8) & 255}.${value & 255}';
   }
 }

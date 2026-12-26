@@ -62,6 +62,18 @@ void main() {
       expect(natExpandDash('10.0.0.1-10.0.0.3', maxCount: -1), isEmpty);
     });
 
+    test('inclusive dash expansion resumes from a BigInt page offset', () {
+      expect(
+        natExpandDashIterable('10.0.0.1-10.0.0.4', offset: BigInt.from(2)).toList(),
+        ['10.0.0.3', '10.0.0.4'],
+      );
+      expect(natExpandDashIterable('10.0.0.1-10.0.0.4', offset: BigInt.from(4)), isEmpty);
+      expect(
+        () => natExpandDashIterable('10.0.0.1-10.0.0.4', offset: BigInt.from(-1)).take(1).toList(),
+        throwsArgumentError,
+      );
+    });
+
     test('NAT scan rejects invalid budgets, timeouts, and ports without probing', () async {
       expect(await natScanIps(['127.0.0.1'], budget: Duration.zero), isEmpty);
       expect(await natScanIps(['127.0.0.1'], timeout: Duration.zero), isEmpty);
