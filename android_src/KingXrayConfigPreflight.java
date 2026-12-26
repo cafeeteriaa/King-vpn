@@ -106,11 +106,51 @@ public final class KingXrayConfigPreflight {
                         if (!(entries.get(i) instanceof Map)) {
                             return "Xray routing.rules[" + i + "] must be an object";
                         }
+                        Map<?, ?> rule = (Map<?, ?>) entries.get(i);
+                        for (String field : new String[] {"inboundTag", "domain", "ip", "protocol"}) {
+                            if (rule.containsKey(field) && !isStringList(rule.get(field))) {
+                                return "Xray routing.rules[" + i + "]." + field
+                                        + " must be an array of strings";
+                            }
+                        }
+                        for (String field : new String[] {"type", "outboundTag", "balancerTag",
+                                "network", "port", "attrs"}) {
+                            if (rule.containsKey(field) && !(rule.get(field) instanceof String)) {
+                                return "Xray routing.rules[" + i + "]." + field + " must be a string";
+                            }
+                        }
+                        if (rule.containsKey("ruleTag") && !(rule.get("ruleTag") instanceof String)) {
+                            return "Xray routing.rules[" + i + "].ruleTag must be a string";
+                        }
                     }
+                }
+            } else if ("dns".equals(section)) {
+                Map<?, ?> dns = (Map<?, ?>) value;
+                Object servers = dns.get("servers");
+                if (servers != null) {
+                    if (!(servers instanceof List)) return "Xray dns.servers must be an array";
+                    List<?> entries = (List<?>) servers;
+                    for (int i = 0; i < entries.size(); i++) {
+                        if (!(entries.get(i) instanceof String) && !(entries.get(i) instanceof Map)) {
+                            return "Xray dns.servers[" + i + "] must be a string or object";
+                        }
+                    }
+                }
+                Object hosts = dns.get("hosts");
+                if (hosts != null && !(hosts instanceof Map)) {
+                    return "Xray dns.hosts must be an object";
                 }
             }
         }
         return "";
+    }
+
+    private static boolean isStringList(Object value) {
+        if (!(value instanceof List)) return false;
+        for (Object item : (List<?>) value) {
+            if (!(item instanceof String)) return false;
+        }
+        return true;
     }
 
     private static String safeMessage(Throwable failure) {

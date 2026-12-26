@@ -98,6 +98,16 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an empty outbound protocol");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[false]}}").isEmpty(),
                 "Xray preflight rejects a non-object routing rule");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"domain\":\"example.com\"}]}}").isEmpty(),
+                "Xray preflight rejects scalar routing domain matchers");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"outboundTag\":42}]}}").isEmpty(),
+                "Xray preflight rejects non-string routing destinations");
+        check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[false]}}").isEmpty(),
+                "Xray preflight rejects invalid DNS server entries");
+        check(!KingXrayConfigPreflight.validate("{\"dns\":{\"hosts\":[]}}").isEmpty(),
+                "Xray preflight rejects non-object DNS hosts");
+        check("".equals(KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[\"1.1.1.1\",{\"address\":\"https+local://dns.google/dns-query\"}],\"hosts\":{\"example.com\":[\"192.0.2.1\"]}},\"routing\":{\"rules\":[{\"type\":\"field\",\"domain\":[\"domain:example.com\"],\"outboundTag\":\"proxy\"}]}}")),
+                "Xray preflight accepts valid DNS objects and routing match lists");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"tag\":\"direct\",\"settings\":{}}],\"futureExtension\":{\"enabled\":true}}")),
                 "Xray preflight preserves valid entries and unknown extension fields");
         check(!KingXrayConfigPreflight.validate("{bad json}").isEmpty(),
