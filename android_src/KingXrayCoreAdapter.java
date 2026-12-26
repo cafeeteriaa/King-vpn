@@ -369,6 +369,10 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     /** Starts a wrapped call on its own daemon worker. The pending count rises here. */
     private void launch(FutureTask<Boolean> task, String name) {
         if (!acquirePendingSlot(pendingNative)) {
+            // This task was published by its caller but will never receive a worker.
+            // Mark it terminal before returning so shared-query admission can replace it
+            // on the next request instead of coalescing forever onto an unstarted task.
+            task.cancel(false);
             lastDiagnostic = "native operation rejected: pending counter exhausted";
             throw new IllegalStateException(lastDiagnostic);
         }

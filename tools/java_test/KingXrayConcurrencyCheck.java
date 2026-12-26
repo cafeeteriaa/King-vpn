@@ -281,6 +281,26 @@ public final class KingXrayConcurrencyCheck {
         check(a9.restartFailures() == 0,
                 "S9 superseded start failure is not counted as an automatic restart failure");
 
+        // S10: pending-slot exhaustion must not poison the coalesced query slot.
+        reset(m, 0, 0);
+        KingXrayCoreAdapter a10 = newAdapter(service, listener);
+        a10.wireOnce();
+        java.lang.reflect.Field pendingField =
+                KingXrayCoreAdapter.class.getDeclaredField("pendingNative");
+        pendingField.setAccessible(true);
+        AtomicInteger pendingCounter = (AtomicInteger) pendingField.get(a10);
+        pendingCounter.set(Integer.MAX_VALUE);
+        boolean exhausted = false;
+        try { a10.isRunning(); } catch (IllegalStateException expected) { exhausted = true; }
+        check(exhausted, "S10 exhausted pending-native admission is refused");
+        check(Boolean.FALSE.equals(a10.runtimeSnapshot().get("nativeQueryInFlight")),
+                "S10 rejected query is not left published as in flight");
+        pendingCounter.set(0);
+        check(!a10.isRunning(),
+                "S10 a later query launches normally after pending capacity recovers");
+        check(((Long) a10.runtimeSnapshot().get("nativeCallCount")) == 1L,
+                "S10 exactly one native query runs after the rejected admission");
+
         System.out.println("KingXrayConcurrencyCheck: " + checks + " assertions passed");
     }
 }
