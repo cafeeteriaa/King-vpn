@@ -138,7 +138,7 @@ public final class KingXrayConcurrencyCheck {
 
         // Concurrent read-only state requests share one native query worker.
         reset(m, 0, 0);
-        m.queryDelayMs = 180L;
+        m.queryDelayMs = 1_000L;
         KingXrayCoreAdapter coalesced = newAdapter(service, listener);
         coalesced.wireOnce();
         final int queryCallsBefore = m.queryCalls;
