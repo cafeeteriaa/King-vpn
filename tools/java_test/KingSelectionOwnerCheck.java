@@ -74,18 +74,25 @@ public final class KingSelectionOwnerCheck {
         expectIae(() -> o0.ingest("[{\"config\":", "xray", NOW), "malformed json");
         check(o0.registry().revision() == rev0, "malformed json leaves registry unchanged");
 
-        // Oversized input is rejected before JSON parsing or registry mutation.
-        String oversizedPayload = "[" + " ".repeat(KingSelectionOwner.MAX_INGEST_PAYLOAD_BYTES) + "]";
-        expectIae(() -> o0.ingest(oversizedPayload, "xray", NOW), "oversized ingest payload");
-        check(o0.registry().revision() == rev0, "oversized payload leaves registry unchanged");
-        StringBuilder tooManyItems = new StringBuilder("[");
-        for (int i = 0; i <= KingSelectionOwner.MAX_INGEST_ITEMS; i++) {
-            if (i > 0) tooManyItems.append(',');
-            tooManyItems.append("{}");
+        // Payload text and batch cardinality are not arbitrary ingest feature ceilings.
+        String largeWhitespacePayload = "[" + " ".repeat(16 * 1024 * 1024) + "]";
+        KingSelectionOwner.IngestResult largeWhitespace =
+                o0.ingest(largeWhitespacePayload, "xray", NOW);
+        check(largeWhitespace.accepted == 0 && o0.registry().revision() == rev0,
+                "payload beyond former byte ceiling is accepted without registry mutation");
+
+        String repeatedEntry = entry(wrap(vlessOut("p-large", "a.example")), "large", "xray");
+        StringBuilder largeBatch = new StringBuilder("[");
+        for (int i = 0; i < 20_001; i++) {
+            if (i > 0) largeBatch.append(',');
+            largeBatch.append(repeatedEntry);
         }
-        tooManyItems.append(']');
-        expectIae(() -> o0.ingest(tooManyItems.toString(), "xray", NOW), "oversized ingest item count");
-        check(o0.registry().revision() == rev0, "oversized item list leaves registry unchanged");
+        largeBatch.append(']');
+        KingSelectionOwner.IngestResult largeBatchResult =
+                o0.ingest(largeBatch.toString(), "xray", NOW);
+        check(largeBatchResult.accepted + largeBatchResult.merged
+                        + largeBatchResult.rejected == 20_001,
+                "batch beyond former item ceiling is processed entry by entry");
         expectIae(() -> o0.ingest("{\"config\":\"x\"}", "xray", NOW), "non-list payload");
         check(o0.registry().revision() == rev0, "non-list payload leaves registry unchanged");
         String valid = wrap(vlessOut("p1", "a.example"));
