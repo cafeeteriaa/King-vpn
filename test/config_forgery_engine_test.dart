@@ -3715,8 +3715,9 @@ void main() {
     });
 
     test('rejects profiles whose serialized representation exceeds the safety bound', () {
+      final chunk = List<String>.filled(1024, 'a').join();
       final oversized = <String, dynamic>{
-        'host': 'a' * (8 * 1024 * 1024 + 1),
+        'host': List<String>.filled(8193, chunk).join(),
       };
       final errors = KingConfigTransformationProfile.validationErrors(oversized);
       expect(
