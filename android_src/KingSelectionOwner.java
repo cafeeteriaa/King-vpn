@@ -85,21 +85,15 @@ public final class KingSelectionOwner {
         if (payloadJson == null || payloadJson.isEmpty()) {
             return new IngestResult(0, 0, 0, new ArrayList<String>());
         }
-        Object parsed = KingJsonParser.parse(payloadJson);
-        if (!(parsed instanceof List)) throw new IllegalArgumentException("payload must be a json list");
-        List<?> items = (List<?>) parsed;
 
-        // Validate the complete document before mutating the registry. A second
-        // pass applies entries directly, avoiding four batch-sized staging lists.
-        for (Object item : items) {
-            validateIngestItem(item);
-        }
+        // First pass validates every entry before the registry is touched. The parser
+        // materializes one entry at a time, so payload size no longer implies a second
+        // payload-sized object tree in memory.
+        KingJsonParser.visitArray(payloadJson, item -> validateIngestItem(item));
 
-        int accepted = 0;
-        int merged = 0;
-        int rejected = 0;
-        List<String> reasons = new ArrayList<>();
-        for (Object item : items) {
+        final int[] counts = new int[3];
+        final List<String> reasons = new ArrayList<>();
+        KingJsonParser.visitArray(payloadJson, item -> {
             Map<?, ?> entry = (Map<?, ?>) item;
             String config = (String) entry.get("config");
             Object core = entry.get("coreId");
@@ -116,19 +110,19 @@ public final class KingSelectionOwner {
                     registry.add(config, coreText, kind, source, nowMs);
             switch (result.status) {
                 case ADDED:
-                    accepted++;
+                    counts[0]++;
                     break;
                 case DUPLICATE_MERGED:
-                    merged++;
+                    counts[1]++;
                     break;
                 default:
-                    rejected++;
+                    counts[2]++;
                     reasons.add(result.status.name()
                             + (result.issues.isEmpty() ? "" : ":" + result.issues.get(0)));
                     break;
             }
-        }
-        return new IngestResult(accepted, merged, rejected, reasons);
+        });
+        return new IngestResult(counts[0], counts[1], counts[2], reasons);
     }
 
     private static void validateIngestItem(Object item) {

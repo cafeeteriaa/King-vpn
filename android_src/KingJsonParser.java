@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Strict JSON reader for config intelligence. It rejects trailing data, duplicate object keys,
@@ -33,6 +34,40 @@ public final class KingJsonParser {
             throw new IllegalArgumentException("trailing data after json value");
         }
         return v;
+    }
+
+    /**
+     * Visits a top-level JSON array one element at a time. Only the current element is
+     * materialized; the caller can make a validation pass followed by an application pass
+     * without retaining a batch-sized object graph.
+     */
+    public static void visitArray(String text, Consumer<Object> visitor) {
+        if (text == null) throw new IllegalArgumentException("json is null");
+        if (visitor == null) throw new IllegalArgumentException("visitor is required");
+        KingJsonParser parser = new KingJsonParser(text);
+        parser.skipWs();
+        if (parser.peek() != '[') throw new IllegalArgumentException("payload must be a json list");
+        parser.enter();
+        parser.pos++;
+        parser.skipWs();
+        if (parser.peek() == ']') {
+            parser.pos++;
+            parser.depth--;
+        } else {
+            while (true) {
+                visitor.accept(parser.value());
+                parser.skipWs();
+                char separator = parser.peek();
+                parser.pos++;
+                if (separator == ']') break;
+                if (separator != ',') throw new IllegalArgumentException("expected comma or closing bracket");
+            }
+            parser.depth--;
+        }
+        parser.skipWs();
+        if (parser.pos != parser.s.length()) {
+            throw new IllegalArgumentException("trailing data after json value");
+        }
     }
 
     private Object value() {
