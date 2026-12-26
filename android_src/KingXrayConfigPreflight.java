@@ -164,10 +164,13 @@ public final class KingXrayConfigPreflight {
                         }
                     }
                     for (String stringField : new String[] {"listen", "sendThrough"}) {
-                        if (entry.containsKey(stringField)
-                                && !(entry.get(stringField) instanceof String)) {
-                            return "Xray " + section + "[" + i + "]." + stringField
-                                    + " must be a string";
+                        if (entry.containsKey(stringField)) {
+                            Object bindValue = entry.get(stringField);
+                            if (!(bindValue instanceof String)
+                                    || ((String) bindValue).trim().isEmpty()) {
+                                return "Xray " + section + "[" + i + "]." + stringField
+                                        + " must be a non-empty string";
+                            }
                         }
                     }
                     String inboundOptionError = validateEntryOptions(entry, section, i);

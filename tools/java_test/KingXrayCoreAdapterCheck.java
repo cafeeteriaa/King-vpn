@@ -730,4 +730,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a blank stream network");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"\"}}]}").isEmpty(),
                 "Xray preflight rejects a blank stream security mode");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"listen\":\"\"}]}").isEmpty(),
+                "Xray preflight rejects an empty inbound listen address");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"sendThrough\":\"  \"}]}").isEmpty(),
+                "Xray preflight rejects a blank outbound sendThrough address");
+        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":1080}]}")),
+                "Xray preflight accepts a valid explicit inbound listen address");
 }
