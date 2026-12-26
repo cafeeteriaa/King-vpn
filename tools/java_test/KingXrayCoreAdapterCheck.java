@@ -152,6 +152,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight requires routing source selectors to be string arrays");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"user\":[42]}]}}").isEmpty(),
                 "Xray preflight rejects non-string routing user selectors");
+        check(!KingXrayConfigPreflight.validate("{\"dns\":{\"hosts\":{\"example.com\":42}}}").isEmpty(),
+                "Xray preflight rejects non-string DNS host mappings");
+        check("".equals(KingXrayConfigPreflight.validate("{\"dns\":{\"hosts\":{\"example.com\":[\"203.0.113.10\",\"2001:db8::10\"],\"alias.example\":\"203.0.113.11\"}}}")),
+                "Xray preflight accepts string and address-list DNS host mappings");
         check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"10.0.0.0/8\"],\"user\":[\"alice\"],\"sourcePort\":\"1000-2000\"}]}}")),
                 "Xray preflight accepts valid routing source and user selectors");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"\"}]}}").isEmpty(),

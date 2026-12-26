@@ -319,8 +319,19 @@ public final class KingXrayConfigPreflight {
                     }
                 }
                 Object hosts = dns.get("hosts");
-                if (hosts != null && !(hosts instanceof Map)) {
-                    return "Xray dns.hosts must be an object";
+                if (hosts != null) {
+                    if (!(hosts instanceof Map)) return "Xray dns.hosts must be an object";
+                    for (Map.Entry<?, ?> host : ((Map<?, ?>) hosts).entrySet()) {
+                        if (!(host.getKey() instanceof String)
+                                || ((String) host.getKey()).trim().isEmpty()) {
+                            return "Xray dns.hosts keys must be non-empty strings";
+                        }
+                        Object addresses = host.getValue();
+                        if (!(addresses instanceof String) && !isStringList(addresses)) {
+                            return "Xray dns.hosts." + host.getKey()
+                                    + " must be a string or an array of strings";
+                        }
+                    }
                 }
             }
         }
