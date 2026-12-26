@@ -59,6 +59,22 @@ public final class KingCapabilityStateCheck {
         expect(t.transientFailures() == 1, "transient failure counted");
         expect(t.state() != State.REJECTED, "transient failure does not reject");
 
+        // Retryable verification can be cancelled without losing the previous state or failure history.
+        KingCapabilityState retry = new KingCapabilityState();
+        retry.startVerification();
+        retry.markTransientFailure("temporary network failure");
+        expect(retry.startVerification(), "TEMPORARILY_FAILED can re-enter verification");
+        expect(retry.state() == State.PENDING_VERIFICATION, "retry enters PENDING_VERIFICATION");
+        expect(retry.cancelVerification(State.TEMPORARILY_FAILED), "cancel restores prior retry state");
+        expect(retry.state() == State.TEMPORARILY_FAILED, "cancel restores TEMPORARILY_FAILED");
+        expect(retry.transientFailures() == 1, "cancel preserves transient failure history");
+        expect(!retry.cancelVerification(State.DISCOVERED), "cancel cannot restore an unrelated prior state");
+
+        KingCapabilityState firstAttempt = new KingCapabilityState();
+        firstAttempt.startVerification();
+        expect(firstAttempt.cancelVerification(State.DISCOVERED), "first attempt cancellation restores DISCOVERED");
+        expect(firstAttempt.state() == State.DISCOVERED, "first attempt returns to DISCOVERED");
+
         // Recovery cycle: TEMPORARILY_FAILED -> RECOVERY_PENDING -> RECOVERED -> VERIFIED.
         expect(t.scheduleRecovery(), "schedule recovery");
         expect(t.recoveryRetryFailed("still down"), "retry failed returns to TEMPORARILY_FAILED");

@@ -45,6 +45,8 @@ on:
       - "android_src/KingResourceVerifier.java"
       - "android_src/KingStageBudget.java"
       - "tools/java_test/KingEvidenceExpiryCheck.java"
+      - "tools/java_test/KingCapabilityStateCheck.java"
+      - "test/test_capability_state_contract.py"
       - "test/test_live_measurement_java.py"
       - "test/test_gomobile_xray_package.py"
       - "test/test_verify_xray_aar.py"
@@ -75,6 +77,8 @@ on:
       - "tools/java_test/KingLiveMeasurementCheck.java"
       - "test/test_transport_evidence_contract.py"
       - "test/test_evidence_budget_java.py"
+      - "tools/java_test/KingCapabilityStateCheck.java"
+      - "test/test_capability_state_contract.py"
       - "test/test_live_measurement_java.py"
       - ".github/workflows/xray-native-build.yml"
 
@@ -111,6 +115,7 @@ jobs:
           python3 -m unittest discover -s test -p 'test_xray_transport_pipeline_production_wiring.py' -v
           python3 -m unittest discover -s test -p 'test_transport_evidence_contract.py' -v
           python3 -m unittest discover -s test -p 'test_evidence_budget_java.py' -v
+          python3 -m unittest discover -s test -p 'test_capability_state_contract.py' -v
           python3 -m unittest discover -s test -p 'test_live_measurement_java.py' -v
           python3 -m unittest discover -s test -p 'test_gomobile_xray_package.py' -v
 
