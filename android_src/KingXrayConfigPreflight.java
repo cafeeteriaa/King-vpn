@@ -168,6 +168,17 @@ public final class KingXrayConfigPreflight {
                                         + "].streamSettings." + objectField + " must be an object";
                             }
                         }
+                        for (String objectField : new String[] {"sockopt", "tlsSettings",
+                                "realitySettings", "wsSettings", "grpcSettings", "kcpSettings",
+                                "tcpSettings", "httpSettings", "httpupgradeSettings",
+                                "splithttpSettings", "quicSettings", "dsSettings"}) {
+                            Object option = stream.get(objectField);
+                            if (option instanceof Map) {
+                                String optionError = validateStreamOption((Map<?, ?>) option,
+                                        section, i, objectField);
+                                if (optionError != null) return optionError;
+                            }
+                        }
                     }
                 }
             } else if ("routing".equals(section)) {
@@ -276,6 +287,77 @@ public final class KingXrayConfigPreflight {
             }
         }
         return "";
+    }
+
+    private static String validateStreamOption(Map<?, ?> option, String section,
+                                               int entry, String name) {
+        String prefix = "Xray " + section + "[" + entry + "].streamSettings." + name + ".";
+        String[] stringFields;
+        String[] listFields = new String[0];
+        String[] booleanFields = new String[0];
+        String[] numberFields = new String[0];
+        if ("tlsSettings".equals(name)) {
+            stringFields = new String[] {"serverName", "minVersion", "maxVersion", "cipherSuites"};
+            listFields = new String[] {"alpn"};
+            booleanFields = new String[] {"allowInsecure", "rejectUnknownSni", "enableSessionResumption"};
+        } else if ("realitySettings".equals(name)) {
+            stringFields = new String[] {"serverName", "fingerprint", "serverName", "publicKey",
+                    "shortId", "spiderX", "dest", "show"};
+            listFields = new String[] {"serverNames", "shortIds"};
+            booleanFields = new String[] {"show"};
+        } else if ("wsSettings".equals(name) || "httpupgradeSettings".equals(name)) {
+            stringFields = new String[] {"path", "host"};
+            booleanFields = new String[] {"useBrowserForwarding"};
+        } else if ("grpcSettings".equals(name)) {
+            stringFields = new String[] {"serviceName", "authority", "userAgent"};
+            booleanFields = new String[] {"multiMode", "idle_timeout"};
+            numberFields = new String[] {" health_check_timeout"};
+        } else if ("sockopt".equals(name)) {
+            stringFields = new String[] {"interface", "tcp congestion", "domainStrategy", "dialerProxy"};
+            booleanFields = new String[] {"tcpFastOpen", "tcpMptcp", "tproxy"};
+            numberFields = new String[] {"mark", "tcpKeepAliveInterval", "tcpKeepAliveIdle",
+                    "tcpUserTimeout", "tcpWindowClamp", "dialerDetour"};
+        } else if ("splithttpSettings".equals(name)) {
+            stringFields = new String[] {"path", "host", "mode", "extra"};
+            booleanFields = new String[] {"noSSEHeader", "noGRPCHeader"};
+        } else {
+            stringFields = new String[] {"header", "path", "host", "mode", "serviceName"};
+        }
+        for (String field : stringFields) {
+            if (option.containsKey(field) && !(option.get(field) instanceof String)) {
+                return prefix + field + " must be a string";
+            }
+        }
+        for (String field : listFields) {
+            if (option.containsKey(field) && !isStringList(option.get(field))) {
+                return prefix + field + " must be an array of strings";
+            }
+        }
+        for (String field : booleanFields) {
+            if (option.containsKey(field) && !(option.get(field) instanceof Boolean)) {
+                return prefix + field + " must be a boolean";
+            }
+        }
+        for (String field : numberFields) {
+            if (option.containsKey(field) && !(option.get(field) instanceof Number)) {
+                return prefix + field + " must be a number";
+            }
+        }
+        Object headers = option.get("headers");
+        if (headers != null) {
+            if (!(headers instanceof Map)) return prefix + "headers must be an object";
+            for (Map.Entry<?, ?> header : ((Map<?, ?>) headers).entrySet()) {
+                if (!(header.getKey() instanceof String) || !(header.getValue() instanceof String)) {
+                    return prefix + "headers must contain string names and values";
+                }
+            }
+        }
+        Object header = option.get("header");
+        if (header != null && header instanceof Map) {
+            Object type = ((Map<?, ?>) header).get("type");
+            if (type != null && !(type instanceof String)) return prefix + "header.type must be a string";
+    }
+        return null;
     }
 
     private static String validateEndpoint(Map<?, ?> endpoint, String section,

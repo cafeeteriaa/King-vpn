@@ -112,6 +112,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-string inbound client identity");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\",\"flow\":\"xtls-rprx-vision\"}]}]}}]}")),
                 "Xray preflight accepts valid VLESS endpoint and user field types");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"headers\":{\"Host\":42}}}}]}").isEmpty(),
+                "Xray preflight rejects non-string WebSocket header values");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"grpc\",\"grpcSettings\":{\"multiMode\":\"true\"}}}]}").isEmpty(),
+                "Xray preflight rejects a non-boolean gRPC multiMode value");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"path\":\"/edge\",\"headers\":{\"Host\":\"edge.example\"}}}}]}")),
+                "Xray preflight accepts valid WebSocket transport headers");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),
                 "Xray preflight accepts a valid VLESS server-list container");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[null]}").isEmpty(),
