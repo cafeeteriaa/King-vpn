@@ -407,8 +407,10 @@ public final class KingXrayConfigPreflight {
                 }
             } else if ("api".equals(section)) {
                 Map<?, ?> api = (Map<?, ?>) value;
-                if (api.containsKey("tag") && !(api.get("tag") instanceof String)) {
-                    return "Xray api.tag must be a string";
+                if (api.containsKey("tag")
+                        && (!(api.get("tag") instanceof String)
+                            || ((String) api.get("tag")).trim().isEmpty())) {
+                    return "Xray api.tag must be a non-empty string";
                 }
                 if (api.containsKey("services")) {
                     if (!isStringList(api.get("services"))) {
@@ -425,8 +427,10 @@ public final class KingXrayConfigPreflight {
             if ("dns".equals(section)) {
                 Map<?, ?> dns = (Map<?, ?>) value;
                 for (String field : new String[] {"clientIp", "queryStrategy", "tag"}) {
-                    if (dns.containsKey(field) && !(dns.get(field) instanceof String)) {
-                        return "Xray dns." + field + " must be a string";
+                    if (dns.containsKey(field)
+                            && (!(dns.get(field) instanceof String)
+                                || ((String) dns.get(field)).trim().isEmpty())) {
+                        return "Xray dns." + field + " must be a non-empty string";
                     }
                 }
                 for (String field : new String[] {"disableCache", "disableFallback",
