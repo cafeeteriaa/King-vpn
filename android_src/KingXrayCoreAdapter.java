@@ -93,6 +93,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final java.util.concurrent.atomic.AtomicLong nativeCallTrueResults = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeCallFalseResults = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeCallExceptions = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong lastNativeCallDurationMs = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicReference<String> lastNativeCallOutcome =
+            new java.util.concurrent.atomic.AtomicReference<>("NONE");
     private final Clock clock;
     private final WorkerStarter workerStarter;
     private final long startDeadlineMs;
@@ -281,6 +284,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("nativeCallTrueResults", nativeCallTrueResults.get());
         out.put("nativeCallFalseResults", nativeCallFalseResults.get());
         out.put("nativeCallExceptions", nativeCallExceptions.get());
+        out.put("lastNativeCallOutcome", lastNativeCallOutcome.get());
+        out.put("lastNativeCallDurationMs", lastNativeCallDurationMs.get());
         out.put("diagnostic", diagnostic());
         return java.util.Collections.unmodifiableMap(out);
     }
@@ -337,16 +342,20 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 try {
                     final boolean result = call.call();
                     incrementSaturated(result ? nativeCallTrueResults : nativeCallFalseResults);
+                    lastNativeCallOutcome.set(result ? "TRUE" : "FALSE");
                     return result;
                 } catch (Exception failure) {
                     incrementSaturated(nativeCallExceptions);
+                    lastNativeCallOutcome.set("EXCEPTION");
                     throw failure;
                 } catch (Error failure) {
                     incrementSaturated(nativeCallExceptions);
+                    lastNativeCallOutcome.set("EXCEPTION");
                     throw failure;
                 } finally {
                     final long elapsedNanos = Math.max(0L, System.nanoTime() - startedAtNanos);
                     final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(elapsedNanos);
+                    lastNativeCallDurationMs.set(elapsedMs);
                     incrementSaturated(nativeCallCount);
                     nativeCallDurationTotalMs.updateAndGet(value ->
                             Long.MAX_VALUE - value < elapsedMs ? Long.MAX_VALUE : value + elapsedMs);

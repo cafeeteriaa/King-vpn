@@ -14,10 +14,16 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
                       "nativeStartFailures", "nativeStopFailures", "verifiedStops",
                       "nativeCallCount", "nativeCallDurationTotalMs", "nativeCallDurationMaxMs",
                       "nativeCallTrueResults", "nativeCallFalseResults", "nativeCallExceptions",
+                      "lastNativeCallOutcome", "lastNativeCallDurationMs",
                       "queryAdmissionRejections", "coalescedStateQueries", "nativeControllerInitialized", "lifecycle", "restartBackoff",
                       "startDeadlineMs", "stopDeadlineMs", "queryDeadlineMs",
                       "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
+        self.assertIn('out.put("lastNativeCallOutcome", lastNativeCallOutcome.get())', ADAPTER)
+        self.assertIn('out.put("lastNativeCallDurationMs", lastNativeCallDurationMs.get())', ADAPTER)
+        self.assertIn('lastNativeCallOutcome.set(result ? "TRUE" : "FALSE")', ADAPTER)
+        self.assertIn('lastNativeCallOutcome.set("EXCEPTION")', ADAPTER)
+        self.assertIn("lastNativeCallDurationMs.set(elapsedMs)", ADAPTER)
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)
         self.assertIn("static boolean acquirePendingSlot(AtomicInteger pending)", ADAPTER)
         self.assertIn("static boolean releasePendingSlot(AtomicInteger pending)", ADAPTER)
