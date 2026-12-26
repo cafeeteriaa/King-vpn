@@ -3758,7 +3758,7 @@ void main() {
 
     test('validates all entries in large profile lists without a count cap', () {
       final expanded = <String, dynamic>{
-        'ipPool': List<String>.generate(2100, (index) => '192.0.2.${(index % 254) + 1}'),
+        'ipPool': List<String>.generate(2100, (index) => '10.0.${index ~/ 256}.${index % 256}'),
       };
       final errors = KingConfigTransformationProfile.validationErrors(expanded);
       expect(errors, isEmpty);
@@ -3782,7 +3782,7 @@ void main() {
       }
     });
 
-    test('accepts bounded unique profile list values and preserves them', () {
+    test('accepts unique profile list values and preserves them', () {
       final profile = <String, dynamic>{
         'ipPool': ['203.0.113.1', '203.0.113.2'],
         'domainPool': ['example.com', 'edge.example.net'],
