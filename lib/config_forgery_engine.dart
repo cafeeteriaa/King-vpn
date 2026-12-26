@@ -3343,6 +3343,22 @@ class KingConfigTransformationProfile {
         errors.add('$key must be an integer or an integer string');
       }
     }
+    const boundedObjectEntries = <String, int>{
+      'headers': 256,
+      'tlsParameters': 256,
+      'realityParameters': 256,
+      'transportSettings': 512,
+      'rootSections': 512,
+      'outboundComponents': 512,
+    };
+    for (final entry in boundedObjectEntries.entries) {
+      final raw = value[entry.key];
+      if (raw is Map && raw.length > entry.value) {
+        errors.add(
+          '${entry.key} exceeds the maximum of ${entry.value} entries',
+        );
+      }
+    }
     final rawHeaders = value['headers'];
     if (rawHeaders is Map && rawHeaders.entries.any(
       (entry) => entry.key is! String || entry.value is! String,
@@ -3398,9 +3414,14 @@ class KingConfigTransformationProfile {
       }
     }
     final additions = value['outboundAdditions'];
-    if (additions != null &&
-        (additions is! List || additions.any((item) => item is! Map))) {
+    if (additions != null && additions is! List) {
       errors.add('outboundAdditions must be a list of objects');
+    } else if (additions is List) {
+      if (additions.length > 1024) {
+        errors.add('outboundAdditions exceeds the maximum of 1024 entries');
+      } else if (additions.any((item) => item is! Map)) {
+        errors.add('outboundAdditions must be a list of objects');
+      }
     }
     try {
       final encodedProfile = jsonEncode(value);

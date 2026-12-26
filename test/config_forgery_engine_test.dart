@@ -3694,6 +3694,26 @@ void main() {
       );
     });
 
+    test('bounds nested object and outbound addition collections', () {
+      final oversized = <String, dynamic>{
+        'headers': <String, String>{
+          for (var index = 0; index < 257; index++) 'X-Test-$index': 'v',
+        },
+        'outboundAdditions': List<Map<String, dynamic>>.generate(
+          1025, (index) => <String, dynamic>{'tag': 'out-$index'},
+        ),
+      };
+      final errors = KingConfigTransformationProfile.validationErrors(oversized);
+      expect(
+        errors.any((error) => error.contains('headers exceeds the maximum')),
+        isTrue,
+      );
+      expect(
+        errors.any((error) => error.contains('outboundAdditions exceeds the maximum')),
+        isTrue,
+      );
+    });
+
     test('rejects profiles whose serialized representation exceeds the safety bound', () {
       final oversized = <String, dynamic>{
         'host': 'a' * (8 * 1024 * 1024 + 1),
