@@ -734,6 +734,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a blank outbound sendThrough address");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":1080}]}")),
                 "Xray preflight accepts a valid explicit inbound listen address");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"domain\":[\"  \"],\"outboundTag\":\"direct\"}]}}").isEmpty(),
+                "Xray preflight rejects blank routing domain selectors");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"inboundTag\":[\"api\",\"\"],\"outboundTag\":\"direct\"}]}}").isEmpty(),
+                "Xray preflight rejects blank inbound tag selectors");
+        check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"domain\":[\"domain:example.com\"],\"protocol\":[\"bittorrent\"],\"outboundTag\":\"block\"}]}}")),
+                "Xray preflight accepts non-empty routing selector lists");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

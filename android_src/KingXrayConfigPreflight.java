@@ -274,9 +274,19 @@ public final class KingXrayConfigPreflight {
                         Map<?, ?> rule = (Map<?, ?>) entries.get(i);
                         for (String field : new String[] {"inboundTag", "domain", "ip",
                                 "protocol", "source", "user"}) {
-                            if (rule.containsKey(field) && !isStringList(rule.get(field))) {
-                                return "Xray routing.rules[" + i + "]." + field
-                                        + " must be an array of strings";
+                            if (rule.containsKey(field)) {
+                                Object values = rule.get(field);
+                                if (!isStringList(values)) {
+                                    return "Xray routing.rules[" + i + "]." + field
+                                            + " must be an array of strings";
+                                }
+                                List<?> strings = (List<?>) values;
+                                for (int item = 0; item < strings.size(); item++) {
+                                    if (((String) strings.get(item)).trim().isEmpty()) {
+                                        return "Xray routing.rules[" + i + "]." + field
+                                                + "[" + item + "] must not be empty";
+                                    }
+                                }
                             }
                         }
                         for (String field : new String[] {"type", "outboundTag", "balancerTag",
