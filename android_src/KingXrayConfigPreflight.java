@@ -308,6 +308,40 @@ public final class KingXrayConfigPreflight {
                         }
                     }
                 }
+            } else if ("policy".equals(section)) {
+                Map<?, ?> policy = (Map<?, ?>) value;
+                for (String field : new String[] {"levels", "system"}) {
+                    if (policy.containsKey(field) && !(policy.get(field) instanceof Map)) {
+                        return "Xray policy." + field + " must be an object";
+                    }
+                }
+                if (policy.get("levels") instanceof Map) {
+                    for (Map.Entry<?, ?> level : ((Map<?, ?>) policy.get("levels")).entrySet()) {
+                        if (!(level.getKey() instanceof String) || !(level.getValue() instanceof Map)) {
+                            return "Xray policy.levels entries must map level names to objects";
+                        }
+                        Map<?, ?> limits = (Map<?, ?>) level.getValue();
+                        for (String field : new String[] {"handshake", "connIdle", "uplinkOnly",
+                                "downlinkOnly", "statsUserUplink", "statsUserDownlink"}) {
+                            if (limits.containsKey(field) && !isJsonNumber(limits.get(field))) {
+                                return "Xray policy.levels." + level.getKey() + "." + field
+                                        + " must be a number";
+                            }
+                        }
+                    }
+                }
+                if (policy.get("system") instanceof Map) {
+                    Map<?, ?> system = (Map<?, ?>) policy.get("system");
+                    for (String field : new String[] {"statsInboundUplink", "statsInboundDownlink",
+                            "statsOutboundUplink", "statsOutboundDownlink"}) {
+                        if (system.containsKey(field) && !(system.get(field) instanceof Boolean)) {
+                            return "Xray policy.system." + field + " must be a boolean";
+                        }
+                    }
+                }
+            } else if ("stats".equals(section)) {
+                Map<?, ?> stats = (Map<?, ?>) value;
+                if (!stats.isEmpty()) return "Xray stats must be an empty object";
             } else if ("observatory".equals(section)) {
                 Map<?, ?> observatory = (Map<?, ?>) value;
                 if (observatory.containsKey("subjectSelector")
@@ -704,6 +738,10 @@ public final class KingXrayConfigPreflight {
         } catch (NumberFormatException invalidNumber) {
             return null;
         }
+    }
+
+    private static boolean isJsonNumber(Object value) {
+        return value instanceof Number && Double.isFinite(((Number) value).doubleValue());
     }
 
     private static boolean isStringList(Object value) {

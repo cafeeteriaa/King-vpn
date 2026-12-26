@@ -320,6 +320,16 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an explicitly null TCP header type");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"none\"}}}}]}")),
                 "Xray preflight accepts a valid TCP header type");
+        check(!KingXrayConfigPreflight.validate("{\"policy\":{\"levels\":null}}").isEmpty(),
+                "Xray preflight rejects null policy levels");
+        check(!KingXrayConfigPreflight.validate("{\"policy\":{\"levels\":{\"0\":{\"connIdle\":\"30\"}}}}").isEmpty(),
+                "Xray preflight rejects non-numeric policy level limits");
+        check(!KingXrayConfigPreflight.validate("{\"policy\":{\"system\":{\"statsInboundUplink\":1}}}").isEmpty(),
+                "Xray preflight rejects non-boolean system policy switches");
+        check("".equals(KingXrayConfigPreflight.validate("{\"policy\":{\"levels\":{\"0\":{\"handshake\":4,\"connIdle\":300}},\"system\":{\"statsInboundUplink\":true}},\"stats\":{}}")),
+                "Xray preflight accepts valid policy and stats sections");
+        check(!KingXrayConfigPreflight.validate("{\"stats\":{\"enabled\":true}}").isEmpty(),
+                "Xray preflight rejects unsupported non-empty stats section");
         check(!KingXrayConfigPreflight.validate("{\"observatory\":{\"subjectSelector\":[\"proxy\"],\"enableConcurrency\":\"true\"}}").isEmpty(),
                 "Xray preflight rejects non-boolean observatory concurrency option");
         check(!KingXrayConfigPreflight.validate("{\"observatory\":{\"subjectSelector\":[1]}}").isEmpty(),
