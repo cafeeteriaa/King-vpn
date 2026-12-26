@@ -77,14 +77,14 @@ public final class KingLiveMeasurementCheck {
     public static void main(String[] args) throws Exception {
         try {
             check("status".equals(KingLiveMeasurement.readHeaderLine(
-                    new java.io.ByteArrayInputStream("status\\r\\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII)))),
+                    new java.io.ByteArrayInputStream(new byte[] {115, 116, 97, 116, 117, 115, 13, 10}))),
                     "HTTP lines accept strict CRLF");
         } catch (IOException e) { check(false, "HTTP lines accept strict CRLF"); }
         expectIOException(() -> KingLiveMeasurement.readHeaderLine(
-                new java.io.ByteArrayInputStream("status\\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII))),
+                new java.io.ByteArrayInputStream(new byte[] {115, 116, 97, 116, 117, 115, 10})),
                 "bare LF is rejected in HTTP lines");
         expectIOException(() -> KingLiveMeasurement.readHeaderLine(
-                new java.io.ByteArrayInputStream("status\\rX".getBytes(java.nio.charset.StandardCharsets.US_ASCII))),
+                new java.io.ByteArrayInputStream(new byte[] {115, 116, 97, 116, 117, 115, 13, 88})),
                 "bare CR is rejected in HTTP lines");
         try {
             check(KingLiveMeasurement.parseChunkSize("a;extension=value") == 10L,
