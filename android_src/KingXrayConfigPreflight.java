@@ -611,6 +611,35 @@ public final class KingXrayConfigPreflight {
                     return prefix + "header.type must be a non-empty string";
                 }
             }
+            for (String messageName : new String[] {"request", "response"}) {
+                Object messageValue = headerObject.get(messageName);
+                if (headerObject.containsKey(messageName) && !(messageValue instanceof Map)) {
+                    return prefix + "header." + messageName + " must be an object";
+                }
+                if (messageValue instanceof Map) {
+                    Map<?, ?> message = (Map<?, ?>) messageValue;
+                    for (String field : new String[] {"version", "method", "status", "reason"}) {
+                        if (message.containsKey(field) && !(message.get(field) instanceof String)) {
+                            return prefix + "header." + messageName + "." + field + " must be a string";
+                        }
+                    }
+                    if (message.containsKey("path") && !isStringList(message.get("path"))) {
+                        return prefix + "header." + messageName + ".path must be an array of strings";
+                    }
+                    Object messageHeaders = message.get("headers");
+                    if (message.containsKey("headers")) {
+                        if (!(messageHeaders instanceof Map)) {
+                            return prefix + "header." + messageName + ".headers must be an object";
+                        }
+                        for (Map.Entry<?, ?> item : ((Map<?, ?>) messageHeaders).entrySet()) {
+                            if (!(item.getKey() instanceof String) || !(item.getValue() instanceof String)) {
+                                return prefix + "header." + messageName
+                                        + ".headers must contain string names and values";
+                            }
+                        }
+                    }
+                }
+            }
         }
         Object extra = option.get("extra");
         if (option.containsKey("extra") && !(extra instanceof Map) && !(extra instanceof String)) {
