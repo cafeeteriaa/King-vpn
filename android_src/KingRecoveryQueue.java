@@ -325,9 +325,16 @@ public final class KingRecoveryQueue {
         int probed = 0, recovered = 0, failed = 0, invalid = 0, exhausted = 0, dropped = 0, skipped = 0;
         boolean saved = false;
         try {
+            // Cancellation is checked before even terminal reconciliation: a cancelled drain
+            // must not mutate persisted queue state as a side effect of housekeeping.
+            if (isCancelled(cancel)) status = "CANCELLED";
             // Exhausted items are never probed again. Reconcile only terminal registry
             // outcomes so stale checkpoints do not retain already rejected resources.
-            for (String id : exhaustedIds) {
+            if (!"CANCELLED".equals(status)) for (String id : exhaustedIds) {
+                if (isCancelled(cancel)) {
+                    status = "CANCELLED";
+                    break;
+                }
                 final KingResourceRegistry.View view;
                 try {
                     view = registry.view(id);
@@ -350,7 +357,7 @@ public final class KingRecoveryQueue {
                 if (view == null || "REJECTED".equals(view.state)) dropped++;
                 else recovered++;
             }
-            for (String id : due) {
+            if (!"CANCELLED".equals(status)) for (String id : due) {
                 if (isCancelled(cancel)) {
                     status = "CANCELLED";
                     break;

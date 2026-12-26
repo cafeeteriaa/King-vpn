@@ -195,6 +195,12 @@ public final class KingRecoveryQueueCheck {
         check(cProbes[0] == 3 && after.probed == 0, "exhausted item is never probed again");
         check("TEMPORARILY_FAILED".equals(r.view(c).state), "exhaustion does not reject the resource");
         check(qc.enqueue(c, NOW) == KingRecoveryQueue.EnqueueStatus.EXHAUSTED, "exhausted item is not re-queued silently");
+        check(r.markVerified(c, FULL, NOW + 1), "terminal reconciliation fixture becomes verified");
+        KingRecoveryQueue.DrainResult cancelledReconcile = qc.drain(Long.MAX_VALUE / 4, () -> true,
+                (id, now) -> { throw new AssertionError("cancelled reconciliation must not probe"); }, budget());
+        check("CANCELLED".equals(cancelledReconcile.status)
+                        && qc.get(c).status == KingRecoveryQueue.Status.EXHAUSTED,
+                "cancelled drain does not reconcile or mutate exhausted queue entries");
 
         KingRecoveryQueue qh = new KingRecoveryQueue(r, null, 3);
         // ---- Cancellation between items ----
