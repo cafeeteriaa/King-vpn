@@ -262,7 +262,7 @@ public final class KingSelectionPipeline {
             }
             for (KingResourceRegistry.Selectable s : batch.resources) {
                 if (cancelled(cancel)) return cancelled();
-                resourcesSeen++;
+                resourcesSeen = saturatedIncrement(resourcesSeen);
                 KingOutboundCandidates.Result oc;
                 try {
                     oc = KingOutboundCandidates.build(s.resourceId, s.candidate.config);
@@ -271,7 +271,7 @@ public final class KingSelectionPipeline {
                     continue;
                 }
                 for (KingOutboundCandidates.Candidate c : oc.candidates) {
-                    outbounds++;
+                    outbounds = saturatedIncrement(outbounds);
                     if (c.duplicate) {
                         bump(rejected, "DUPLICATE_OUTBOUND");
                         continue;
@@ -357,8 +357,12 @@ public final class KingSelectionPipeline {
                 new TreeMap<String, Integer>(), false, false);
     }
 
+    static int saturatedIncrement(int value) {
+        return value == Integer.MAX_VALUE ? Integer.MAX_VALUE : value + 1;
+    }
+
     private static void bump(Map<String, Integer> m, String k) {
         Integer v = m.get(k);
-        m.put(k, v == null ? 1 : v + 1);
+        m.put(k, v == null ? 1 : saturatedIncrement(v));
     }
 }

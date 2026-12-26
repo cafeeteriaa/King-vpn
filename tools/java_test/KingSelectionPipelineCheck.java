@@ -58,6 +58,10 @@ public final class KingSelectionPipelineCheck {
     }
 
     public static void main(String[] args) {
+        check(KingSelectionPipeline.saturatedIncrement(0) == 1,
+                "pipeline counter increments normally");
+        check(KingSelectionPipeline.saturatedIncrement(Integer.MAX_VALUE) == Integer.MAX_VALUE,
+                "pipeline counter saturates instead of overflowing");
         String mixed = "{\"outbounds\":[" + vlessOut("proxy-a", "a.example") + "," + trojanOut("proxy-b", "b.example")
                 + ",{\"type\":\"direct\",\"tag\":\"direct\"}],\"route\":{\"final\":\"proxy-a\"}}";
         String uri = "vless://" + UUID + "@c.example:443?security=tls#c";
