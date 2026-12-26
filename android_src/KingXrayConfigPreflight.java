@@ -304,7 +304,7 @@ public final class KingXrayConfigPreflight {
                     }
                 }
                 Object servers = dns.get("servers");
-                if (servers != null) {
+                if (dns.containsKey("servers")) {
                     if (!(servers instanceof List)) return "Xray dns.servers must be an array";
                     List<?> entries = (List<?>) servers;
                     for (int i = 0; i < entries.size(); i++) {
@@ -332,7 +332,7 @@ public final class KingXrayConfigPreflight {
                     }
                 }
                 Object hosts = dns.get("hosts");
-                if (hosts != null) {
+                if (dns.containsKey("hosts")) {
                     if (!(hosts instanceof Map)) return "Xray dns.hosts must be an object";
                     for (Map.Entry<?, ?> host : ((Map<?, ?>) hosts).entrySet()) {
                         if (!(host.getKey() instanceof String)
