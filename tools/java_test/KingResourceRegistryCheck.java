@@ -525,6 +525,18 @@ public final class KingResourceRegistryCheck {
         try { immutableBatch.resources.add(null); }
         catch (UnsupportedOperationException expected) { batchImmutable = true; }
         check(batchImmutable, "selectable batch resource snapshot is immutable");
+        List<KingResourceRegistry.Selectable> mutableChecked = new ArrayList<>();
+        KingResourceRegistry.CheckedSelectableBatch immutableChecked =
+                new KingResourceRegistry.CheckedSelectableBatch(
+                        KingResourceRegistry.PageStatus.OK, mutableChecked, null,
+                        0, false, "");
+        mutableChecked.add(null);
+        check(immutableChecked.resources.isEmpty(),
+                "checked selectable batch defensively snapshots resources");
+        boolean checkedImmutable = false;
+        try { immutableChecked.resources.add(null); }
+        catch (UnsupportedOperationException expected) { checkedImmutable = true; }
+        check(checkedImmutable, "checked selectable batch snapshot is immutable");
 
         System.out.println("KingResourceRegistryCheck OK: " + checks + " checks");
     }
