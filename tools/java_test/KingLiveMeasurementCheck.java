@@ -75,6 +75,17 @@ public final class KingLiveMeasurementCheck {
     }
 
     public static void main(String[] args) throws Exception {
+        try {
+            check("status".equals(KingLiveMeasurement.readHeaderLine(
+                    new java.io.ByteArrayInputStream("status\\r\\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII)))),
+                    "HTTP lines accept strict CRLF");
+        } catch (IOException e) { check(false, "HTTP lines accept strict CRLF"); }
+        expectIOException(() -> KingLiveMeasurement.readHeaderLine(
+                new java.io.ByteArrayInputStream("status\\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII))),
+                "bare LF is rejected in HTTP lines");
+        expectIOException(() -> KingLiveMeasurement.readHeaderLine(
+                new java.io.ByteArrayInputStream("status\\rX".getBytes(java.nio.charset.StandardCharsets.US_ASCII))),
+                "bare CR is rejected in HTTP lines");
         check(!KingLiveMeasurement.parseResponseFraming(java.util.Arrays.asList("Content-Length: 12")).chunked,
                 "content-length response framing is accepted");
         check(KingLiveMeasurement.parseResponseFraming(java.util.Arrays.asList("Transfer-Encoding: chunked")).chunked,

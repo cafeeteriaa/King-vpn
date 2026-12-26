@@ -467,18 +467,22 @@ public final class KingLiveMeasurement {
     }
 
     /** One CRLF-terminated header line, bounded in length. EOF or an over-long line is an I/O failure. */
-    private static String readHeaderLine(InputStream in) throws IOException {
+    static String readHeaderLine(InputStream in) throws IOException {
         StringBuilder sb = new StringBuilder();
         while (true) {
             int c = in.read();
             if (c < 0) throw new IOException("connection closed in headers");
-            if (c == '\n') break;
-            if (c != '\r') {
-                if (sb.length() >= MAX_HEADER_LINE) throw new IOException("header line too long");
-                sb.append((char) c);
+            if (c == '\r') {
+                if (in.read() != '\n') throw new IOException("malformed line terminator");
+                return sb.toString();
             }
+            if (c == '\n') throw new IOException("bare LF in HTTP line");
+            if ((c < 0x20 && c != '\t') || c == 0x7f) {
+                throw new IOException("control character in HTTP line");
+            }
+            if (sb.length() >= MAX_HEADER_LINE) throw new IOException("header line too long");
+            sb.append((char) c);
         }
-        return sb.toString();
     }
 
     /** Size of one chunk from its hex size line; chunk extensions after ';' are ignored. */
