@@ -746,6 +746,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an empty DNS server address");
         check("".equals(KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[\"1.1.1.1\",{\"address\":\"https+local://cloudflare-dns.com/dns-query\"}]}}")),
                 "Xray preflight accepts string and object DNS server forms");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"tag\":\"\"}]}}").isEmpty(),
+                "Xray preflight rejects an empty balancer tag");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"selector\":[\"proxy\",\"  \"],\"strategy\":{\"type\":\"random\"}}]}}").isEmpty(),
+                "Xray preflight rejects an empty balancer selector");
+        check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"tag\":\"auto\",\"selector\":[\"proxy-us\",\"proxy-de\"],\"strategy\":{\"type\":\"random\"}}]}}")),
+                "Xray preflight accepts populated balancer selectors");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

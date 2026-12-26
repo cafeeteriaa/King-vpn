@@ -228,15 +228,26 @@ public final class KingXrayConfigPreflight {
                             return "Xray routing.balancers[" + i + "] must be an object";
                         }
                         Map<?, ?> balancer = (Map<?, ?>) balancers.get(i);
-                        if (balancer.containsKey("tag") && !(balancer.get("tag") instanceof String)) {
-                            return "Xray routing.balancers[" + i + "].tag must be a string";
+                        for (String field : new String[] {"tag", "fallbackTag"}) {
+                            if (balancer.containsKey(field)
+                                    && (!(balancer.get(field) instanceof String)
+                                        || ((String) balancer.get(field)).trim().isEmpty())) {
+                                return "Xray routing.balancers[" + i + "]." + field
+                                        + " must be a non-empty string";
+                            }
                         }
-                        if (balancer.containsKey("fallbackTag")
-                                && !(balancer.get("fallbackTag") instanceof String)) {
-                            return "Xray routing.balancers[" + i + "].fallbackTag must be a string";
-                        }
-                        if (balancer.containsKey("selector") && !isStringList(balancer.get("selector"))) {
-                            return "Xray routing.balancers[" + i + "].selector must be an array of strings";
+                        if (balancer.containsKey("selector")) {
+                            if (!isStringList(balancer.get("selector"))) {
+                                return "Xray routing.balancers[" + i
+                                        + "].selector must be an array of strings";
+                            }
+                            List<?> selectors = (List<?>) balancer.get("selector");
+                            for (int selector = 0; selector < selectors.size(); selector++) {
+                                if (((String) selectors.get(selector)).trim().isEmpty()) {
+                                    return "Xray routing.balancers[" + i + "].selector["
+                                            + selector + "] must not be empty";
+                                }
+                            }
                         }
                         if (balancer.containsKey("strategy")) {
                             Object strategyValue = balancer.get("strategy");
