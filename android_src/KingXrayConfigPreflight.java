@@ -555,7 +555,7 @@ public final class KingXrayConfigPreflight {
         } else if ("quicSettings".equals(name)) {
             stringFields = new String[] {"security", "key"};
         } else if ("tcpSettings".equals(name)) {
-            // Xray TCP header is an object containing a type discriminator, not a string.
+            // TCP header structure is validated below; retain forward-compatible extension fields.
         } else if ("dsSettings".equals(name)) {
             stringFields = new String[] {"path", "host"};
         }
