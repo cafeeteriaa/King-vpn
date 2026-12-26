@@ -535,6 +535,6 @@ public final class KingLiveMeasurement {
         // Round elapsed milliseconds upward so a result that crosses its deadline by a fraction of a
         // millisecond cannot be rounded back into the allowed window by integer truncation.
         long elapsedMs = elapsed / 1_000_000L + (elapsed % 1_000_000L == 0L ? 0L : 1L);
-        return new Result(s, resourceId, runId, coreId, nowMs, nowMs + elapsedMs, bytes, m, detail);
+        return new Result(s, resourceId, runId, coreId, nowMs, KingDeadlineMath.addSaturated(nowMs, elapsedMs), bytes, m, detail);
     }
 }
