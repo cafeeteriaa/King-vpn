@@ -24,14 +24,18 @@ final int _autoScanConcurrency =
     (Platform.numberOfProcessors * 8).clamp(32, 256).toInt();
 
 Future<bool> _autoAny<T>(
-  List<T> items,
+  Iterable<T> items,
   Future<bool> Function(T item) probe, {
   required bool Function() shouldStop,
 }) async {
   var anySucceeded = false;
-  for (var start = 0; start < items.length; start += _autoScanConcurrency) {
-    if (shouldStop()) return anySucceeded;
-    final batch = items.skip(start).take(_autoScanConcurrency);
+  final iterator = items.iterator;
+  while (!shouldStop()) {
+    final batch = <T>[];
+    while (batch.length < _autoScanConcurrency && iterator.moveNext()) {
+      batch.add(iterator.current);
+    }
+    if (batch.isEmpty) break;
     final results = await Future.wait(batch.map((item) async {
       if (shouldStop()) return false;
       try {
@@ -40,8 +44,6 @@ Future<bool> _autoAny<T>(
         return false;
       }
     }));
-    // Keep scanning the complete inventory; a first hit must not hide
-    // additional working IPs/ports behind the same SNI or transport probe.
     anySucceeded = anySucceeded || results.any((ok) => ok);
   }
   return anySucceeded;
@@ -148,16 +150,14 @@ Future<void> _autoScanRunImpl(void Function(String) say,
     // This is the generic/global SNI and port scanner. National ISP ranges
     // belong exclusively to the National Net engine and are never borrowed here.
     final base = [for (final entry in _goldIps.values) entry.ip];
-    final cdnSample = <String>[];
-    if (base.isEmpty) {
-      for (final r in _cfRanges) {
-        cdnSample.addAll(natExpandCidr(r, maxPerBlock: 3));
-      }
-    }
-    final ips = base.isNotEmpty
+    final Iterable<String> ips = base.isNotEmpty
         ? base
-        : (cdnSample.isNotEmpty ? cdnSample : kAutoFallbackIps);
-    say('تست با ${ips.length} IP (پوشه جهانی / CDN مستقل از نت ملی)');
+        : (_cfRanges.isNotEmpty
+            ? _cfRanges.expand(natExpandCidrIterable)
+            : kAutoFallbackIps);
+    say(base.isNotEmpty
+        ? 'تست با ${base.length} IP (پوشه جهانی)'
+        : 'اسکن جریانی تمام آدرس‌های بازه‌های CDN (بدون نمونه‌برداری)');
 
     // SNI: خروجی خود دامنه‌هاست. هر دامنه یک بار؛ به محض یک IP سالم، همان دامنه ثبت می‌شود
     final sniHits = <String>[];

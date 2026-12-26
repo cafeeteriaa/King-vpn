@@ -36,59 +36,70 @@ class NatIpHit {
 
 /// بلوک CIDR مثل «5.160.0.0/16» را به فهرست IP تبدیل می‌کند.
 /// برای بلوک‌های بزرگ، فقط [maxPerBlock] آدرس پراکنده برمی‌گرداند.
-List<String> natExpandCidr(String cidr, {int maxPerBlock = 4096}) {
-  if (maxPerBlock <= 0) return const [];
+/// Lazily expands every address in a CIDR block without sampling or
+/// allocating a list proportional to the address-space size.
+Iterable<String> natExpandCidrIterable(String cidr) sync* {
   final parts = cidr.trim().split('/');
-  if (parts.length != 2) return const [];
+  if (parts.length != 2) return;
   final octets = parts[0].split('.');
   final prefix = int.tryParse(parts[1].trim());
-  if (octets.length != 4 || prefix == null || prefix < 8 || prefix > 32) {
-    return const [];
-  }
-  int base = 0;
-  for (final o in octets) {
-    final v = int.tryParse(o.trim());
-    if (v == null || v < 0 || v > 255) return const [];
-    base = (base << 8) | v;
+  if (octets.length != 4 || prefix == null || prefix < 8 || prefix > 32) return;
+  var base = 0;
+  for (final octet in octets) {
+    final value = int.tryParse(octet.trim());
+    if (value == null || value < 0 || value > 255) return;
+    base = (base << 8) | value;
   }
   final size = 1 << (32 - prefix);
   final start = base & ~(size - 1) & 0xFFFFFFFF;
-  // Ceiling division is required: floor division can exceed maxPerBlock
-  // for non-divisible subnet sizes (e.g. /24 with a limit of 100 yields 128).
-  final step = size > maxPerBlock ? (size + maxPerBlock - 1) ~/ maxPerBlock : 1;
+  for (var offset = 0; offset < size; offset++) {
+    final value = start + offset;
+    yield '${(value >> 24) & 255}.${(value >> 16) & 255}.${(value >> 8) & 255}.${value & 255}';
+  }
+}
+
+/// Compatibility list API; explicit maxPerBlock sampling is retained for
+/// callers that intentionally request a bounded materialized list.
+List<String> natExpandCidr(String cidr, {int maxPerBlock = 4096}) {
+  if (maxPerBlock <= 0) return const [];
+  final iterator = natExpandCidrIterable(cidr).iterator;
   final out = <String>[];
-  for (var i = 0; i < size; i += step) {
-    final v = start + i;
-    out.add('${(v >> 24) & 255}.${(v >> 16) & 255}.${(v >> 8) & 255}.${v & 255}');
+  while (out.length < maxPerBlock && iterator.moveNext()) {
+    out.add(iterator.current);
   }
   return out;
 }
 
-/// بازه‌ی خطی به شکل a.b.c.d-e.f.g.h (برای نوشته‌هایی که CIDR نیستند).
-/// بازه‌های بزرگ‌تر از maxCount به‌طور یکنواخت نمونه‌برداری می‌شوند.
+/// Lazily expands every address in an inclusive IPv4 range.
+Iterable<String> natExpandDashIterable(String range) sync* {
+  final parts = range.trim().split('-');
+  if (parts.length != 2) return;
+  int? toInt(String ip) {
+    final octets = ip.trim().split('.');
+    if (octets.length != 4) return null;
+    var value = 0;
+    for (final octet in octets) {
+      final parsed = int.tryParse(octet.trim());
+      if (parsed == null || parsed < 0 || parsed > 255) return null;
+      value = (value << 8) | parsed;
+    }
+    return value;
+  }
+  final first = toInt(parts[0]);
+  final last = toInt(parts[1]);
+  if (first == null || last == null || last < first) return;
+  for (var value = first; value <= last; value++) {
+    yield '${(value >> 24) & 255}.${(value >> 16) & 255}.${(value >> 8) & 255}.${value & 255}';
+  }
+}
+
+/// Compatibility list API with explicit maxCount sampling.
 List<String> natExpandDash(String range, {int maxCount = 65536}) {
   if (maxCount <= 0) return const [];
-  final parts = range.trim().split('-');
-  if (parts.length != 2) return const [];
-  int? toInt(String ip) {
-    final o = ip.trim().split('.');
-    if (o.length != 4) return null;
-    var v = 0;
-    for (final x in o) {
-      final n = int.tryParse(x.trim());
-      if (n == null || n < 0 || n > 255) return null;
-      v = (v << 8) | n;
-    }
-    return v;
-  }
-  final a = toInt(parts[0]);
-  final b = toInt(parts[1]);
-  if (a == null || b == null || b < a) return const [];
-  final count = b - a + 1;
-  final step = count > maxCount ? (count + maxCount - 1) ~/ maxCount : 1; // مشکل ۱۵: سقف رعایت شود
+  final iterator = natExpandDashIterable(range).iterator;
   final out = <String>[];
-  for (var v = a; v <= b; v += step) {
-    out.add('${(v >> 24) & 255}.${(v >> 16) & 255}.${(v >> 8) & 255}.${v & 255}');
+  while (out.length < maxCount && iterator.moveNext()) {
+    out.add(iterator.current);
   }
   return out;
 }

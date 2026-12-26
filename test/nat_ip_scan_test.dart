@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:king_vpn/nat_ip_scan.dart';
 
 void main() {
-  group('IP range expansion limits', () {
+  group('IP range expansion', () {
     test('CIDR expansion rejects non-positive output limits', () {
       expect(natExpandCidr('10.0.0.0/24', maxPerBlock: 0), isEmpty);
       expect(natExpandCidr('10.0.0.0/24', maxPerBlock: -1), isEmpty);
@@ -17,6 +17,24 @@ void main() {
       expect(sampled16.length, lessThanOrEqualTo(1000));
       expect(sampled24.toSet(), hasLength(sampled24.length));
       expect(sampled16.toSet(), hasLength(sampled16.length));
+    });
+
+    test('lazy CIDR expansion visits every address without sampling', () {
+      expect(natExpandCidrIterable('10.0.0.0/30').toList(), [
+        '10.0.0.0', '10.0.0.1', '10.0.0.2', '10.0.0.3',
+      ]);
+    });
+
+    test('lazy dash expansion visits every address in the inclusive range', () {
+      expect(natExpandDashIterable('10.0.0.1-10.0.0.4').toList(), [
+        '10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4',
+      ]);
+    });
+
+    test('lazy CIDR iteration can stop without materializing the address space', () {
+      expect(natExpandCidrIterable('10.0.0.0/8').take(5).toList(), [
+        '10.0.0.0', '10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4',
+      ]);
     });
 
     test('dash range expansion rejects non-positive output limits', () {
