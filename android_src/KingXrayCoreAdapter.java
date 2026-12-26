@@ -753,15 +753,18 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 Thread.currentThread().interrupt();
                 lastDiagnostic = "Xray stop interrupted: native stop not verified";
                 lifecycle.stopTimedOut(lastDiagnostic);
+                backoff.recordFailure(clock.nowMs(), "stop interrupted before verification");
                 return;
             } catch (CancellationException cancelled) {
                 lastDiagnostic = "Xray stop cancelled before verification: native stop not verified";
                 lifecycle.stopTimedOut(lastDiagnostic);
+                backoff.recordFailure(clock.nowMs(), "stop cancelled before verification");
                 return;
             } catch (Throwable failure) {
                 incrementSaturated(nativeStopFailures);
                 lastDiagnostic = describe("Xray native stopCore failed", failure);
                 lifecycle.stopTimedOut(lastDiagnostic);
+                backoff.recordFailure(clock.nowMs(), "native stop failed");
                 if (failure instanceof RuntimeException) throw (RuntimeException) failure;
                 if (failure instanceof Error) throw (Error) failure;
                 throw new IllegalStateException(lastDiagnostic, failure);
@@ -783,6 +786,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             Thread.currentThread().interrupt();
             lastDiagnostic = "Xray stop interrupted while waiting: native stop not verified";
             lifecycle.stopTimedOut(lastDiagnostic);
+            backoff.recordFailure(clock.nowMs(), "stop interrupted while waiting");
         } finally {
             stopLock.unlock();
         }

@@ -370,6 +370,11 @@ public final class KingXrayCoreAdapterCheck {
             throw new AssertionError("could not exercise worker counter saturation", failure);
         }
 
+        check(KingXrayCoreAdapter.deadlineAfterMillis(123L, 0L) == 123L,
+                "zero stop duration expires at the current monotonic instant");
+        check(KingXrayCoreAdapter.deadlineAfterMillis(123L, -1L) == 123L,
+                "negative stop duration cannot extend a monotonic deadline");
+
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
