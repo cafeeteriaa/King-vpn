@@ -827,6 +827,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-boolean proxy transportLayer option");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"allocate\":{\"refresh\":\"5\"}}]}").isEmpty(),
                 "Xray preflight rejects a non-numeric allocation refresh option");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"destOverride\":\"http\"}}]}").isEmpty(),
+                "Xray preflight rejects a non-array sniffing destination override");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"destOverride\":[\"http\",7]}}]}").isEmpty(),
+                "Xray preflight rejects non-string sniffing destination override entries");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"futureTransportExtension\":{\"mode\":\"adaptive\",\"values\":[1,true]}}]}")),
+                "Xray preflight preserves forward-compatible unknown Xray extension fields");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
