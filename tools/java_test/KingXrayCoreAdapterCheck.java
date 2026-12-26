@@ -776,6 +776,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an empty sniffing destination override");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\"]}}]}")),
                 "Xray preflight accepts populated sniffing destination overrides");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"alpn\":[\"h2\",\"  \" ]}}}]}").isEmpty(),
+                "Xray preflight rejects a blank TLS ALPN entry");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"alpn\":[\"h2\",\"http/1.1\"]}}}]}")),
+                "Xray preflight accepts populated TLS ALPN entries");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

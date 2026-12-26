@@ -646,6 +646,14 @@ public final class KingXrayConfigPreflight {
             if (option.containsKey(field) && !isStringList(option.get(field))) {
                 return prefix + field + " must be an array of strings";
             }
+            if (option.get(field) instanceof List) {
+                List<?> values = (List<?>) option.get(field);
+                for (int item = 0; item < values.size(); item++) {
+                    if (((String) values.get(item)).trim().isEmpty()) {
+                        return prefix + field + "[" + item + "] must not be empty";
+                    }
+                }
+            }
         }
         for (String field : booleanFields) {
             if (option.containsKey(field) && !(option.get(field) instanceof Boolean)) {
