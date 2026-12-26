@@ -1069,7 +1069,7 @@ public final class KingResourceRegistry {
         if (skippedOut == null || skippedOut.length == 0) {
             throw new IllegalArgumentException("skipped counter output is required");
         }
-        if (text == null || !(text.startsWith(HEADER + "\\n") || text.equals(HEADER))) {
+        if (text == null || !((text.startsWith(HEADER + "\n") || text.startsWith(HEADER + "\r\n") || text.equals(HEADER)))) {
             throw new IllegalArgumentException("not a registry");
         }
         KingResourceRegistry reg = new KingResourceRegistry();

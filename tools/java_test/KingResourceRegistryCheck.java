@@ -273,6 +273,14 @@ public final class KingResourceRegistryCheck {
         orderB.add(VLESS_A, "xray", KingResourceRegistry.Kind.ONLINE, "stable", NOW);
         check(orderA.serialize().equals(orderB.serialize()),
                 "registry serialization is stable across insertion order");
+        int[] parsedSkipped = new int[1];
+        KingResourceRegistry parsedRoundTrip = KingResourceRegistry.parse(orderA.serialize(), parsedSkipped);
+        check(parsedSkipped[0] == 0 && parsedRoundTrip.stats().total == orderA.stats().total,
+                "parse accepts the registry's own LF serialization");
+        String crlfRegistry = orderA.serialize().replace("\n", "\r\n");
+        KingResourceRegistry parsedCrlf = KingResourceRegistry.parse(crlfRegistry, parsedSkipped);
+        check(parsedSkipped[0] == 0 && parsedCrlf.stats().total == orderA.stats().total,
+                "parse accepts CRLF registry exports");
 
         // Persistence: round trip, restart downgrades VERIFIED, failures survive, corruption is counted.
         File file = new File(System.getProperty("java.io.tmpdir"), "king_resources_" + System.nanoTime() + ".txt");
