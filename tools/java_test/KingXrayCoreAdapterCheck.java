@@ -764,6 +764,14 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an empty DNS expected-IP entry");
         check("".equals(KingXrayConfigPreflight.validate("{\"api\":{\"services\":[\"HandlerService\",\"StatsService\"]},\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"domains\":[\"domain:example.com\"],\"expectIPs\":[\"geoip:private\"]}]}}")),
                 "Xray preflight accepts populated API and DNS selector lists");
+        check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"clientIp\":\"  \"}]}}").isEmpty(),
+                "Xray preflight rejects a blank DNS server client IP");
+        check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"queryStrategy\":\"\"}]}}").isEmpty(),
+                "Xray preflight rejects a blank DNS server query strategy");
+        check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"tag\":\"  \"}]}}").isEmpty(),
+                "Xray preflight rejects a blank DNS server tag");
+        check("".equals(KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"clientIp\":\"1.2.3.4\",\"queryStrategy\":\"UseIP\",\"tag\":\"resolver\",\"skipFallback\":true}]}}")),
+                "Xray preflight accepts populated DNS server scalar options");
         check(!KingXrayConfigPreflight.validate("{\"api\":{\"tag\":\"  \"}}").isEmpty(),
                 "Xray preflight rejects a blank API tag");
         check(!KingXrayConfigPreflight.validate("{\"dns\":{\"queryStrategy\":\"\"}}").isEmpty(),

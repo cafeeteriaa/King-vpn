@@ -457,11 +457,11 @@ public final class KingXrayConfigPreflight {
                                 if (server.containsKey(field) && !(server.get(field) instanceof String)) {
                                     return "Xray dns.servers[" + i + "]." + field + " must be a string";
                                 }
-                            }
-                            Object address = server.get("address");
-                            if (server.containsKey("address")
-                                    && ((String) address).trim().isEmpty()) {
-                                return "Xray dns.servers[" + i + "].address must not be empty";
+                                if (server.containsKey(field)
+                                        && ((String) server.get(field)).trim().isEmpty()) {
+                                    return "Xray dns.servers[" + i + "]." + field
+                                            + " must not be empty";
+                                }
                             }
                             for (String field : new String[] {"domains", "expectIPs"}) {
                                 if (server.containsKey(field)) {
