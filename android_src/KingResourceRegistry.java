@@ -784,7 +784,7 @@ public final class KingResourceRegistry {
         public final int scanned;
 
         SelectableBatch(List<Selectable> resources, String nextCursor, int scanned) {
-            this.resources = Collections.unmodifiableList(resources);
+            this.resources = Collections.unmodifiableList(new ArrayList<>(resources));
             this.nextCursor = nextCursor;
             this.scanned = scanned;
         }
@@ -821,7 +821,7 @@ public final class KingResourceRegistry {
         CheckedSelectableBatch(PageStatus status, List<Selectable> resources, String nextCursor,
                                int scanned, boolean snapshotChanged, String reason) {
             this.status = status;
-            this.resources = Collections.unmodifiableList(resources);
+            this.resources = Collections.unmodifiableList(new ArrayList<>(resources));
             this.nextCursor = nextCursor;
             this.scanned = scanned;
             this.snapshotChanged = snapshotChanged;

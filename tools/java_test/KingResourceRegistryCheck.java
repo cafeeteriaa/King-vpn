@@ -513,6 +513,19 @@ public final class KingResourceRegistryCheck {
         catch (UnsupportedOperationException expected) { addIssuesImmutable = true; }
         check(addIssuesImmutable, "add result issues are immutable");
 
+        // Batch wrappers retain their own stable snapshot rather than wrapping
+        // mutable caller-owned working lists.
+        List<KingResourceRegistry.Selectable> mutableBatch = new ArrayList<>();
+        KingResourceRegistry.SelectableBatch immutableBatch =
+                new KingResourceRegistry.SelectableBatch(mutableBatch, null, 0);
+        mutableBatch.add(null);
+        check(immutableBatch.resources.isEmpty(),
+                "selectable batch defensively snapshots its resource list");
+        boolean batchImmutable = false;
+        try { immutableBatch.resources.add(null); }
+        catch (UnsupportedOperationException expected) { batchImmutable = true; }
+        check(batchImmutable, "selectable batch resource snapshot is immutable");
+
         System.out.println("KingResourceRegistryCheck OK: " + checks + " checks");
     }
 }
