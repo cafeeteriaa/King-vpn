@@ -561,7 +561,11 @@ public final class KingXrayConfigPreflight {
         for (String name : new String[] {"id", "email", "password", "flow",
                 "encryption", "security", "alterId", "level", "user", "pass"}) {
             Object value = user.get(name);
-            if (value == null) continue;
+            if (!user.containsKey(name)) continue;
+            if (value == null) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "][" + index + "]." + name + " must not be null";
+            }
             if ("level".equals(name) || "alterId".equals(name)) {
                 BigDecimal numeric;
                 try {

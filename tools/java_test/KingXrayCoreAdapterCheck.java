@@ -229,6 +229,12 @@ public final class KingXrayCoreAdapterCheck {
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"client\",\"level\":4294967295}]}}]}")),
                 "Xray preflight accepts maximum uint32 user level without precision loss");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":42}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vless\",\"settings\":{\"clients\":[{\"id\":null}]}}]}").isEmpty(),
+                "Xray preflight rejects explicitly null client identity");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"alterId\":null}]}}]}").isEmpty(),
+                "Xray preflight rejects explicitly null VMess alterId");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":\"u\",\"pass\":null}]}}]}").isEmpty(),
+                "Xray preflight rejects explicitly null SOCKS password");
                 "Xray preflight rejects a non-string inbound client identity");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\",\"flow\":\"xtls-rprx-vision\"}]}]}}]}")),
                 "Xray preflight accepts valid VLESS endpoint and user field types");
