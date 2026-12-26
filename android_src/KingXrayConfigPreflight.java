@@ -504,6 +504,12 @@ public final class KingXrayConfigPreflight {
                         }
                         if (entries.get(i) instanceof Map) {
                             Map<?, ?> server = (Map<?, ?>) entries.get(i);
+                            Object serverAddress = server.get("address");
+                            if (!(serverAddress instanceof String)
+                                    || ((String) serverAddress).trim().isEmpty()) {
+                                return "Xray dns.servers[" + i
+                                        + "].address must be a non-empty string";
+                            }
                             for (String field : new String[] {"address", "clientIp", "queryStrategy", "tag"}) {
                                 if (server.containsKey(field) && !(server.get(field) instanceof String)) {
                                     return "Xray dns.servers[" + i + "]." + field + " must be a string";
