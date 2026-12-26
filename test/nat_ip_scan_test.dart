@@ -25,6 +25,17 @@ void main() {
       ]);
     });
 
+    test('CIDR expansion resumes from a BigInt page offset', () {
+      expect(natExpandCidrIterable('10.0.0.0/30', offset: BigInt.from(2)).toList(), [
+        '10.0.0.2', '10.0.0.3',
+      ]);
+      expect(natExpandCidrIterable('10.0.0.0/30', offset: BigInt.from(4)), isEmpty);
+      expect(
+        () => natExpandCidrIterable('10.0.0.0/30', offset: BigInt.from(-1)).take(1).toList(),
+        throwsArgumentError,
+      );
+    });
+
     test('lazy dash expansion visits every address in the inclusive range', () {
       expect(natExpandDashIterable('10.0.0.1-10.0.0.4').toList(), [
         '10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4',

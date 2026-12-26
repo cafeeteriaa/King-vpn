@@ -38,7 +38,12 @@ class NatIpHit {
 /// برای بلوک‌های بزرگ، فقط [maxPerBlock] آدرس پراکنده برمی‌گرداند.
 /// Lazily expands every address in a CIDR block without sampling or
 /// allocating a list proportional to the address-space size.
-Iterable<String> natExpandCidrIterable(String cidr) sync* {
+Iterable<String> natExpandCidrIterable(
+  String cidr, {BigInt offset = BigInt.zero}
+) sync* {
+  if (offset < BigInt.zero) {
+    throw ArgumentError.value(offset, 'offset', 'must not be negative');
+  }
   final parts = cidr.trim().split('/');
   if (parts.length != 2) return;
   final octets = parts[0].split('.');
@@ -52,8 +57,10 @@ Iterable<String> natExpandCidrIterable(String cidr) sync* {
   }
   final size = 1 << (32 - prefix);
   final start = base & ~(size - 1) & 0xFFFFFFFF;
-  for (var offset = 0; offset < size; offset++) {
-    final value = start + offset;
+  final rangeSize = BigInt.from(size);
+  if (offset >= rangeSize) return;
+  for (var index = offset.toInt(); index < size; index++) {
+    final value = start + index;
     yield '${(value >> 24) & 255}.${(value >> 16) & 255}.${(value >> 8) & 255}.${value & 255}';
   }
 }
