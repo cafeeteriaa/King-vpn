@@ -156,6 +156,12 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn("nativeControllerInitialized = true;", ADAPTER)
         self.assertIn("if (!nativeControllerInitialized) return wireOnce();", ADAPTER)
 
+    def test_shadow_store_persists_valid_ingest_even_when_other_entries_are_rejected(self):
+        ingest = SERVICE[SERVICE.index("private void ingestSelectionShadow("):SERVICE.index("private static void appendSelectionResource(")]
+        self.assertIn("selectionIngestResult.accepted > 0 || selectionIngestResult.merged > 0", ingest)
+        self.assertNotIn("selectionIngestResult.rejected == 0", ingest)
+        self.assertIn("store.save();", ingest)
+
     def test_service_resource_snapshot_uses_monotonic_published_sample(self):
         sample = SERVICE[SERVICE.index("private void sampleProcessResources()"):
                          SERVICE.index("private void openSelectionStore()")]

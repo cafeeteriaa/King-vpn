@@ -303,7 +303,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             selectionIngestResult = selectionOwner.ingest(payload.toString(), first.coreId,
                     android.os.SystemClock.elapsedRealtime());
             KingSecureRegistryStore store = selectionStore;
-            if (store != null && selectionIngestResult.rejected == 0
+            if (store != null && (selectionIngestResult.accepted > 0 || selectionIngestResult.merged > 0)
                     && (store.status() == KingSecureRegistryStore.Status.EMPTY
                     || store.status() == KingSecureRegistryStore.Status.READY)) {
                 store.save();
