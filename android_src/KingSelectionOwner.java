@@ -254,4 +254,9 @@ public final class KingSelectionOwner {
     public Map<String, Object> selectionDiagnosticsSnapshot() {
         return pipeline.diagnosticsSnapshot();
     }
+
+    /** Read-only gate decisions and fallback telemetry; never activates the gate. */
+    public Map<String, Object> selectionGateDiagnosticsSnapshot() {
+        return gate.diagnosticsSnapshot();
+    }
 }
