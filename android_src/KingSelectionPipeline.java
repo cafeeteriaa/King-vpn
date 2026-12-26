@@ -40,6 +40,7 @@ public final class KingSelectionPipeline {
     static final int MAX_CACHE = 16;
     private long totalRuns;
     private long cacheHits;
+    private long cacheExpiredEvictions;
     private long okRuns;
     private long emptyRuns;
     private long cancelledRuns;
@@ -166,6 +167,7 @@ public final class KingSelectionPipeline {
         // Cancellation takes precedence over cache hits and housekeeping: a caller that has cancelled
         // must never receive a successful cached order or trigger an avoidable registry mutation.
         if (cancelled(cancel)) return recordResult(cancelled(), started);
+        purgeExpiredCache(nowMs);
         registry.expire(nowMs);
         String key = want + "|" + batchSize + "|" + registry.revision() + "|" + evidence.revision();
         CacheEntry hit = cache.get(key);
@@ -185,6 +187,7 @@ public final class KingSelectionPipeline {
         out.put("schemaVersion", 1);
         out.put("totalRuns", totalRuns);
         out.put("cacheHits", cacheHits);
+        out.put("cacheExpiredEvictions", cacheExpiredEvictions);
         out.put("okRuns", okRuns);
         out.put("emptyRuns", emptyRuns);
         out.put("cancelledRuns", cancelledRuns);
@@ -203,6 +206,18 @@ public final class KingSelectionPipeline {
         out.put("cacheEntries", cache.size());
         out.put("maxResources", maxResources);
         return Collections.unmodifiableMap(out);
+    }
+
+    /** Removes expired and clock-inconsistent entries so stale revisions do not occupy the bounded LRU. */
+    private void purgeExpiredCache(long nowMs) {
+        java.util.Iterator<Map.Entry<String, CacheEntry>> it = cache.entrySet().iterator();
+        while (it.hasNext()) {
+            CacheEntry entry = it.next().getValue();
+            if (nowMs < entry.computedAt || nowMs - entry.computedAt >= CACHE_TTL_MS) {
+                it.remove();
+                cacheExpiredEvictions = saturatedAdd(cacheExpiredEvictions, 1L);
+            }
+        }
     }
 
     private Result recordResult(Result result, long started) {

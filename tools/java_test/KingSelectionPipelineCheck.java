@@ -117,6 +117,10 @@ public final class KingSelectionPipelineCheck {
         check(t0.fromCache, "same request cached");
         check(!p.run("xray", 500, NOW + KingSelectionPipeline.CACHE_TTL_MS, null).fromCache,
                 "cache expires after its TTL");
+        check(((Long) p.diagnosticsSnapshot().get("cacheExpiredEvictions")) >= 1L,
+                "expired cache entries are evicted and counted during housekeeping");
+        check(((Integer) p.diagnosticsSnapshot().get("cacheEntries")) <= 16,
+                "cache housekeeping preserves the hard LRU entry bound");
 
         // Cancellation: a cancelled run reports CANCELLED with nothing, and is never cached.
         KingSelectionPipeline.Result c1 = p.run("xray", 400, NOW + 1, () -> true);
