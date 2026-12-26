@@ -514,10 +514,17 @@ public final class KingXrayConfigPreflight {
                 return "Xray " + section + "[" + entry + "].settings." + field
                         + "[" + item + "].port must be a number";
             }
-            double numericPort = ((Number) port).doubleValue();
-            if (Double.isNaN(numericPort) || Double.isInfinite(numericPort)
-                    || numericPort != Math.rint(numericPort)
-                    || numericPort < 1d || numericPort > 65535d) {
+            BigDecimal numericPort;
+            try {
+                numericPort = port instanceof KingJsonNumber
+                        ? new BigDecimal(((KingJsonNumber) port).lexeme)
+                        : new BigDecimal(port.toString());
+            } catch (NumberFormatException invalidNumber) {
+                numericPort = null;
+            }
+            if (numericPort == null || numericPort.stripTrailingZeros().scale() > 0
+                    || numericPort.compareTo(BigDecimal.ONE) < 0
+                    || numericPort.compareTo(BigDecimal.valueOf(65535L)) > 0) {
                 return "Xray " + section + "[" + entry + "].settings." + field
                         + "[" + item + "].port must be an integer from 1 to 65535";
             }

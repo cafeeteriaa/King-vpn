@@ -133,6 +133,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-numeric endpoint port");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":70000}]}}]}").isEmpty(),
                 "Xray preflight rejects an endpoint port above the TCP/UDP port range");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443.0}]}}]}")),
+                "Xray preflight accepts mathematically integral decimal endpoint ports");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443.5}]}}]}").isEmpty(),
+                "Xray preflight rejects fractional endpoint ports exactly");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":65535.0000000000000001}]}}]}").isEmpty(),
+                "Xray preflight rejects high-precision endpoint port overflow without floating-point rounding");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":0}]}}]}").isEmpty(),
                 "Xray preflight rejects port zero");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"client\",\"alterId\":1.5}]}}]}").isEmpty(),
