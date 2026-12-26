@@ -290,13 +290,8 @@ public final class KingXrayConfigPreflight {
                         }
                     }
                 }
-                Object domainStrategy = routing.get("domainStrategy");
-                if (domainStrategy instanceof String
-                        && !((String) domainStrategy).trim().isEmpty()
-                        && !java.util.Arrays.asList("AsIs", "IPIfNonMatch", "IPOnDemand")
-                                .contains(domainStrategy)) {
-                    return "Xray routing.domainStrategy has an unsupported value";
-                }
+                // Preserve forward-compatible Xray domainStrategy values. The
+                // structural type check above still rejects non-string values.
                 Object rules = routing.get("rules");
                 if (routing.containsKey("rules")) {
                     if (!(rules instanceof List)) return "Xray routing.rules must be an array";
