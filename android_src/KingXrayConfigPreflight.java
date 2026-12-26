@@ -496,6 +496,11 @@ public final class KingXrayConfigPreflight {
                                     }
                                 }
                             }
+                            if (server.containsKey("port")
+                                    && !isIntegerInRange(server.get("port"), 1L, 65535L)) {
+                                return "Xray dns.servers[" + i
+                                        + "].port must be an integer from 1 to 65535";
+                            }
                             if (server.containsKey("skipFallback")
                                     && !(server.get("skipFallback") instanceof Boolean)) {
                                 return "Xray dns.servers[" + i + "].skipFallback must be a boolean";
