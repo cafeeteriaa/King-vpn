@@ -877,6 +877,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects blank endpoint addresses");
         check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"proxy.example\\",\\"port\\":1080}]}}]}")),
                 "Xray preflight accepts non-empty domain endpoint addresses");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"  \\",\\"allowedIPs\\":[\\"0.0.0.0/0\\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects blank WireGuard peer endpoints");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"peer.example:51820\\",\\"allowedIPs\\":[\\"10.0.0.0/24\\",\\"  \\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects blank WireGuard allowed-IP entries");
+        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"peer.example:51820\\",\\"allowedIPs\\":[\\"0.0.0.0/0\\",\\"::/0\\"]}]}}]}")),
+                "Xray preflight accepts populated WireGuard peer configuration");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

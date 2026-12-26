@@ -812,7 +812,8 @@ public final class KingXrayConfigPreflight {
 
     private static String validateEndpoint(Map<?, ?> endpoint, String section,
                                            int entry, String field, int item) {
-        for (String name : new String[] {"address", "password", "method", "email"}) {
+        for (String name : new String[] {"address", "password", "method", "email",
+                "publicKey", "preSharedKey", "endpoint"}) {
             if (endpoint.containsKey(name)
                     && (endpoint.get(name) == null || !(endpoint.get(name) instanceof String))) {
                 return "Xray " + section + "[" + entry + "].settings." + field
@@ -824,6 +825,28 @@ public final class KingXrayConfigPreflight {
                 && (!(address instanceof String) || ((String) address).trim().isEmpty())) {
             return "Xray " + section + "[" + entry + "].settings." + field
                     + "[" + item + "].address must be a non-empty string";
+        }
+        for (String name : new String[] {"publicKey", "endpoint"}) {
+            Object text = endpoint.get(name);
+            if (endpoint.containsKey(name)
+                    && (!(text instanceof String) || ((String) text).trim().isEmpty())) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "]." + name + " must be a non-empty string";
+            }
+        }
+        if (endpoint.containsKey("allowedIPs")) {
+            Object allowedIPs = endpoint.get("allowedIPs");
+            if (!isStringList(allowedIPs)) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "].allowedIPs must be an array of strings";
+            }
+            List<?> ranges = (List<?>) allowedIPs;
+            for (int range = 0; range < ranges.size(); range++) {
+                if (((String) ranges.get(range)).trim().isEmpty()) {
+                    return "Xray " + section + "[" + entry + "].settings." + field
+                            + "[" + item + "].allowedIPs[" + range + "] must not be empty";
+                }
+            }
         }
         Object port = endpoint.get("port");
         if (endpoint.containsKey("port")) {
@@ -910,6 +933,8 @@ public final class KingXrayConfigPreflight {
             case "socks":
             case "http":
                 return new String[] {"servers"};
+            case "wireguard":
+                return new String[] {"peers"};
             default:
                 return new String[0];
         }
