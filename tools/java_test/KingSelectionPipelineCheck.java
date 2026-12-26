@@ -135,6 +135,11 @@ public final class KingSelectionPipelineCheck {
                 "cancellation callback failure stops selection fail-closed");
         check("CANCELLED".equals(callbackFailurePipeline.diagnosticsSnapshot().get("lastStatus")),
                 "cancellation callback failure is retained in diagnostics");
+        final int[] lateCancellationPolls = {0};
+        KingSelectionPipeline.Result cancelledDuringEvidence = new KingSelectionPipeline(r, ev).run(
+                "xray", 400, NOW + 3, () -> ++lateCancellationPolls[0] >= 6);
+        check(cancelledDuringEvidence.status.equals("CANCELLED") && cancelledDuringEvidence.ordered.isEmpty(),
+                "cancellation raised during evidence evaluation prevents ranked results from being published");
 
         // Empty: nothing selectable yet.
         KingResourceRegistry none = new KingResourceRegistry();

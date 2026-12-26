@@ -348,6 +348,8 @@ public final class KingSelectionPipeline {
             }
         }
         Map<String, KingCapabilityRanking.Entry> ev = KingEvidenceEvaluator.toSelectionEvidence(evidence, nowMs, planned);
+        // Evidence evaluation may be non-trivial; cancellation during that phase must not publish a ranked result.
+        if (cancelled(cancel)) return cancelled();
         KingFailoverPlanner.Candidate first = planned.get(0);
         List<KingFailoverPlanner.Candidate> backups = planned.subList(1, planned.size());
         KingFailoverPlanner.WindowedPlan wp = KingFailoverPlanner.planWindow(first, backups, MAX_CANDIDATES - 1);
@@ -355,6 +357,7 @@ public final class KingSelectionPipeline {
             for (int i = 0; i < wp.droppedByWindow; i++) bump(rejected, "WINDOW_CAP");
         }
         List<KingFailoverPlanner.Candidate> ordered = KingFailoverSelection.rankPlanned(wp.ordered, ev);
+        if (cancelled(cancel)) return cancelled();
         return new Result("OK", new ArrayList<>(ordered), resourcesSeen, outbounds, planned.size(), rejected,
                 false, truncated);
     }
