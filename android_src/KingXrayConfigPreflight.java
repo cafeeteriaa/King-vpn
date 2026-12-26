@@ -48,6 +48,44 @@ public final class KingXrayConfigPreflight {
                     if (!(protocol instanceof String) || ((String) protocol).trim().isEmpty()) {
                         return "Xray " + section + "[" + i + "].protocol must be a non-empty string";
                     }
+                    Object settingsValue = entry.get("settings");
+                    if (settingsValue instanceof Map) {
+                        String protocolName = ((String) protocol).trim().toLowerCase(java.util.Locale.ROOT);
+                        Map<?, ?> settings = (Map<?, ?>) settingsValue;
+                        String[] arrayFields = "inbounds".equals(section)
+                                ? inboundArrayFields(protocolName) : outboundArrayFields(protocolName);
+                        for (String field : arrayFields) {
+                            if (settings.containsKey(field) && !(settings.get(field) instanceof List)) {
+                                return "Xray " + section + "[" + i + "].settings." + field
+                                        + " must be an array";
+                            }
+                        }
+                        if ("inbounds".equals(section)) {
+                            if (settings.containsKey("clients") && settings.get("clients") instanceof List) {
+                                List<?> clients = (List<?>) settings.get("clients");
+                                for (int client = 0; client < clients.size(); client++) {
+                                    if (!(clients.get(client) instanceof Map)) {
+                                        return "Xray " + section + "[" + i
+                                                + "].settings.clients[" + client + "] must be an object";
+                                    }
+                                }
+                            }
+                        } else {
+                            String[] objectFields = outboundObjectFields(protocolName);
+                            for (String field : objectFields) {
+                                if (settings.containsKey(field) && !(settings.get(field) instanceof Map)) {
+                                    return "Xray " + section + "[" + i + "].settings." + field
+                                            + " must be an object";
+                                }
+                            }
+                            for (String field : new String[] {"decryption", "domainStrategy", "redirect"}) {
+                                if (settings.containsKey(field) && !(settings.get(field) instanceof String)) {
+                                    return "Xray " + section + "[" + i + "].settings." + field
+                                            + " must be a string";
+                                }
+                            }
+                        }
+                    }
                     if (entry.containsKey("settings") && !(entry.get("settings") instanceof Map)) {
                         return "Xray " + section + "[" + i + "].settings must be an object";
                     }
@@ -203,6 +241,44 @@ public final class KingXrayConfigPreflight {
             }
         }
         return "";
+    }
+
+    private static String[] inboundArrayFields(String protocol) {
+        switch (protocol) {
+            case "vless":
+            case "vmess":
+            case "trojan":
+            case "shadowsocks":
+                return new String[] {"clients"};
+            default:
+                return new String[0];
+        }
+    }
+
+    private static String[] outboundArrayFields(String protocol) {
+        switch (protocol) {
+            case "vless":
+            case "vmess":
+                return new String[] {"vnext"};
+            case "trojan":
+            case "shadowsocks":
+            case "socks":
+            case "http":
+                return new String[] {"servers"};
+            default:
+                return new String[0];
+        }
+    }
+
+    private static String[] outboundObjectFields(String protocol) {
+        switch (protocol) {
+            case "blackhole":
+                return new String[] {"response"};
+            case "dns":
+                return new String[0];
+            default:
+                return new String[0];
+        }
     }
 
     private static boolean isStringList(Object value) {

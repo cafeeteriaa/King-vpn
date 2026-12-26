@@ -100,6 +100,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an invalid DNS server address type");
         check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":\"IPIfNonMatch\",\"balancers\":[{\"tag\":\"auto\",\"selector\":[\"proxy\"],\"strategy\":{\"type\":\"leastPing\"}}]},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"disableCache\":false,\"servers\":[{\"address\":\"https+local://dns.example/dns-query\",\"domains\":[\"domain:example.com\"],\"skipFallback\":true}]}}")),
                 "Xray preflight accepts valid routing balancers and structured DNS servers");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":{}}}]}").isEmpty(),
+                "Xray preflight rejects a non-array VLESS server list");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[42]}}]}").isEmpty(),
+                "Xray preflight rejects a non-object inbound client");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),
+                "Xray preflight accepts a valid VLESS server-list container");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[null]}").isEmpty(),
                 "Xray preflight rejects a null outbound entry");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":[]}]}").isEmpty(),
