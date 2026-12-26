@@ -320,6 +320,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an explicitly null TCP header type");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"none\"}}}}]}")),
                 "Xray preflight accepts a valid TCP header type");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":42}}}}]}").isEmpty(),
+                "Xray preflight rejects a numeric TCP header type");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":false}}}}]}").isEmpty(),
+                "Xray preflight rejects a boolean TCP header type");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":[]}}}}]}").isEmpty(),
+                "Xray preflight rejects an array TCP header type");
         check(!KingXrayConfigPreflight.validate("{\"policy\":{\"levels\":null}}").isEmpty(),
                 "Xray preflight rejects null policy levels");
         check(!KingXrayConfigPreflight.validate("{\"policy\":{\"levels\":{\"0\":{\"connIdle\":\"30\"}}}}").isEmpty(),
