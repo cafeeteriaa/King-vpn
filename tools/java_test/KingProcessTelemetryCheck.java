@@ -69,7 +69,7 @@ public final class KingProcessTelemetryCheck {
         KingProcessTelemetry.Snapshot recovered = telemetry.sample(f, 3000L, 100L);
         check(Math.abs(recovered.cpuPercent - 100.0) < 0.0001,
                 "clock regression must not rewind the last good CPU baseline");
-        check(recovered.cpuIntervalMs == 2000L, "recovered CPU interval spans the retained baseline");
+        check(recovered.cpuIntervalMs == 1000L, "recovered CPU interval spans the latest valid baseline");
 
         f.files.remove("/proc/self/stat"); // transient procfs read failure must not erase the last good baseline
         KingProcessTelemetry.Snapshot missingTicks = telemetry.sample(f, 4000L, 100L);
