@@ -67,7 +67,7 @@ public final class KingLiveMeasurementCheck {
                 "ordinary request target contains no HTTP controls");
         check(KingLiveMeasurement.containsHttpControl("/safe\r\nInjected: yes"),
                 "CRLF in a request target is rejected");
-        check(KingLiveMeasurement.containsHttpControl("host\u0000name"),
+        check(KingLiveMeasurement.containsHttpControl("host" + (char) 0 + "name"),
                 "NUL in an authority is rejected");
 
         AtomicInteger hits = new AtomicInteger();
