@@ -165,7 +165,7 @@ public final class KingJsonParser {
                     if (pos + 4 > s.length()) throw new IllegalArgumentException("bad unicode escape");
                     int code = 0;
                     for (int i = 0; i < 4; i++) {
-                        int d = Character.digit(s.charAt(pos++), 16);
+                        int d = asciiHexValue(s.charAt(pos++));
                         if (d < 0) throw new IllegalArgumentException("bad unicode escape");
                         code = code * 16 + d;
                     }
@@ -206,6 +206,13 @@ public final class KingJsonParser {
         if (!s.startsWith(word, pos)) throw new IllegalArgumentException("bad literal");
         pos += word.length();
         return value;
+    }
+
+    private static int asciiHexValue(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
     }
 
     private static boolean isAsciiDigit(char c) {

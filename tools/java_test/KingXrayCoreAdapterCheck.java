@@ -62,6 +62,17 @@ public final class KingXrayCoreAdapterCheck {
         check(arabicIndicStartRejected,
                 "strict JSON parser rejects non-ASCII numeric token prefixes");
 
+        boolean unicodeEscapeHexRejected = false;
+        try {
+            KingJsonParser.parse("\\"\\u٠٠٦١\\"");
+        } catch (IllegalArgumentException expected) {
+            unicodeEscapeHexRejected = true;
+        }
+        check(unicodeEscapeHexRejected,
+                "strict JSON parser accepts only ASCII hexadecimal digits in unicode escapes");
+        check("a".equals(KingJsonParser.parse("\\"\\u0061\\"")),
+                "strict JSON parser continues to accept standard ASCII unicode escapes");
+
         Service service = new Service();
         V2rayServicesListener listener = new V2rayServicesListener() {};
         KingXrayCoreAdapter adapter = newAdapter(service, listener);
