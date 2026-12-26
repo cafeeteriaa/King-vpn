@@ -817,6 +817,16 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a blank inbound proxy tag");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"allocate\":{\"strategy\":\"always\",\"refresh\":5,\"concurrency\":3},\"proxySettings\":{\"tag\":\"upstream\",\"transportLayer\":true}}]}")),
                 "Xray preflight accepts populated allocation and proxy settings");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":\"true\"}}]}").isEmpty(),
+                "Xray preflight rejects a non-boolean sniffing enabled option");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"mux\":{\"enabled\":\"yes\"}}]}").isEmpty(),
+                "Xray preflight rejects a non-boolean mux enabled option");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"mux\":{\"concurrency\":\"8\"}}]}").isEmpty(),
+                "Xray preflight rejects a non-numeric mux concurrency option");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"proxySettings\":{\"transportLayer\":\"true\"}}]}").isEmpty(),
+                "Xray preflight rejects a non-boolean proxy transportLayer option");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"allocate\":{\"refresh\":\"5\"}}]}").isEmpty(),
+                "Xray preflight rejects a non-numeric allocation refresh option");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
