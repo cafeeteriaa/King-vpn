@@ -616,6 +616,16 @@ public final class KingXrayConfigPreflight {
                 }
             }
         }
+        if (allocateValue instanceof Map) {
+            Map<?, ?> allocate = (Map<?, ?>) allocateValue;
+            for (String field : new String[] {"refresh", "concurrency"}) {
+                if (allocate.containsKey(field)
+                        && !isIntegerInRange(allocate.get(field), 0L, Integer.MAX_VALUE)) {
+                    return prefix + "allocate." + field
+                            + " must be a non-negative 32-bit integer";
+                }
+            }
+        }
         Object proxyValue = entry.get("proxySettings");
         if (proxyValue instanceof Map) {
             Map<?, ?> proxy = (Map<?, ?>) proxyValue;
@@ -632,6 +642,13 @@ public final class KingXrayConfigPreflight {
                 return prefix + "proxySettings.userLevel must be a number";
             }
         }
+        if (proxyValue instanceof Map) {
+            Map<?, ?> proxy = (Map<?, ?>) proxyValue;
+            if (proxy.containsKey("userLevel")
+                    && !isIntegerInRange(proxy.get("userLevel"), 0L, 4294967295L)) {
+                return prefix + "proxySettings.userLevel must be an integer from 0 to 4294967295";
+            }
+        }
         Object muxValue = entry.get("mux");
         if (muxValue instanceof Map) {
             Map<?, ?> mux = (Map<?, ?>) muxValue;
@@ -642,6 +659,12 @@ public final class KingXrayConfigPreflight {
                 Object value = mux.get(field);
                 if (mux.containsKey(field) && !(value instanceof Number)) {
                     return prefix + "mux." + field + " must be a number";
+                }
+            }
+            for (String field : new String[] {"concurrency", "xudpConcurrency"}) {
+                if (mux.containsKey(field)
+                        && !isIntegerInRange(mux.get(field), Integer.MIN_VALUE, Integer.MAX_VALUE)) {
+                    return prefix + "mux." + field + " must be a signed 32-bit integer";
                 }
             }
             if (mux.containsKey("xudpProxyUDP443")

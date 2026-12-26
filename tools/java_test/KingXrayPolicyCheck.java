@@ -189,6 +189,33 @@ public final class KingXrayPolicyCheck {
                 + "\\"streamSettings\\":{\\"sockopt\\":{\\"tcpKeepAliveInterval\\":30}}}]}").isEmpty(),
                 "integer TCP keepalive interval remains accepted");
 
+
+        // Numeric Xray policy fields are integer-valued; accepting fractions here
+        // defers a predictable JNI/native conversion failure until runtime startup.
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\","
+                + "\\"allocate\\":{\\"refresh\\":30,\\"concurrency\\":4}}]}").isEmpty(),
+                "allocate integer values are accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\","
+                + "\\"allocate\\":{\\"refresh\\":1.5}}]}").contains(
+                        "allocate.refresh must be a non-negative 32-bit integer"),
+                "fractional allocate refresh is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"proxySettings\\":{\\"userLevel\\":4294967296}}]}").contains(
+                        "proxySettings.userLevel must be an integer from 0 to 4294967295"),
+                "proxy userLevel overflow is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"mux\\":{\\"concurrency\\":2.5}}]}").contains(
+                        "mux.concurrency must be a signed 32-bit integer"),
+                "fractional mux concurrency is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
+                + "\\"mux\\":{\\"concurrency\\":-1,\\"xudpConcurrency\\":16}}]}").isEmpty(),
+                "signed mux concurrency values remain supported");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
