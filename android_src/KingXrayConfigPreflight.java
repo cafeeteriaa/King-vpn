@@ -176,7 +176,7 @@ public final class KingXrayConfigPreflight {
                         for (String objectField : new String[] {"sockopt", "tlsSettings",
                                 "realitySettings", "wsSettings", "grpcSettings", "kcpSettings",
                                 "tcpSettings", "httpSettings", "httpupgradeSettings",
-                                "splithttpSettings", "quicSettings", "dsSettings"}) {
+                                "splithttpSettings", "xhttpSettings", "quicSettings", "dsSettings"}) {
                             if (stream.containsKey(objectField)
                                     && !(stream.get(objectField) instanceof Map)) {
                                 return "Xray " + section + "[" + i
@@ -186,7 +186,7 @@ public final class KingXrayConfigPreflight {
                         for (String objectField : new String[] {"sockopt", "tlsSettings",
                                 "realitySettings", "wsSettings", "grpcSettings", "kcpSettings",
                                 "tcpSettings", "httpSettings", "httpupgradeSettings",
-                                "splithttpSettings", "quicSettings", "dsSettings"}) {
+                                "splithttpSettings", "xhttpSettings", "quicSettings", "dsSettings"}) {
                             Object option = stream.get(objectField);
                             if (option instanceof Map) {
                                 String optionError = validateStreamOption((Map<?, ?>) option,
@@ -439,7 +439,7 @@ public final class KingXrayConfigPreflight {
             booleanFields = new String[] {"tcpFastOpen", "tcpMptcp", "tproxy"};
             numberFields = new String[] {"mark", "tcpKeepAliveInterval", "tcpKeepAliveIdle",
                     "tcpUserTimeout", "tcpWindowClamp"};
-        } else if ("splithttpSettings".equals(name)) {
+        } else if ("splithttpSettings".equals(name) || "xhttpSettings".equals(name)) {
             stringFields = new String[] {"path", "host", "mode"};
             booleanFields = new String[] {"noSSEHeader", "noGRPCHeader"};
         } else if ("httpSettings".equals(name)) {

@@ -17,6 +17,8 @@ on:
       - "android_src/KingEncryptedConfigStore.java"
       - "android_src/KingStorageMigration.java"
       - "test/test_android_keystore_provider_contract.py"
+      - "android_src/KingXrayConfigPreflight.java"
+      - "android_src/KingJsonParser.java"
       - "android_src/KingXrayCoreAdapter.java"
       - "android_src/KingVpnService.java"
       - "android_src/KingTunGenerationLedger.java"

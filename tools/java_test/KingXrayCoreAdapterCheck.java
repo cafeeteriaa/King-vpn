@@ -107,6 +107,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-object TLS settings block");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"xhttp\",\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"edge.example\"}}}]}")),
                 "Xray preflight accepts XHTTP and REALITY extension settings");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"xhttp\",\"xhttpSettings\":{\"path\":\"/tunnel\",\"host\":\"edge.example\",\"mode\":\"stream-up\",\"noSSEHeader\":true,\"extra\":{\"scMaxEachPostBytes\":1000000}}}}]}")),
+                "Xray preflight preserves and admits structured XHTTP transport settings");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"xhttp\",\"xhttpSettings\":{\"noSSEHeader\":\"true\"}}}]}").isEmpty(),
+                "Xray preflight rejects malformed XHTTP option types");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":42}}").isEmpty(),
                 "Xray preflight rejects a non-string routing domain strategy");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"selector\":\"proxy\"}]}}").isEmpty(),
