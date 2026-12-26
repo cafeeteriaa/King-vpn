@@ -74,6 +74,16 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-object root");
         check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":{}}").isEmpty(),
                 "Xray preflight rejects an invalid outbounds section shape");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":null}").isEmpty(),
+                "Xray preflight rejects an explicitly null section");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":[] }]}").isEmpty(),
+                "Xray preflight rejects a non-object inbound sniffing block");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"mux\":true}]}").isEmpty(),
+                "Xray preflight rejects a non-object outbound mux block");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"sendThrough\":42}]}").isEmpty(),
+                "Xray preflight rejects a non-string outbound sendThrough value");
+        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":true}}],\"outbounds\":[{\"protocol\":\"freedom\",\"mux\":{\"enabled\":true}}]}")),
+                "Xray preflight accepts valid inbound and outbound extension shapes");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[null]}").isEmpty(),
                 "Xray preflight rejects a null outbound entry");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":[]}]}").isEmpty(),

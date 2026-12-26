@@ -26,8 +26,9 @@ public final class KingXrayConfigPreflight {
         Map<?, ?> root = (Map<?, ?>) parsed;
         for (String section : new String[] {"inbounds", "outbounds", "routing", "dns",
                 "policy", "stats", "api", "log", "observatory", "burstObservatory"}) {
+            if (!root.containsKey(section)) continue;
             Object value = root.get(section);
-            if (value == null) continue;
+            if (value == null) return "Xray section " + section + " must not be null";
             if (("inbounds".equals(section) || "outbounds".equals(section))
                     && !(value instanceof List)) {
                 return "Xray section " + section + " must be an array";
@@ -58,6 +59,21 @@ public final class KingXrayConfigPreflight {
                             && (!(entry.get("tag") instanceof String)
                                 || ((String) entry.get("tag")).trim().isEmpty())) {
                         return "Xray " + section + "[" + i + "].tag must be a non-empty string";
+                    }
+                    for (String objectField : new String[] {"sniffing", "allocate",
+                            "proxySettings", "mux"}) {
+                        if (entry.containsKey(objectField)
+                                && !(entry.get(objectField) instanceof Map)) {
+                            return "Xray " + section + "[" + i + "]." + objectField
+                                    + " must be an object";
+                        }
+                    }
+                    for (String stringField : new String[] {"listen", "sendThrough"}) {
+                        if (entry.containsKey(stringField)
+                                && !(entry.get(stringField) instanceof String)) {
+                            return "Xray " + section + "[" + i + "]." + stringField
+                                    + " must be a string";
+                        }
                     }
                 }
             } else if ("routing".equals(section)) {
