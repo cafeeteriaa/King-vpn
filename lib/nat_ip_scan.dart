@@ -43,7 +43,7 @@ Iterable<String> natExpandCidrIterable(String cidr) sync* {
   if (parts.length != 2) return;
   final octets = parts[0].split('.');
   final prefix = int.tryParse(parts[1].trim());
-  if (octets.length != 4 || prefix == null || prefix < 8 || prefix > 32) return;
+  if (octets.length != 4 || prefix == null || prefix < 0 || prefix > 32) return;
   var base = 0;
   for (final octet in octets) {
     final value = int.tryParse(octet.trim());

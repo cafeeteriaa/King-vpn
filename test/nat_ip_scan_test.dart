@@ -31,6 +31,15 @@ void main() {
       ]);
     });
 
+    test('accepts complete IPv4 CIDR space including prefixes shorter than /8', () {
+      expect(natExpandCidrIterable('10.0.0.0/7').take(3).toList(), [
+        '10.0.0.0', '10.0.0.1', '10.0.0.2',
+      ]);
+      expect(natExpandCidrIterable('0.0.0.0/0').take(3).toList(), [
+        '0.0.0.0', '0.0.0.1', '0.0.0.2',
+      ]);
+    });
+
     test('lazy CIDR iteration can stop without materializing the address space', () {
       expect(natExpandCidrIterable('10.0.0.0/8').take(5).toList(), [
         '10.0.0.0', '10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4',
