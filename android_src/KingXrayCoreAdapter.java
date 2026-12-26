@@ -643,11 +643,27 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         return false;
     }
 
+    /**
+     * Creates a wrap-safe nanoTime deadline. Java's monotonic clock is allowed to
+     * wrap; keeping every duration below half the signed range makes subtraction
+     * unambiguous even when the absolute deadline crosses Long.MAX_VALUE.
+     */
+    static long deadlineAfterMillis(long nowNanos, long durationMs) {
+        if (durationMs <= 0L) return nowNanos;
+        final long maximumSafeMs = TimeUnit.NANOSECONDS.toMillis(Long.MAX_VALUE / 2L);
+        final long boundedMs = Math.min(durationMs, maximumSafeMs);
+        return nowNanos + TimeUnit.MILLISECONDS.toNanos(boundedMs);
+    }
+
     /** Remaining milliseconds from a monotonic nanoTime deadline; zero means expired. */
-    private static long remainingMs(long deadlineNanos) {
-        long remainingNanos = deadlineNanos - System.nanoTime();
+    static long remainingMs(long deadlineNanos, long nowNanos) {
+        long remainingNanos = deadlineNanos - nowNanos;
         return remainingNanos <= 0L ? 0L
                 : Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos));
+    }
+
+    private static long remainingMs(long deadlineNanos) {
+        return remainingMs(deadlineNanos, System.nanoTime());
     }
 
     /** Polls until the blocker is done and no native call is pending, or until the deadline. */
@@ -665,7 +681,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         incrementSaturated(stopRequests);
         stopLock.lock();
         try {
-            final long untilNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(stopDeadlineMs);
+            final long untilNanos = deadlineAfterMillis(System.nanoTime(), stopDeadlineMs);
             FutureTask<Boolean> stopping = null;
             while (stopping == null) {
                 FutureTask<Boolean> blocker = null;

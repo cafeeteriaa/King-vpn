@@ -31,6 +31,20 @@ public final class KingXrayCoreAdapterCheck {
         pendingBoundary.set(1);
         check(KingXrayCoreAdapter.releasePendingSlot(pendingBoundary) && pendingBoundary.get() == 0,
                 "pending-native release decrements one owned slot");
+        long wrappingDeadline = KingXrayCoreAdapter.deadlineAfterMillis(
+                Long.MAX_VALUE - 100L, 1_000L);
+        check(KingXrayCoreAdapter.remainingMs(
+                        wrappingDeadline, Long.MAX_VALUE - 100L) == 1_000L,
+                "monotonic stop deadline remains valid across signed nanoTime wrap");
+        check(KingXrayCoreAdapter.remainingMs(wrappingDeadline,
+                        wrappingDeadline + 1L) == 0L,
+                "monotonic stop deadline expires without subtraction overflow");
+        long cappedDeadline = KingXrayCoreAdapter.deadlineAfterMillis(
+                7L, Long.MAX_VALUE);
+        check(KingXrayCoreAdapter.remainingMs(cappedDeadline, 7L) > 0L
+                        && KingXrayCoreAdapter.remainingMs(cappedDeadline, 7L)
+                                <= TimeUnit.NANOSECONDS.toMillis(Long.MAX_VALUE / 2L),
+                "extreme configured stop deadline is safely capped below half-range");
         Service service = new Service();
         V2rayServicesListener listener = new V2rayServicesListener() {};
         KingXrayCoreAdapter adapter = newAdapter(service, listener);
