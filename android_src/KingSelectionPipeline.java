@@ -162,6 +162,10 @@ public final class KingSelectionPipeline {
         if (batchSize < 1 || batchSize > KingResourceRegistry.MAX_PAGE) {
             throw new IllegalArgumentException("resource limit 1..500");
         }
+        if (nowMs < 0L) throw new IllegalArgumentException("timestamp must be non-negative");
+        // Cancellation takes precedence over cache hits and housekeeping: a caller that has cancelled
+        // must never receive a successful cached order or trigger an avoidable registry mutation.
+        if (cancelled(cancel)) return recordResult(cancelled(), started);
         registry.expire(nowMs);
         String key = want + "|" + batchSize + "|" + registry.revision() + "|" + evidence.revision();
         CacheEntry hit = cache.get(key);

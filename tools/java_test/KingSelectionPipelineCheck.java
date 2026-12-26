@@ -143,6 +143,18 @@ public final class KingSelectionPipelineCheck {
         expectIae(() -> p.run("no_such_core", 10, NOW, null), "unknown core refused");
         expectIae(() -> p.run("xray", 0, NOW, null), "limit 0 refused");
         expectIae(() -> p.run("xray", 501, NOW, null), "limit above 500 refused");
+        expectIae(() -> p.run("xray", 10, -1L, null), "negative timestamp refused before registry mutation");
+
+        // A cancelled caller must not receive a successful cached result.
+        KingSelectionPipeline cancellationCache = new KingSelectionPipeline(r, ev);
+        KingSelectionPipeline.Result cacheWarm = cancellationCache.run("xray", 500, NOW, null);
+        check(cacheWarm.status.equals("OK"), "cache cancellation fixture warms an OK result");
+        KingSelectionPipeline.Result cancelledCache = cancellationCache.run("xray", 500, NOW + 1, () -> true);
+        check(cancelledCache.status.equals("CANCELLED") && !cancelledCache.fromCache
+                        && cancelledCache.ordered.isEmpty(),
+                "cancellation takes precedence over an otherwise valid cache hit");
+        check(((Long) cancellationCache.diagnosticsSnapshot().get("cancelledRuns")) == 1L,
+                "cancelled cache request is counted as cancelled");
         expectIae(() -> new KingSelectionPipeline(null, ev), "null registry refused");
 
         // Candidate scale: all 2100 outbounds in one resource reach ranking (below the explicit resource-safe ceiling).
