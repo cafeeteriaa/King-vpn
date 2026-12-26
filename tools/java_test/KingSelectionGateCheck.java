@@ -178,7 +178,7 @@ public final class KingSelectionGateCheck {
                 "gate telemetry retains the fallback reason without changing the legacy order");
         boolean immutableGateStats = false;
         try {
-            ((Map<Object, Object>) gateStats).put("tamper", 1L);
+            ((Map<?, ?>) gateStats).clear();
         } catch (UnsupportedOperationException expected) {
             immutableGateStats = true;
         }
