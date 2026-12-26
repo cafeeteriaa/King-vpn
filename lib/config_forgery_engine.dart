@@ -3309,14 +3309,6 @@ class KingConfigTransformationProfile {
     )) {
       errors.add('headers must contain string names and values');
     }
-    final congestion = value['tcpcongestion'];
-    if (congestion != null && congestion is! String) {
-      errors.add('tcpcongestion must be a string');
-    }
-    // Domain pools are persisted independently from IP pools and must not be
-    // silently discarded by the compatibility decoder.
-    checkList('domainPool');
-
     int? parsedInteger(String key) {
       final raw = value[key];
       if (raw is int) return raw;

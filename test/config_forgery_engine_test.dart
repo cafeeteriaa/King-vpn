@@ -3694,5 +3694,42 @@ void main() {
       );
     });
 
+    test('rejects out-of-range persisted ports, ranges and TCP socket values', () {
+      final invalidProfiles = <Map<String, dynamic>>[
+        {'endpointPort': 0},
+        {'endpointPort': 65536},
+        {'cdnEndpointPort': -1},
+        {'ipRangeOffset': -1},
+        {'ipRangeLimit': 0},
+        {'tcpMaxSeg': 535},
+        {'tcpKeepAliveInterval': 86401},
+        {'tcpKeepAliveIdle': -1},
+        {'tcpWindowClamp': 0},
+        {'endpointAddress': 'edge.example.com\\r\\nInjected: yes'},
+        {'wsPath': '/tunnel\\u0000suffix'},
+      ];
+      for (final profile in invalidProfiles) {
+        expect(
+          KingConfigTransformationProfile.validationErrors(profile),
+          isNotEmpty,
+          reason: 'Expected rejection for $profile',
+        );
+      }
+      expect(
+        KingConfigTransformationProfile.validationErrors({
+          'endpointPort': '443',
+          'cdnEndpointPort': 8443,
+          'ipRangeOffset': '0',
+          'ipRangeLimit': 256,
+          'tcpMaxSeg': 1460,
+          'tcpKeepAliveInterval': 30,
+          'tcpKeepAliveIdle': 60,
+          'tcpWindowClamp': 65535,
+          'domainPool': ['example.com'],
+        }),
+        isEmpty,
+      );
+    });
+
   });
 }
