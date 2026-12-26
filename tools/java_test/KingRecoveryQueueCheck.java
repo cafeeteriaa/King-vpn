@@ -219,6 +219,24 @@ public final class KingRecoveryQueueCheck {
         check(untouched == 1, "the item not reached stays queued with no attempt charged");
         check(qh.enqueue(h1, NOW) == KingRecoveryQueue.EnqueueStatus.ALREADY_QUEUED, "cancelled items stay queued");
 
+        // A broken cancellation source is treated as cancellation before any recovery reservation or probe.
+        String callbackId = tempFailed(r, "cancel-callback");
+        KingRecoveryQueue callbackQueue = new KingRecoveryQueue(r, null, 3);
+        check(callbackQueue.enqueue(callbackId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "callback failure fixture is queued");
+        long callbackDue = callbackQueue.get(callbackId).nextAttemptAt;
+        KingRecoveryQueue.DrainResult callbackRuntime = callbackQueue.drain(callbackDue,
+                () -> { throw new IllegalStateException("cancel callback failed"); },
+                (id, now) -> { throw new AssertionError("probe must not run"); }, budget());
+        check("CANCELLED".equals(callbackRuntime.status) && callbackQueue.get(callbackId).attempts == 0,
+                "runtime cancellation callback failure stops before charging an attempt");
+        KingRecoveryQueue.DrainResult callbackError = callbackQueue.drain(callbackDue,
+                () -> { throw new AssertionError("cancel callback error"); },
+                (id, now) -> { throw new AssertionError("probe must not run"); }, budget());
+        check("CANCELLED".equals(callbackError.status) && callbackQueue.get(callbackId).attempts == 0
+                        && "TEMPORARILY_FAILED".equals(r.view(callbackId).state),
+                "Error in cancellation callback also fails closed without changing recovery state");
+
         // ---- Work budget bounds one drain ----
         String k1 = tempFailed(r, "k1");
         String k2 = tempFailed(r, "k2");

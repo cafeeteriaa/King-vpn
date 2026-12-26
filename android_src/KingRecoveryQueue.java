@@ -351,7 +351,7 @@ public final class KingRecoveryQueue {
                 else recovered++;
             }
             for (String id : due) {
-                if (cancel != null && cancel.isCancelled()) {
+                if (isCancelled(cancel)) {
                     status = "CANCELLED";
                     break;
                 }
@@ -436,6 +436,16 @@ public final class KingRecoveryQueue {
             }
         }
         return new DrainResult(status, probed, recovered, failed, invalid, exhausted, dropped, skipped, saved);
+    }
+
+    private static boolean isCancelled(KingSelectionPipeline.Cancellation cancel) {
+        if (cancel == null) return false;
+        try {
+            return cancel.isCancelled();
+        } catch (RuntimeException | Error callbackFailure) {
+            // Cancellation sources are external; callback failure must stop the drain before new work starts.
+            return true;
+        }
     }
 
     private enum StepKind { PROBE, DONE, DROP, EXHAUST, SKIP }
