@@ -30,6 +30,7 @@ public final class KingCoreLifecycleCheck {
         expect(lc.requestStop(), "stop from running");
         expect(!lc.canReleaseTun(), "TUN held until stop confirmed");
         expect(lc.stopConfirmed(), "stop confirmed");
+        expect(lc.lastReason().isEmpty(), "successful stop clears stale lifecycle diagnostics");
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 4L,
                 "request and confirmation each advance lifecycle revision");
         expect(lc.canReleaseTun(), "TUN releasable after confirmed stop");

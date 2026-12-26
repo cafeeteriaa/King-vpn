@@ -81,6 +81,7 @@ public final class KingCoreLifecycle {
         if (state != State.STOPPING) return false;
         state = State.STOPPED;
         if (stateRevision != Long.MAX_VALUE) stateRevision++;
+        lastReason = "";
         return true;
     }
 
