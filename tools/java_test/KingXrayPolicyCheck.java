@@ -127,26 +127,26 @@ public final class KingXrayPolicyCheck {
 
         // ---- Xray routing metadata must not publish an unusable empty ruleTag ----
         check(KingXrayConfigPreflight.validate(
-                "{\\"routing\\":{\\"rules\\":[{\\"ruleTag\\":\\"route-main\\"}]}}").isEmpty(),
+                "{\"routing\":{\"rules\":[{\"ruleTag\":\"route-main\"}]}}").isEmpty(),
                 "non-empty routing ruleTag remains accepted");
         check(KingXrayConfigPreflight.validate(
-                "{\\"routing\\":{\\"rules\\":[{\\"ruleTag\\":\\"   \\"}]}}")
+                "{\"routing\":{\"rules\":[{\"ruleTag\":\"   \"}]}}")
                         .contains("ruleTag must be a non-empty string"),
                 "blank routing ruleTag is rejected before JNI");
         check(KingXrayConfigPreflight.validate(
-                "{\\"routing\\":{\\"rules\\":[{\\"ruleTag\\":17}]}}")
+                "{\"routing\":{\"rules\":[{\"ruleTag\":17}]}}")
                         .contains("ruleTag must be a non-empty string"),
                 "non-string routing ruleTag is rejected before JNI");
 
         // Xray sockopt.tproxy is a mode string, not a boolean.
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
-                + "\\"streamSettings\\":{\\"sockopt\\":{\\"tproxy\\":\\"redirect\\"}}}]}")
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"streamSettings\":{\"sockopt\":{\"tproxy\":\"redirect\"}}}]}")
                         .isEmpty(),
                 "string-valued sockopt.tproxy mode is accepted");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
-                + "\\"streamSettings\\":{\\"sockopt\\":{\\"tproxy\\":true}}}]}")
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"streamSettings\":{\"sockopt\":{\"tproxy\":true}}}]}")
                         .contains("sockopt.tproxy must be a string"),
                 "boolean sockopt.tproxy is rejected with its schema type");
 
