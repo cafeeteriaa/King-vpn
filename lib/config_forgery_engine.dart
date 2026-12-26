@@ -3254,6 +3254,7 @@ class KingConfigTransformationProfile {
     final pendingValues = <Object?>[root];
     final pendingDepths = <int>[0];
     var nodes = 0;
+    var scheduledNodes = 1;
     var stringCharacters = 0;
     while (pendingValues.isNotEmpty) {
       final item = pendingValues.removeLast();
@@ -3274,11 +3275,19 @@ class KingConfigTransformationProfile {
           if (stringCharacters > maximumStringCharacters) {
             return 'profile exceeds the maximum aggregate string size';
           }
+          if (scheduledNodes >= maximumNodes) {
+            return 'profile exceeds the maximum JSON node count';
+          }
+          scheduledNodes++;
           pendingValues.add(entry.value);
           pendingDepths.add(depth + 1);
         }
       } else if (item is List) {
         for (final child in item) {
+          if (scheduledNodes >= maximumNodes) {
+            return 'profile exceeds the maximum JSON node count';
+          }
+          scheduledNodes++;
           pendingValues.add(child);
           pendingDepths.add(depth + 1);
         }
