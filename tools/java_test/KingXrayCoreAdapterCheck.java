@@ -43,7 +43,7 @@ public final class KingXrayCoreAdapterCheck {
                 7L, Long.MAX_VALUE);
         check(KingXrayCoreAdapter.remainingMs(cappedDeadline, 7L) > 0L
                         && KingXrayCoreAdapter.remainingMs(cappedDeadline, 7L)
-                                <= TimeUnit.NANOSECONDS.toMillis(Long.MAX_VALUE / 2L),
+                                <= java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(Long.MAX_VALUE / 2L),
                 "extreme configured stop deadline is safely capped below half-range");
         Service service = new Service();
         V2rayServicesListener listener = new V2rayServicesListener() {};
