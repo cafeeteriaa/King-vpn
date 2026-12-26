@@ -541,7 +541,8 @@ public final class KingXrayConfigPreflight {
     private static String validateEndpoint(Map<?, ?> endpoint, String section,
                                            int entry, String field, int item) {
         for (String name : new String[] {"address", "password", "method", "email"}) {
-            if (endpoint.containsKey(name) && !(endpoint.get(name) instanceof String)) {
+            if (endpoint.containsKey(name)
+                    && (endpoint.get(name) == null || !(endpoint.get(name) instanceof String))) {
                 return "Xray " + section + "[" + entry + "].settings." + field
                         + "[" + item + "]." + name + " must be a string";
             }
