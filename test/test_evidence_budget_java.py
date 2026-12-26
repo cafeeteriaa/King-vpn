@@ -40,7 +40,7 @@ class EvidenceBudgetJavaTest(unittest.TestCase):
                 ["java", "-cp", tmp, "com.kingvpn.king_vpn.KingEvidenceExpiryCheck"],
                 capture_output=True, text=True, timeout=240)
             self.assertEqual(run.returncode, 0, (run.stdout + run.stderr)[-3000:])
-            self.assertRegex(run.stdout, re.compile(r"OK KingEvidenceExpiryCheck \\d+ checks"))
+            self.assertRegex(run.stdout, re.compile(r"OK KingEvidenceExpiryCheck \d+ checks"))
 
     def test_evidence_budget_check_passes(self):
         with tempfile.TemporaryDirectory() as tmp:

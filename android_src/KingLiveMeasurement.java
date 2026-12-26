@@ -429,7 +429,7 @@ public final class KingLiveMeasurement {
         long contentLength = -1L;
         if (headers == null) throw new IOException("missing response headers");
         for (String line : headers) {
-            if (line == null || line.isEmpty() || line.charAt(0) == ' ' || line.charAt(0) == '\\t') {
+            if (line == null || line.isEmpty() || line.charAt(0) == ' ' || line.charAt(0) == 9) {
                 throw new IOException("malformed or folded response header");
             }
             int colon = line.indexOf(':');
@@ -444,7 +444,7 @@ public final class KingLiveMeasurement {
             String value = line.substring(colon + 1).trim();
             for (int i = 0; i < value.length(); i++) {
                 char c = value.charAt(i);
-                if ((c < 0x20 && c != '\\t') || c == 0x7f) throw new IOException("invalid response header value");
+                if ((c < 0x20 && c != 9) || c == 0x7f) throw new IOException("invalid response header value");
             }
             if ("content-length".equalsIgnoreCase(name)) {
                 if (contentLengthSeen || value.isEmpty()) throw new IOException("duplicate or empty content length");
