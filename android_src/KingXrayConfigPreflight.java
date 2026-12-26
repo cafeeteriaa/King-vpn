@@ -79,6 +79,16 @@ public final class KingXrayConfigPreflight {
                                 }
                             }
                         }
+                        if ("freedom".equals(protocolName) && "outbounds".equals(section)) {
+                            for (String field : new String[] {"domainStrategy", "redirect"}) {
+                                if (settings.containsKey(field)
+                                        && (!(settings.get(field) instanceof String)
+                                            || ((String) settings.get(field)).trim().isEmpty())) {
+                                    return "Xray outbounds[" + i + "].settings." + field
+                                            + " must be a non-empty string";
+                                }
+                            }
+                        }
                         String[] arrayFields = "inbounds".equals(section)
                                 ? inboundArrayFields(protocolName) : outboundArrayFields(protocolName);
                         for (String field : arrayFields) {

@@ -189,6 +189,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-string routing domain strategy");
         check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":\"FutureStrategy\"}}")),
                 "Xray preflight preserves forward-compatible routing domain strategies");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{\"domainStrategy\":\"FutureDomainStrategy\",\"redirect\":\"127.0.0.1:8080\"}}]}")),
+                "Xray preflight accepts forward-compatible freedom domain strategies");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{\"domainStrategy\":7}}]}").isEmpty(),
+                "Xray preflight rejects a non-string freedom domain strategy");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{\"redirect\":\"  \"}}]}").isEmpty(),
+                "Xray preflight rejects a blank freedom redirect");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":null}}").isEmpty(),
                 "Xray preflight rejects an explicitly null routing balancers list");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":null}}").isEmpty(),
