@@ -137,6 +137,12 @@ public final class KingLiveMeasurement {
         if (url.getHost() == null || url.getHost().isEmpty() || url.getUserInfo() != null) {
             return refused(Status.INVALID, resourceId, runId, coreId, nowMs, "measurement URL host is required and user-info is forbidden");
         }
+        // The request is written to a raw socket; reject controls before they can inject HTTP lines.
+        if (containsHttpControl(url.getHost()) || containsHttpControl(url.getAuthority())
+                || containsHttpControl(url.getFile())) {
+            return refused(Status.INVALID, resourceId, runId, coreId, nowMs,
+                    "measurement URL contains an invalid HTTP control character");
+        }
         if (budget != null && !budget.tryCharge(KingStageBudget.Stage.EVIDENCE, 1)) {
             return refused(Status.BUDGET_EXHAUSTED, resourceId, runId, coreId, nowMs, "EVIDENCE budget exhausted");
         }
@@ -388,6 +394,15 @@ public final class KingLiveMeasurement {
             watcher.interrupt();
             closeQuietly(sockRef);
         }
+    }
+
+    static boolean containsHttpControl(String value) {
+        if (value == null) return true;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c <= 0x20 || c == 0x7f) return true;
+        }
+        return false;
     }
 
     /** Brackets IPv6 literals when they are written into HTTP Host/CONNECT authority fields. */

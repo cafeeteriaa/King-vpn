@@ -63,6 +63,13 @@ public final class KingLiveMeasurementCheck {
     }
 
     public static void main(String[] args) throws Exception {
+        check(KingLiveMeasurement.containsHttpControl("/safe/path?x=1") == false,
+                "ordinary request target contains no HTTP controls");
+        check(KingLiveMeasurement.containsHttpControl("/safe\r\nInjected: yes"),
+                "CRLF in a request target is rejected");
+        check(KingLiveMeasurement.containsHttpControl("host\u0000name"),
+                "NUL in an authority is rejected");
+
         AtomicInteger hits = new AtomicInteger();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.setExecutor(Executors.newCachedThreadPool());
