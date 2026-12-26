@@ -98,7 +98,38 @@ public final class KingXrayConfigPreflight {
                     }
                 }
             } else if ("routing".equals(section)) {
-                Object rules = ((Map<?, ?>) value).get("rules");
+                Map<?, ?> routing = (Map<?, ?>) value;
+                for (String field : new String[] {"domainStrategy", "domainMatcher"}) {
+                    if (routing.containsKey(field) && !(routing.get(field) instanceof String)) {
+                        return "Xray routing." + field + " must be a string";
+                    }
+                }
+                Object balancersValue = routing.get("balancers");
+                if (balancersValue != null) {
+                    if (!(balancersValue instanceof List)) return "Xray routing.balancers must be an array";
+                    List<?> balancers = (List<?>) balancersValue;
+                    for (int i = 0; i < balancers.size(); i++) {
+                        if (!(balancers.get(i) instanceof Map)) {
+                            return "Xray routing.balancers[" + i + "] must be an object";
+                        }
+                        Map<?, ?> balancer = (Map<?, ?>) balancers.get(i);
+                        if (balancer.containsKey("tag") && !(balancer.get("tag") instanceof String)) {
+                            return "Xray routing.balancers[" + i + "].tag must be a string";
+                        }
+                        if (balancer.containsKey("fallbackTag")
+                                && !(balancer.get("fallbackTag") instanceof String)) {
+                            return "Xray routing.balancers[" + i + "].fallbackTag must be a string";
+                        }
+                        if (balancer.containsKey("selector") && !isStringList(balancer.get("selector"))) {
+                            return "Xray routing.balancers[" + i + "].selector must be an array of strings";
+                        }
+                        if (balancer.containsKey("strategy")
+                                && !(balancer.get("strategy") instanceof Map)) {
+                            return "Xray routing.balancers[" + i + "].strategy must be an object";
+                        }
+                    }
+                }
+                Object rules = routing.get("rules");
                 if (rules != null) {
                     if (!(rules instanceof List)) return "Xray routing.rules must be an array";
                     List<?> entries = (List<?>) rules;
@@ -126,6 +157,17 @@ public final class KingXrayConfigPreflight {
                 }
             } else if ("dns".equals(section)) {
                 Map<?, ?> dns = (Map<?, ?>) value;
+                for (String field : new String[] {"clientIp", "queryStrategy", "tag"}) {
+                    if (dns.containsKey(field) && !(dns.get(field) instanceof String)) {
+                        return "Xray dns." + field + " must be a string";
+                    }
+                }
+                for (String field : new String[] {"disableCache", "disableFallback",
+                        "disableFallbackIfMatch"}) {
+                    if (dns.containsKey(field) && !(dns.get(field) instanceof Boolean)) {
+                        return "Xray dns." + field + " must be a boolean";
+                    }
+                }
                 Object servers = dns.get("servers");
                 if (servers != null) {
                     if (!(servers instanceof List)) return "Xray dns.servers must be an array";
@@ -133,6 +175,24 @@ public final class KingXrayConfigPreflight {
                     for (int i = 0; i < entries.size(); i++) {
                         if (!(entries.get(i) instanceof String) && !(entries.get(i) instanceof Map)) {
                             return "Xray dns.servers[" + i + "] must be a string or object";
+                        }
+                        if (entries.get(i) instanceof Map) {
+                            Map<?, ?> server = (Map<?, ?>) entries.get(i);
+                            for (String field : new String[] {"address", "clientIp", "queryStrategy", "tag"}) {
+                                if (server.containsKey(field) && !(server.get(field) instanceof String)) {
+                                    return "Xray dns.servers[" + i + "]." + field + " must be a string";
+                                }
+                            }
+                            for (String field : new String[] {"domains", "expectIPs"}) {
+                                if (server.containsKey(field) && !isStringList(server.get(field))) {
+                                    return "Xray dns.servers[" + i + "]." + field
+                                            + " must be an array of strings";
+                                }
+                            }
+                            if (server.containsKey("skipFallback")
+                                    && !(server.get("skipFallback") instanceof Boolean)) {
+                                return "Xray dns.servers[" + i + "].skipFallback must be a boolean";
+                            }
                         }
                     }
                 }

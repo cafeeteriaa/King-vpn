@@ -90,6 +90,16 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-object TLS settings block");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"xhttp\",\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"edge.example\"}}}]}")),
                 "Xray preflight accepts XHTTP and REALITY extension settings");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":42}}").isEmpty(),
+                "Xray preflight rejects a non-string routing domain strategy");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"selector\":\"proxy\"}]}}").isEmpty(),
+                "Xray preflight rejects a scalar balancer selector");
+        check(!KingXrayConfigPreflight.validate("{\"dns\":{\"disableCache\":\"yes\"}}").isEmpty(),
+                "Xray preflight rejects a non-boolean DNS cache flag");
+        check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[{\"address\":42}]}}").isEmpty(),
+                "Xray preflight rejects an invalid DNS server address type");
+        check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":\"IPIfNonMatch\",\"balancers\":[{\"tag\":\"auto\",\"selector\":[\"proxy\"],\"strategy\":{\"type\":\"leastPing\"}}]},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"disableCache\":false,\"servers\":[{\"address\":\"https+local://dns.example/dns-query\",\"domains\":[\"domain:example.com\"],\"skipFallback\":true}]}}")),
+                "Xray preflight accepts valid routing balancers and structured DNS servers");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[null]}").isEmpty(),
                 "Xray preflight rejects a null outbound entry");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":[]}]}").isEmpty(),
