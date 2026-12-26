@@ -160,6 +160,7 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         snapshot = SERVICE[SERVICE.index("private Map<String, Object> selectionShadowSnapshot()"):SERVICE.index("public Map<String, Object> getResourceSnapshot()")]
         self.assertIn('out.put("rejected", ingest.rejected);', snapshot)
         self.assertIn('out.put("rejectionReasons", ingest.reasons);', snapshot)
+        self.assertIn('out.put("pipelineDiagnostics", selectionOwner.selectionDiagnosticsSnapshot());', snapshot)
 
     def test_shadow_store_persists_valid_ingest_even_when_other_entries_are_rejected(self):
         ingest = SERVICE[SERVICE.index("private void ingestSelectionShadow("):SERVICE.index("private static void appendSelectionResource(")]
