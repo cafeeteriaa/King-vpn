@@ -140,6 +140,12 @@ public final class KingSelectionOwner {
         if (!(config instanceof String) || ((String) config).isEmpty()) {
             throw new IllegalArgumentException("payload entry without config");
         }
+        // Preserve the legacy contract: an explicitly supplied coreId must be a string.
+        // Missing/blank strings continue to use defaultCore during ingestion.
+        Object coreValue = entry.get("coreId");
+        if (coreValue != null && !(coreValue instanceof String)) {
+            throw new IllegalArgumentException("invalid coreId");
+        }
         Object kindValue = entry.get("sourceKind");
         if (kindValue != null) {
             if (!(kindValue instanceof String) || ((String) kindValue).trim().isEmpty()) {
