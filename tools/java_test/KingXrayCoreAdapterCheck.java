@@ -740,6 +740,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects blank inbound tag selectors");
         check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"domain\":[\"domain:example.com\"],\"protocol\":[\"bittorrent\"],\"outboundTag\":\"block\"}]}}")),
                 "Xray preflight accepts non-empty routing selector lists");
+        check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[\"  \"]}}").isEmpty(),
+                "Xray preflight rejects an empty DNS server string");
+        check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[{\"address\":\"\"}]}}").isEmpty(),
+                "Xray preflight rejects an empty DNS server address");
+        check("".equals(KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[\"1.1.1.1\",{\"address\":\"https+local://cloudflare-dns.com/dns-query\"}]}}")),
+                "Xray preflight accepts string and object DNS server forms");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
