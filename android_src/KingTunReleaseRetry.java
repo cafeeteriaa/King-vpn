@@ -131,6 +131,12 @@ final class KingTunReleaseRetry {
         // contention. Never move the retry schedule or hard deadline backwards.
         final long effectiveNowMs = Math.max(lastObservedAtMs, Math.max(0L, nowMs));
         lastObservedAtMs = effectiveNowMs;
+        // A scheduler callback may be duplicated or delivered before its due time.
+        // Do not let an early callback bypass exponential spacing or consume an attempt.
+        if (effectiveNowMs < nextAtMs) {
+            lastAction = Action.RETRY_AFTER;
+            return Action.RETRY_AFTER;
+        }
         if (lockAcquired && verifiedStopped) {
             state = State.IDLE;
             attempts = 0;

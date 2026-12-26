@@ -55,7 +55,15 @@ public final class KingTunReleaseRetryCheck {
             last = r.onAttempt(now, true, false);
             check(last == Action.RETRY_AFTER, "unverified attempt schedules a retry (attempt " + i + ")");
             check(r.isPending(), "still pending after unverified attempt " + i);
-            now += r.delayUntilNextMs(now) == 0L ? 1L : 0L;
+            long delay = r.delayUntilNextMs(now);
+            if (i < 2) {
+                int attemptsBeforeEarlyCallback = r.attempts();
+                check(r.onAttempt(now + Math.max(1L, delay - 1L), true, false) == Action.RETRY_AFTER,
+                        "early duplicate callback is deferred until its scheduled due time");
+                check(r.attempts() == attemptsBeforeEarlyCallback,
+                        "early callback does not consume a native retry attempt");
+            }
+            now += delay;
         }
         check(r.attempts() == 3, "three native attempts counted (got " + r.attempts() + ")");
         check("RETRY_AFTER".equals(r.snapshot(now).get("lastAction")),
