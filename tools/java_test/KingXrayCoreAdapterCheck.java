@@ -202,6 +202,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-array VLESS server list");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[42]}}]}").isEmpty(),
                 "Xray preflight rejects a non-object inbound client");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":null}}]}").isEmpty(),
+                "Xray preflight rejects an explicitly null inbound clients list");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":null}}]}").isEmpty(),
+                "Xray preflight rejects an explicitly null inbound accounts list");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":{}}}]}").isEmpty(),
+                "Xray preflight rejects a non-array inbound accounts value");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":null}]}}]}").isEmpty(),
                 "Xray preflight rejects an explicitly null endpoint users list");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[false]}]}}]}").isEmpty(),

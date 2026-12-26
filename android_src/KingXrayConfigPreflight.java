@@ -94,7 +94,10 @@ public final class KingXrayConfigPreflight {
                             }
                         }
                         if ("inbounds".equals(section)) {
-                            if (settings.containsKey("accounts") && settings.get("accounts") instanceof List) {
+                            if (settings.containsKey("accounts") && !(settings.get("accounts") instanceof List)) {
+                                return "Xray " + section + "[" + i + "].settings.accounts must be an array";
+                            }
+                            if (settings.containsKey("accounts")) {
                                 List<?> accounts = (List<?>) settings.get("accounts");
                                 for (int account = 0; account < accounts.size(); account++) {
                                     if (!(accounts.get(account) instanceof Map)) {
@@ -106,7 +109,10 @@ public final class KingXrayConfigPreflight {
                                     if (accountError != null) return accountError;
                                 }
                             }
-                            if (settings.containsKey("clients") && settings.get("clients") instanceof List) {
+                            if (settings.containsKey("clients") && !(settings.get("clients") instanceof List)) {
+                                return "Xray " + section + "[" + i + "].settings.clients must be an array";
+                            }
+                            if (settings.containsKey("clients")) {
                                 List<?> clients = (List<?>) settings.get("clients");
                                 for (int client = 0; client < clients.size(); client++) {
                                     if (!(clients.get(client) instanceof Map)) {
