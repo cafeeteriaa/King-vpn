@@ -142,7 +142,7 @@ public final class KingSelectionPipelineCheck {
                 "late cancellation fixture resource is verified");
         final int[] lateCancellationPolls = {0};
         KingSelectionPipeline.Result cancelledDuringEvidence = new KingSelectionPipeline(oneEvidenceResource,
-                new KingEvidenceRepository()).run("xray", 400, NOW + 3, () -> ++lateCancellationPolls[0] >= 6);
+                new KingEvidenceRepository()).run("xray", 400, NOW + 3, () -> ++lateCancellationPolls[0] >= 5);
         check(cancelledDuringEvidence.status.equals("CANCELLED") && cancelledDuringEvidence.ordered.isEmpty(),
                 "cancellation raised during evidence evaluation prevents ranked results from being published");
 
