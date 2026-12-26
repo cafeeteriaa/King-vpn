@@ -240,14 +240,22 @@ public final class KingSelectionPipelineCheck {
                 "after the change the next run ranks the four verified resources");
 
 
-        java.util.Map<String, Object> diagnosticSnapshot = pipeline.diagnosticsSnapshot();
+        java.util.Map<String, Object> diagnosticSnapshot = p.diagnosticsSnapshot();
         check(((Integer) diagnosticSnapshot.get("schemaVersion")) == 1,
                 "pipeline diagnostics schema version is exposed");
         check(((Long) diagnosticSnapshot.get("totalRuns")) >= 1L,
                 "pipeline diagnostics count executions");
         check(((Long) diagnosticSnapshot.get("totalDurationMs"))
                         >= ((Long) diagnosticSnapshot.get("maxDurationMs")),
-                "pipeline total duration is not below maximum duration");
+                "pipeline total duration is not below maximum duration");        check("FAILED".equals(diagnosticSnapshot.get("lastStatus")),
+                "pipeline diagnostics retain the most recent failed invocation");
+        check(((Long) diagnosticSnapshot.get("failedRuns")) >= 3L,
+                "invalid pipeline invocations are counted as failures");
+        check(((Long) diagnosticSnapshot.get("totalResourcesSeen")) >= 1L
+                        && ((Long) diagnosticSnapshot.get("totalSelectable")) >= 1L,
+                "pipeline diagnostics aggregate evaluated work");
+        check(((Long) diagnosticSnapshot.get("lastRunDurationMs")) >= 0L,
+                "pipeline diagnostics expose the latest run duration");
         boolean diagnosticsImmutable = false;
         try { diagnosticSnapshot.put("totalRuns", 0L); }
         catch (UnsupportedOperationException expected) { diagnosticsImmutable = true; }

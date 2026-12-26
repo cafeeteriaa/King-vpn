@@ -48,6 +48,12 @@ public final class KingSelectionPipeline {
     private long failedRuns;
     private long totalDurationMs;
     private long maxDurationMs;
+    private long lastRunDurationMs;
+    private long truncatedRuns;
+    private long totalResourcesSeen;
+    private long totalOutboundsSeen;
+    private long totalSelectable;
+    private String lastStatus = "NEVER";
 
 
     public interface Cancellation {
@@ -142,7 +148,8 @@ public final class KingSelectionPipeline {
             return runMeasured(core, batchSize, nowMs, cancel, budget, started);
         } catch (RuntimeException | Error failure) {
             failedRuns = saturatedAdd(failedRuns, 1L);
-            recordDuration(started);
+            lastStatus = "FAILED";
+            lastRunDurationMs = recordDuration(started);
             throw failure;
         }
     }
@@ -180,25 +187,37 @@ public final class KingSelectionPipeline {
         out.put("failedRuns", failedRuns);
         out.put("totalDurationMs", totalDurationMs);
         out.put("maxDurationMs", maxDurationMs);
+        out.put("lastRunDurationMs", lastRunDurationMs);
+        out.put("lastStatus", lastStatus);
+        out.put("truncatedRuns", truncatedRuns);
+        out.put("totalResourcesSeen", totalResourcesSeen);
+        out.put("totalOutboundsSeen", totalOutboundsSeen);
+        out.put("totalSelectable", totalSelectable);
         out.put("cacheEntries", cache.size());
         out.put("maxResources", maxResources);
         return Collections.unmodifiableMap(out);
     }
 
     private Result recordResult(Result result, long started) {
+        lastStatus = result.status;
+        totalResourcesSeen = saturatedAdd(totalResourcesSeen, result.resourcesSeen);
+        totalOutboundsSeen = saturatedAdd(totalOutboundsSeen, result.outboundsSeen);
+        totalSelectable = saturatedAdd(totalSelectable, result.selectable);
+        if (result.truncated) truncatedRuns = saturatedAdd(truncatedRuns, 1L);
         if ("OK".equals(result.status)) okRuns = saturatedAdd(okRuns, 1L);
         else if ("EMPTY".equals(result.status)) emptyRuns = saturatedAdd(emptyRuns, 1L);
         else if ("CANCELLED".equals(result.status)) cancelledRuns = saturatedAdd(cancelledRuns, 1L);
         else if ("BUDGET_EXHAUSTED".equals(result.status)) budgetExhaustedRuns = saturatedAdd(budgetExhaustedRuns, 1L);
         else if ("SNAPSHOT_CHANGED".equals(result.status)) snapshotChangedRuns = saturatedAdd(snapshotChangedRuns, 1L);
-        recordDuration(started);
+        lastRunDurationMs = recordDuration(started);
         return result;
     }
 
-    private void recordDuration(long started) {
+    private long recordDuration(long started) {
         long elapsed = Math.max(0L, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
         totalDurationMs = saturatedAdd(totalDurationMs, elapsed);
         maxDurationMs = Math.max(maxDurationMs, elapsed);
+        return elapsed;
     }
 
     private static long saturatedAdd(long value, long delta) {
