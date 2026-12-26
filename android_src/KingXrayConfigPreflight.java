@@ -308,6 +308,22 @@ public final class KingXrayConfigPreflight {
                         }
                     }
                 }
+            } else if ("observatory".equals(section)) {
+                Map<?, ?> observatory = (Map<?, ?>) value;
+                if (observatory.containsKey("subjectSelector")
+                        && !isStringList(observatory.get("subjectSelector"))) {
+                    return "Xray observatory.subjectSelector must be an array of strings";
+                }
+                for (String field : new String[] {"probeURL", "probeInterval"}) {
+                    if (observatory.containsKey(field)
+                            && !(observatory.get(field) instanceof String)) {
+                        return "Xray observatory." + field + " must be a string";
+                    }
+                }
+                if (observatory.containsKey("enableConcurrency")
+                        && !(observatory.get("enableConcurrency") instanceof Boolean)) {
+                    return "Xray observatory.enableConcurrency must be a boolean";
+                }
             } else if ("log".equals(section)) {
                 Map<?, ?> log = (Map<?, ?>) value;
                 for (String field : new String[] {"access", "error", "loglevel"}) {

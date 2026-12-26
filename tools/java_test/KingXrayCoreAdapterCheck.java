@@ -320,6 +320,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an explicitly null TCP header type");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"none\"}}}}]}")),
                 "Xray preflight accepts a valid TCP header type");
+        check(!KingXrayConfigPreflight.validate("{\"observatory\":{\"subjectSelector\":[\"proxy\"],\"enableConcurrency\":\"true\"}}").isEmpty(),
+                "Xray preflight rejects non-boolean observatory concurrency option");
+        check(!KingXrayConfigPreflight.validate("{\"observatory\":{\"subjectSelector\":[1]}}").isEmpty(),
+                "Xray preflight rejects non-string observatory selectors");
+        check("".equals(KingXrayConfigPreflight.validate("{\"observatory\":{\"subjectSelector\":[\"proxy\"],\"probeURL\":\"https://www.example.com/generate_204\",\"probeInterval\":\"1m\",\"enableConcurrency\":true}}")),
+                "Xray preflight accepts valid observatory configuration");
         check(!KingXrayConfigPreflight.validate("{\"log\":{\"loglevel\":null,\"dnsLog\":true}}").isEmpty(),
                 "Xray preflight rejects null log level");
         check(!KingXrayConfigPreflight.validate("{\"log\":{\"loglevel\":\"warning\",\"dnsLog\":\"true\"}}").isEmpty(),
