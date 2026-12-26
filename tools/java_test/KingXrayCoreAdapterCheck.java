@@ -873,6 +873,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects VMess user levels above uint32 range");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"client\",\"level\":4294967295,\"alterId\":65535}]}}]}")),
                 "Xray preflight accepts maximum uint32 level and uint16 alterId boundaries");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"  \",\"level\":1}]}}]}").isEmpty(),
+                "Xray preflight rejects blank VMess client identifiers");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":\"  \",\"pass\":\"secret\"}]}}]}").isEmpty(),
+                "Xray preflight rejects blank SOCKS account usernames");
+        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":\"king-user\",\"pass\":\"secret\"}]}}]}")),
+                "Xray preflight accepts populated SOCKS account credentials");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":0}]}}]}").isEmpty(),
                 "Xray preflight rejects endpoint port zero");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":1}]}}]}")),

@@ -935,6 +935,12 @@ public final class KingXrayConfigPreflight {
                 return "Xray " + section + "[" + entry + "].settings." + field
                         + "[" + item + "][" + index + "]." + name + " must be a string";
             }
+            if (("id".equals(name) || "email".equals(name) || "password".equals(name)
+                    || "user".equals(name) || "pass".equals(name))
+                    && value instanceof String && ((String) value).trim().isEmpty()) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "][" + index + "]." + name + " must not be empty";
+            }
         }
         return null;
     }
