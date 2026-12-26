@@ -151,15 +151,15 @@ public final class KingXrayPolicyCheck {
                 "boolean sockopt.tproxy is rejected with its schema type");
 
         check(KingXrayConfigPreflight.validate(
-                "{\\"api\\":{\\"tag\\":\\"api-inbound\\","
-                + "\\"services\\":[\\"HandlerService\\",\\"StatsService\\"]}}").isEmpty(),
+                "{\"api\":{\"tag\":\"api-inbound\","
+                + "\"services\":[\"HandlerService\",\"StatsService\"]}}").isEmpty(),
                 "valid API tag and services are accepted");
         check(KingXrayConfigPreflight.validate(
-                "{\\"api\\":{\\"services\\":[\\"HandlerService\\",17]}}")
+                "{\"api\":{\"services\":[\"HandlerService\",17]}}")
                         .contains("api.services must be an array of strings"),
                 "non-string API service is rejected");
         check(KingXrayConfigPreflight.validate(
-                "{\\"api\\":{\\"services\\":[\\"   \\"]}}")
+                "{\"api\":{\"services\":[\"   \"]}}")
                         .contains("api.services[0] must not be empty"),
                 "blank API service is rejected");
 
