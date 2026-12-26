@@ -159,6 +159,11 @@ public final class KingLiveMeasurementCheck {
         KingLiveMeasurement.Route up = new KingLiveMeasurement.Route(null, true);
         KingLiveMeasurement.Route down = new KingLiveMeasurement.Route(null, false);
         String rid = "res-1";
+        KingLiveMeasurement.Result callbackFailure = KingLiveMeasurement.run(rid, rid + "/callback-error", cfg,
+                "xray", new URL(base + "/ok"), up, System.currentTimeMillis(), 2_000, 2_000,
+                Long.MAX_VALUE / 4, 10_000, () -> { throw new IllegalStateException("cancel callback failed"); }, null);
+        check(callbackFailure.status == KingLiveMeasurement.Status.CANCELLED && hits.get() == 0,
+                "throwing cancellation callback fails closed before network I/O");
         String cfg = wrap(vlessOut("lm", "lm.example"));
 
         // 1. A complete live run: real bytes, runtime observed, bound to the resource and the run.

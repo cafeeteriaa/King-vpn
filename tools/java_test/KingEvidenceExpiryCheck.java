@@ -180,6 +180,16 @@ public final class KingEvidenceExpiryCheck {
         check("TEMPORARILY_FAILED".equals(stateOf(retryOwner, retryId)),
                 "cancelled retry restores TEMPORARILY_FAILED state");
 
+        String cfgCallback = wrap(vlessOut("callback", "callback.example"));
+        KingSelectionOwner callbackOwner = new KingSelectionOwner(true);
+        String callbackId = ingestOne(callbackOwner, cfgCallback, "callback", NOW);
+        KingResourceVerifier.Outcome callbackCancelled = callbackOwner.verify(callbackId, "xray", NOW,
+                () -> { throw new IllegalStateException("cancel callback failed"); }, null);
+        check(callbackCancelled.status == KingResourceVerifier.Status.CANCELLED,
+                "throwing verifier cancellation callback fails closed");
+        check("DISCOVERED".equals(stateOf(callbackOwner, callbackId)),
+                "throwing verifier callback restores original state");
+
         // markVerified refuses evidence that is stale or dated in the future.
         KingResourceRegistry rv = new KingResourceRegistry();
         String idV = rv.add(cfgQ, "xray", KingResourceRegistry.Kind.ONLINE, "x", NOW).resourceIds.get(0);
