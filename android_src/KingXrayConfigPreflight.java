@@ -339,10 +339,10 @@ public final class KingXrayConfigPreflight {
                             return "Xray routing.rules[" + i + "].ruleTag must be a string";
                         }
                         Object ruleType = rule.get("type");
-                        if (ruleType instanceof String
-                                && !((String) ruleType).trim().isEmpty()
-                                && !"field".equals(ruleType)) {
-                            return "Xray routing.rules[" + i + "].type must be field";
+                        if (rule.containsKey("type")
+                                && (!(ruleType instanceof String)
+                                    || ((String) ruleType).trim().isEmpty())) {
+                            return "Xray routing.rules[" + i + "].type must be a non-empty string";
                         }
                         Object domainValues = rule.get("domain");
                         if (domainValues instanceof List) {

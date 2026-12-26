@@ -209,6 +209,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an invalid DNS server address type");
         check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":\"IPIfNonMatch\",\"balancers\":[{\"tag\":\"auto\",\"selector\":[\"proxy\"],\"strategy\":{\"type\":\"leastPing\"}}]},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"disableCache\":false,\"servers\":[{\"address\":\"https+local://dns.example/dns-query\",\"domains\":[\"domain:example.com\"],\"skipFallback\":true}]}}")),
                 "Xray preflight accepts valid routing balancers and structured DNS servers");
+        check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"future-rule-kind\",\"outboundTag\":\"proxy\"}]}}")),
+                "Xray preflight accepts forward-compatible routing rule types");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"\",\"outboundTag\":\"proxy\"}]}}").isEmpty(),
+                "Xray preflight rejects an empty routing rule type");
         check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"port\":0}]}}").isEmpty(),
                 "Xray preflight rejects a DNS server port below the valid range");
         check(!KingXrayConfigPreflight.validate("{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"port\":65536}]}}").isEmpty(),
