@@ -190,6 +190,9 @@ public final class KingLiveMeasurement {
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            } catch (RuntimeException e) {
+                // A faulty cancellation callback must not strand a blocked socket until its full timeout.
+                closeQuietly(sockRef);
             }
         }, "king-run-watch");
         long bytes = 0L;
