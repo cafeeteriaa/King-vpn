@@ -731,6 +731,14 @@ public final class KingXrayConfigPreflight {
                         return prefix + "certificates[" + i + "]." + field + " must be a string";
                     }
                 }
+                for (String field : new String[] {"usage", "key", "certificateFile", "keyFile"}) {
+                    Object value = certificate.get(field);
+                    if (certificate.containsKey(field)
+                            && (!(value instanceof String) || ((String) value).trim().isEmpty())) {
+                        return prefix + "certificates[" + i + "]." + field
+                                + " must be a non-empty string";
+                    }
+                }
                 if (certificate.containsKey("certificate")
                         && !isStringList(certificate.get("certificate"))) {
                     return prefix + "certificates[" + i + "].certificate must be an array of strings";

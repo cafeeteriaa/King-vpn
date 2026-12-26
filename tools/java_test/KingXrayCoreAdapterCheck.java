@@ -843,6 +843,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-boolean certificate oneTimeLoading option");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"alpn\":[\"h2\",\"http/1.1\"],\"certificates\":[{\"oneTimeLoading\":true,\"buildChain\":false,\"ocspStapling\":0}]}}}]}")),
                 "Xray preflight accepts valid TLS ALPN and certificate options");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[{\"certificateFile\":\"  \",\"keyFile\":\"/keys/client.key\"}]}}}]}").isEmpty(),
+                "Xray preflight rejects a blank TLS certificate file path");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[{\"key\":\"  \",\"certificate\":[\"-----BEGIN CERTIFICATE-----\"]}]}}}]}").isEmpty(),
+                "Xray preflight rejects blank inline TLS private-key material");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[{\"certificateFile\":\"/certs/client.pem\",\"keyFile\":\"/keys/client.key\"}]}}}]}")),
+                "Xray preflight accepts populated TLS certificate file paths");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":256}}}]}").isEmpty(),
                 "Xray preflight rejects Reality xver above the supported byte range");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":1.5}}}]}").isEmpty(),
