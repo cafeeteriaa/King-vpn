@@ -3360,9 +3360,11 @@ class KingConfigTransformationProfile {
       }
     }
     final rawHeaders = value['headers'];
-    if (rawHeaders is Map && rawHeaders.entries.any(
-      (entry) => entry.key is! String || entry.value is! String,
-    )) {
+    if (rawHeaders is Map &&
+        rawHeaders.length <= boundedObjectEntries['headers']! &&
+        rawHeaders.entries.any(
+          (entry) => entry.key is! String || entry.value is! String,
+        )) {
       errors.add('headers must contain string names and values');
     }
     int? parsedInteger(String key) {
