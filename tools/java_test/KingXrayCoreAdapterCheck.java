@@ -135,6 +135,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects fractional VMess alterId values");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"client\",\"level\":-1}]}}]}").isEmpty(),
                 "Xray preflight rejects negative user levels");
+        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"client\",\"level\":0,\"alterId\":16}]}}]}")),
+                "Xray preflight accepts valid integer VMess level and alterId values");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"client\",\"alterId\":65536}]}}]}").isEmpty(),
+                "Xray preflight rejects VMess alterId above uint16 range");
+        check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"client\",\"level\":4294967295}]}}]}")),
+                "Xray preflight accepts maximum uint32 user level without precision loss");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":42}]}}]}").isEmpty(),
                 "Xray preflight rejects a non-string inbound client identity");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\",\"flow\":\"xtls-rprx-vision\"}]}]}}]}")),

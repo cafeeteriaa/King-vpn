@@ -1,5 +1,6 @@
 package com.kingvpn.king_vpn;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -531,14 +532,19 @@ public final class KingXrayConfigPreflight {
             Object value = user.get(name);
             if (value == null) continue;
             if ("level".equals(name) || "alterId".equals(name)) {
-                if (!(value instanceof Number)) {
-                    return "Xray " + section + "[" + entry + "].settings." + field
-                            + "[" + item + "][" + index + "]." + name + " must be a number";
+                BigDecimal numeric;
+                try {
+                    numeric = value instanceof KingJsonNumber
+                            ? new BigDecimal(((KingJsonNumber) value).lexeme)
+                            : value instanceof Number
+                                    ? new BigDecimal(value.toString()) : null;
+                } catch (NumberFormatException invalidNumber) {
+                    numeric = null;
                 }
-                double numeric = ((Number) value).doubleValue();
-                double maximum = "alterId".equals(name) ? 65535d : 4294967295d;
-                if (Double.isNaN(numeric) || Double.isInfinite(numeric)
-                        || numeric != Math.rint(numeric) || numeric < 0d || numeric > maximum) {
+                BigDecimal maximum = "alterId".equals(name)
+                        ? BigDecimal.valueOf(65535L) : new BigDecimal("4294967295");
+                if (numeric == null || numeric.stripTrailingZeros().scale() > 0
+                        || numeric.signum() < 0 || numeric.compareTo(maximum) > 0) {
                     return "Xray " + section + "[" + entry + "].settings." + field
                             + "[" + item + "][" + index + "]." + name
                             + " must be a non-negative integer in range";
