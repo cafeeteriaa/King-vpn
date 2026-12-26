@@ -3733,6 +3733,35 @@ void main() {
       );
     });
 
+    test('rejects hostile JSON values and aggregate string budgets before encoding', () {
+      expect(
+        KingConfigTransformationProfile.validationErrors({
+          'extension': {1: 'non-string-key'},
+        }),
+        contains('profile contains a non-string JSON object key'),
+      );
+      expect(
+        KingConfigTransformationProfile.validationErrors({
+          'extension': Object(),
+        }),
+        contains('profile contains a non-JSON value'),
+      );
+      expect(
+        KingConfigTransformationProfile.validationErrors({
+          'extension': double.infinity,
+        }),
+        contains('profile contains a non-JSON value'),
+      );
+
+      final oversizedStrings = <String, dynamic>{
+        'extension': List<String>.filled(9, 'x' * (1024 * 1024)),
+      };
+      expect(
+        KingConfigTransformationProfile.validationErrors(oversizedStrings),
+        contains('profile exceeds the maximum aggregate string size'),
+      );
+    });
+
     test('rejects profiles whose serialized representation exceeds the safety bound', () {
       final chunk = List<String>.filled(1024, 'a').join();
       final oversized = <String, dynamic>{
