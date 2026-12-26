@@ -125,6 +125,19 @@ public final class KingXrayPolicyCheck {
         check(!p3.start(SESSION, 17), "P3 retry is still refused while UNCERTAIN");
         check("UNCERTAIN".equals(p3.lifecycleState()), "P3 UNCERTAIN persists until fresh evidence");
 
+        // ---- Xray routing metadata must not publish an unusable empty ruleTag ----
+        check(KingXrayConfigPreflight.validate(
+                "{\\"routing\\":{\\"rules\\":[{\\"ruleTag\\":\\"route-main\\"}]}}").isEmpty(),
+                "non-empty routing ruleTag remains accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"routing\\":{\\"rules\\":[{\\"ruleTag\\":\\"   \\"}]}}")
+                        .contains("ruleTag must be a non-empty string"),
+                "blank routing ruleTag is rejected before JNI");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"routing\\":{\\"rules\\":[{\\"ruleTag\\":17}]}}")
+                        .contains("ruleTag must be a non-empty string"),
+                "non-string routing ruleTag is rejected before JNI");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
