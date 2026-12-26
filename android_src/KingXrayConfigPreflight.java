@@ -686,6 +686,14 @@ public final class KingXrayConfigPreflight {
                 if (certificate.containsKey("certificate")
                         && !isStringList(certificate.get("certificate"))) {
                     return prefix + "certificates[" + i + "].certificate must be an array of strings";
+                }                if (certificate.get("certificate") instanceof List) {
+                    List<?> chain = (List<?>) certificate.get("certificate");
+                    for (int item = 0; item < chain.size(); item++) {
+                        if (((String) chain.get(item)).trim().isEmpty()) {
+                            return prefix + "certificates[" + i + "].certificate[" + item
+                                    + "] must not be empty";
+                        }
+                    }
                 }
                 for (String field : new String[] {"oneTimeLoading", "buildChain"}) {
                     if (certificate.containsKey(field) && !(certificate.get(field) instanceof Boolean)) {
@@ -744,6 +752,14 @@ public final class KingXrayConfigPreflight {
                     }
                     if (message.containsKey("path") && !isStringList(message.get("path"))) {
                         return prefix + "header." + messageName + ".path must be an array of strings";
+                    }                    if (message.get("path") instanceof List) {
+                        List<?> paths = (List<?>) message.get("path");
+                        for (int item = 0; item < paths.size(); item++) {
+                            if (((String) paths.get(item)).trim().isEmpty()) {
+                                return prefix + "header." + messageName + ".path[" + item
+                                        + "] must not be empty";
+                            }
+                        }
                     }
                     Object messageHeaders = message.get("headers");
                     if (message.containsKey("headers")) {

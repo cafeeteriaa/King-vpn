@@ -780,6 +780,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a blank TLS ALPN entry");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"alpn\":[\"h2\",\"http/1.1\"]}}}]}")),
                 "Xray preflight accepts populated TLS ALPN entries");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[{\"certificate\":[\"-----BEGIN CERTIFICATE-----\",\"  \" ]}]}}}]}").isEmpty(),
+                "Xray preflight rejects an empty certificate chain entry");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"http\",\"request\":{\"path\":[\"/\",\"  \" ]}}}}}]}").isEmpty(),
+                "Xray preflight rejects an empty TCP HTTP request path entry");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"type\":\"http\",\"request\":{\"path\":[\"/\",\"/index\"]}}}}}]}")),
+                "Xray preflight accepts populated TCP HTTP request paths");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
