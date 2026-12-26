@@ -265,8 +265,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         } catch (Throwable unavailable) {
             ticksPerSecond = -1L;
         }
-        latestResourceSnapshot = processTelemetry.sample(
+        processTelemetry.sample(
                 KingAndroidProcReader.INSTANCE, android.os.SystemClock.elapsedRealtime(), ticksPerSecond);
+        // Publish the current synchronized latest value, not this caller's possibly stale return.
+        latestResourceSnapshot = processTelemetry.latest();
     }
 
     /** Opens the encrypted Xray resource store; failures never enable plaintext persistence. */
