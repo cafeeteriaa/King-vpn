@@ -283,20 +283,16 @@ public final class KingLiveMeasurement {
             int code;
             try { code = Integer.parseInt(parts[1]); }
             catch (NumberFormatException e) { throw new IOException("malformed status code"); }
-            boolean chunked = false;
-            long contentLength = -1L;
+            List<String> responseHeaders = new java.util.ArrayList<>();
             for (int lines = 0; ; lines++) {
                 if (lines > MAX_HEADER_LINES) throw new IOException("too many response headers");
                 String header = readHeaderLine(in);
                 if (header.isEmpty()) break;
-                String lower = header.toLowerCase(java.util.Locale.ROOT);
-                if (lower.startsWith("transfer-encoding:") && lower.contains("chunked")) chunked = true;
-                if (lower.startsWith("content-length:")) {
-                    try { contentLength = Long.parseLong(header.substring(header.indexOf(':') + 1).trim()); }
-                    catch (NumberFormatException e) { throw new IOException("invalid content length"); }
-                    if (contentLength < 0L) throw new IOException("negative content length");
-                }
+                responseHeaders.add(header);
             }
+            ResponseFraming framing = parseResponseFraming(responseHeaders);
+            boolean chunked = framing.chunked;
+            long contentLength = framing.contentLength;
             headersNanos = System.nanoTime() - start;
             if (code >= 300 && code < 400) {
                 return finish(Status.PERMANENT_FAILURE, resourceId, runId, configKey, coreId, route, nowMs, start,
@@ -414,6 +410,60 @@ public final class KingLiveMeasurement {
     static String hostAuthority(String host) {
         if (host == null || host.isEmpty()) throw new IllegalArgumentException("host is required");
         return host.indexOf(':') >= 0 && !(host.startsWith("[") && host.endsWith("]")) ? "[" + host + "]" : host;
+    }
+
+    static final class ResponseFraming {
+        final boolean chunked;
+        final long contentLength;
+        ResponseFraming(boolean chunked, long contentLength) {
+            this.chunked = chunked;
+            this.contentLength = contentLength;
+        }
+    }
+
+    /** Strictly validates response framing to avoid ambiguous or unbounded HTTP body parsing. */
+    static ResponseFraming parseResponseFraming(List<String> headers) throws IOException {
+        boolean chunked = false;
+        boolean transferEncodingSeen = false;
+        boolean contentLengthSeen = false;
+        long contentLength = -1L;
+        if (headers == null) throw new IOException("missing response headers");
+        for (String line : headers) {
+            if (line == null || line.isEmpty() || line.charAt(0) == ' ' || line.charAt(0) == '\\t') {
+                throw new IOException("malformed or folded response header");
+            }
+            int colon = line.indexOf(':');
+            if (colon <= 0) throw new IOException("malformed response header");
+            String name = line.substring(0, colon);
+            for (int i = 0; i < name.length(); i++) {
+                char c = name.charAt(i);
+                boolean token = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')
+                        || (c >= 'a' && c <= 'z') || "!#$%&'*+-.^_`|~".indexOf(c) >= 0;
+                if (!token) throw new IOException("invalid response header name");
+            }
+            String value = line.substring(colon + 1).trim();
+            for (int i = 0; i < value.length(); i++) {
+                char c = value.charAt(i);
+                if ((c < 0x20 && c != '\\t') || c == 0x7f) throw new IOException("invalid response header value");
+            }
+            if ("content-length".equalsIgnoreCase(name)) {
+                if (contentLengthSeen || value.isEmpty()) throw new IOException("duplicate or empty content length");
+                contentLengthSeen = true;
+                for (int i = 0; i < value.length(); i++) {
+                    if (value.charAt(i) < '0' || value.charAt(i) > '9') throw new IOException("invalid content length");
+                }
+                try { contentLength = Long.parseLong(value); }
+                catch (NumberFormatException e) { throw new IOException("content length overflow"); }
+            } else if ("transfer-encoding".equalsIgnoreCase(name)) {
+                if (transferEncodingSeen || !"chunked".equalsIgnoreCase(value)) {
+                    throw new IOException("unsupported or duplicate transfer encoding");
+                }
+                transferEncodingSeen = true;
+                chunked = true;
+            }
+        }
+        if (chunked && contentLengthSeen) throw new IOException("ambiguous response framing");
+        return new ResponseFraming(chunked, contentLength);
     }
 
     /** One CRLF-terminated header line, bounded in length. EOF or an over-long line is an I/O failure. */

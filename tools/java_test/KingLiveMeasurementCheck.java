@@ -23,6 +23,17 @@ public final class KingLiveMeasurementCheck {
     private static final String UUID = "11111111-2222-3333-4444-555555555555";
     private static final int BODY = 512 * 1024;
 
+    private interface IoAction { void run() throws IOException; }
+
+    private static void expectIOException(IoAction action, String name) {
+        try {
+            action.run();
+            check(false, name);
+        } catch (IOException expected) {
+            check(true, name);
+        }
+    }
+
     private static void check(boolean cond, String name) {
         checks++;
         if (!cond) {
@@ -64,6 +75,28 @@ public final class KingLiveMeasurementCheck {
     }
 
     public static void main(String[] args) throws Exception {
+        check(!KingLiveMeasurement.parseResponseFraming(java.util.Arrays.asList("Content-Length: 12")).chunked,
+                "content-length response framing is accepted");
+        check(KingLiveMeasurement.parseResponseFraming(java.util.Arrays.asList("Transfer-Encoding: chunked")).chunked,
+                "chunked response framing is accepted");
+        check(KingLiveMeasurement.parseResponseFraming(java.util.Arrays.asList("X-Test: value")).contentLength == -1L,
+                "response without framing retains close-delimited semantics");
+        expectIOException(() -> KingLiveMeasurement.parseResponseFraming(
+                java.util.Arrays.asList("Content-Length: 12", "Content-Length: 12")),
+                "duplicate content-length is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseResponseFraming(
+                java.util.Arrays.asList("Transfer-Encoding: chunked", "Content-Length: 12")),
+                "transfer-encoding plus content-length is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseResponseFraming(
+                java.util.Arrays.asList("Transfer-Encoding: notchunked")),
+                "unsupported transfer-encoding is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseResponseFraming(
+                java.util.Arrays.asList(" Content-Length: 12")),
+                "obsolete folded header is rejected");
+        expectIOException(() -> KingLiveMeasurement.parseResponseFraming(
+                java.util.Arrays.asList("Content-Length: +12")),
+                "signed content-length is rejected");
+
         check(KingLiveMeasurement.containsHttpControl("/safe/path?x=1") == false,
                 "ordinary request target contains no HTTP controls");
         check(KingLiveMeasurement.containsHttpControl("/safe\r\nInjected: yes"),
