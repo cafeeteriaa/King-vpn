@@ -85,50 +85,54 @@ public final class KingSelectionOwner {
         if (payloadJson == null || payloadJson.isEmpty()) {
             return new IngestResult(0, 0, 0, new ArrayList<String>());
         }
-        Object parsed = KingJsonParser.parse(payloadJson);
-        if (!(parsed instanceof List)) throw new IllegalArgumentException("payload must be a json list");
-        List<?> items = (List<?>) parsed;
 
-        // Validate the complete document before mutating the registry. A second
-        // pass applies entries directly, avoiding four batch-sized staging lists.
-        for (Object item : items) {
-            validateIngestItem(item);
-        }
+        // First pass validates the complete JSON document without retaining a
+        // batch-sized object graph. No registry mutation occurs until this pass
+        // has accepted every entry and the parser has confirmed there is no tail.
+        KingJsonParser.visitArray(payloadJson, new java.util.function.Consumer<Object>() {
+            @Override public void accept(Object item) {
+                validateIngestItem(item);
+            }
+        });
 
-        int accepted = 0;
-        int merged = 0;
-        int rejected = 0;
-        List<String> reasons = new ArrayList<>();
-        for (Object item : items) {
-            Map<?, ?> entry = (Map<?, ?>) item;
-            String config = (String) entry.get("config");
-            Object core = entry.get("coreId");
-            String coreText = core instanceof String && !((String) core).trim().isEmpty()
-                    ? (String) core : defaultCore;
-            KingResourceRegistry.Kind kind = KingResourceRegistry.Kind.ONLINE;
-            Object kindValue = entry.get("sourceKind");
-            if (kindValue instanceof String) {
-                kind = KingResourceRegistry.Kind.valueOf(((String) kindValue).trim().toUpperCase(Locale.ROOT));
+        final int[] counts = new int[3]; // accepted, merged, rejected
+        final java.util.LinkedHashSet<String> reasons = new java.util.LinkedHashSet<>();
+        KingJsonParser.visitArray(payloadJson, new java.util.function.Consumer<Object>() {
+            @Override public void accept(Object item) {
+                Map<?, ?> entry = (Map<?, ?>) item;
+                String config = (String) entry.get("config");
+                Object core = entry.get("coreId");
+                String coreText = core instanceof String && !((String) core).trim().isEmpty()
+                        ? (String) core : defaultCore;
+                KingResourceRegistry.Kind kind = KingResourceRegistry.Kind.ONLINE;
+                Object kindValue = entry.get("sourceKind");
+                if (kindValue instanceof String) {
+                    kind = KingResourceRegistry.Kind.valueOf(
+                            ((String) kindValue).trim().toUpperCase(Locale.ROOT));
+                }
+                Object sourceValue = entry.get("sourceId");
+                String source = sourceValue == null ? "start-payload" : (String) sourceValue;
+                KingResourceRegistry.AddResult result =
+                        registry.add(config, coreText, kind, source, nowMs);
+                switch (result.status) {
+                    case ADDED:
+                        counts[0]++;
+                        break;
+                    case DUPLICATE_MERGED:
+                        counts[1]++;
+                        break;
+                    default:
+                        counts[2]++;
+                        String reason = result.status.name()
+                                + (result.issues.isEmpty() ? "" : ":" + result.issues.get(0));
+                        // Keep diagnostics bounded while retaining exact aggregate
+                        // accepted/merged/rejected counts for arbitrarily large batches.
+                        if (reasons.size() < 64) reasons.add(reason);
+                        break;
+                }
             }
-            Object sourceValue = entry.get("sourceId");
-            String source = sourceValue == null ? "start-payload" : (String) sourceValue;
-            KingResourceRegistry.AddResult result =
-                    registry.add(config, coreText, kind, source, nowMs);
-            switch (result.status) {
-                case ADDED:
-                    accepted++;
-                    break;
-                case DUPLICATE_MERGED:
-                    merged++;
-                    break;
-                default:
-                    rejected++;
-                    reasons.add(result.status.name()
-                            + (result.issues.isEmpty() ? "" : ":" + result.issues.get(0)));
-                    break;
-            }
-        }
-        return new IngestResult(accepted, merged, rejected, reasons);
+        });
+        return new IngestResult(counts[0], counts[1], counts[2], new ArrayList<String>(reasons));
     }
 
     private static void validateIngestItem(Object item) {
