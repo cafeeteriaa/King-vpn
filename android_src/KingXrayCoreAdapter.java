@@ -669,11 +669,19 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     /** Polls until the blocker is done and no native call is pending, or until the deadline. */
     private boolean awaitIdle(FutureTask<Boolean> blocker, long untilNanos) throws InterruptedException {
         while ((blocker != null && !blocker.isDone()) || pendingNative.get() > 0) {
-            long remaining = remainingMs(untilNanos);
-            if (remaining <= 0L) return false;
-            Thread.sleep(Math.min(5L, remaining));
+            long remainingNanos = untilNanos - System.nanoTime();
+            if (remainingNanos <= 0L) return false;
+            TimeUnit.NANOSECONDS.sleep(Math.min(
+                    TimeUnit.MILLISECONDS.toNanos(5L), remainingNanos));
         }
         return true;
+    }
+
+    /** Waits against the original monotonic deadline without millisecond rounding. */
+    private static boolean awaitUntil(FutureTask<Boolean> task, long deadlineNanos) throws Exception {
+        long remainingNanos = deadlineNanos - System.nanoTime();
+        if (remainingNanos <= 0L) throw new TimeoutException("native operation deadline elapsed");
+        return await(task, remainingNanos, TimeUnit.NANOSECONDS);
     }
 
     @Override
@@ -734,9 +742,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             }
             final boolean stillRunning;
             try {
-                long remaining = remainingMs(untilNanos);
-                if (remaining <= 0L) throw new TimeoutException("stop deadline elapsed before await");
-                stillRunning = await(stopping, remaining);
+                stillRunning = awaitUntil(stopping, untilNanos);
             } catch (TimeoutException timeout) {
                 incrementSaturated(stopTimeouts);
                 lastDiagnostic = "Xray stop deadline exceeded: native stop not verified";
