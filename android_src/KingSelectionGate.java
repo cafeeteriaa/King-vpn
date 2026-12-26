@@ -100,12 +100,15 @@ public final class KingSelectionGate {
             default:
                 return fallback("UNKNOWN_STATUS", legacyOrder);
         }
+        if (isCancelled(cancel)) return fallback("CANCELLED", legacyOrder);
         try {
             Map<String, KingCapabilityRanking.Entry> ev =
                     KingEvidenceEvaluator.toSelectionEvidence(evidence, nowMs, r.ordered);
+            if (isCancelled(cancel)) return fallback("CANCELLED", legacyOrder);
             List<KingFailoverPlanner.Candidate> eligible = new ArrayList<>(r.ordered.size());
             int removed = 0;
             for (KingFailoverPlanner.Candidate c : r.ordered) {
+                if (isCancelled(cancel)) return fallback("CANCELLED", legacyOrder);
                 KingCapabilityRanking.Entry en = ev.get(KingFailoverSelection.keyOf(c));
                 // Session 25 rule: no fresh measurement in this run means no VERIFIED. Such a candidate is removed.
                 if (en == null || !KingCapabilityRanking.isVerified(en.state)) {
@@ -114,10 +117,20 @@ public final class KingSelectionGate {
                 }
                 eligible.add(c);
             }
+            if (isCancelled(cancel)) return fallback("CANCELLED", legacyOrder);
             if (eligible.isEmpty()) return fallback("NO_ELIGIBLE", legacyOrder);
             return new Decision(Source.PIPELINE, "OK", Collections.unmodifiableList(eligible), removed);
         } catch (RuntimeException ex) {
             return fallback("EVIDENCE_ERROR", legacyOrder);
+        }
+    }
+
+    private static boolean isCancelled(KingSelectionPipeline.Cancellation cancel) {
+        if (cancel == null) return false;
+        try {
+            return cancel.isCancelled();
+        } catch (RuntimeException | AssertionError callbackFailure) {
+            return true;
         }
     }
 
