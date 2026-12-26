@@ -67,19 +67,29 @@ public final class KingProcessTelemetryCheck {
                 "clock regression must not rewind the last good CPU baseline");
         check(recovered.cpuIntervalMs == 2000L, "recovered CPU interval spans the retained baseline");
 
+        f.files.remove("/proc/self/stat"); // transient procfs read failure must not erase the last good baseline
+        KingProcessTelemetry.Snapshot missingTicks = telemetry.sample(f, 4000L, 100L);
+        check(missingTicks.cpuPercent == KingProcStats.INVALID, "missing CPU counter stays invalid");
+        check(missingTicks.cpuIntervalMs == KingProcStats.INVALID, "missing CPU counter has no valid interval");
+        f.files.put("/proc/self/stat", stat(420, 100));
+        KingProcessTelemetry.Snapshot afterMissing = telemetry.sample(f, 5000L, 100L);
+        check(Math.abs(afterMissing.cpuPercent - 85.0) < 0.0001,
+                "CPU sampling resumes across a missing read using the last valid baseline");
+        check(afterMissing.cpuIntervalMs == 2000L, "recovered sample reports the full retained-baseline interval");
+
         f.descriptors = new String[] {"0", "1", "2"};
         f.links.remove("/proc/self/fd/2"); // descriptor vanished between list and readlink
-        KingProcessTelemetry.Snapshot raced = telemetry.sample(f, 4000L, 100L);
+        KingProcessTelemetry.Snapshot raced = telemetry.sample(f, 6000L, 100L);
         check(raced.openFdCount == 2L, "vanished descriptor is skipped");
         check(raced.socketFdCount == 1L, "socket count survives descriptor race");
 
         f.descriptors = new String[] {"0", "not-a-fd"};
-        KingProcessTelemetry.Snapshot malformed = telemetry.sample(f, 5000L, 100L);
+        KingProcessTelemetry.Snapshot malformed = telemetry.sample(f, 7000L, 100L);
         check(malformed.openFdCount == KingProcStats.INVALID, "malformed FD listing is invalid");
         check(malformed.socketFdCount == KingProcStats.INVALID, "malformed FD listing invalidates socket count");
 
         f.descriptors = null;
-        KingProcessTelemetry.Snapshot unavailable = telemetry.sample(f, 6000L, 100L);
+        KingProcessTelemetry.Snapshot unavailable = telemetry.sample(f, 8000L, 100L);
         check(unavailable.openFdCount == KingProcStats.INVALID, "unavailable FD listing is invalid");
         check(telemetry.latest() == unavailable, "latest snapshot is published atomically");
 
