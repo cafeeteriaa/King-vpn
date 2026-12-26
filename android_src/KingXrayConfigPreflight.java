@@ -308,6 +308,16 @@ public final class KingXrayConfigPreflight {
                         }
                     }
                 }
+            } else if ("log".equals(section)) {
+                Map<?, ?> log = (Map<?, ?>) value;
+                for (String field : new String[] {"access", "error", "loglevel"}) {
+                    if (log.containsKey(field) && !(log.get(field) instanceof String)) {
+                        return "Xray log." + field + " must be a string";
+                    }
+                }
+                if (log.containsKey("dnsLog") && !(log.get("dnsLog") instanceof Boolean)) {
+                    return "Xray log.dnsLog must be a boolean";
+                }
             } else if ("api".equals(section)) {
                 Map<?, ?> api = (Map<?, ?>) value;
                 if (api.containsKey("tag") && !(api.get("tag") instanceof String)) {
