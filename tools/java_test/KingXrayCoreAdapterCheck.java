@@ -74,6 +74,16 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-object root");
         check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":{}}").isEmpty(),
                 "Xray preflight rejects an invalid outbounds section shape");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[null]}").isEmpty(),
+                "Xray preflight rejects a null outbound entry");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":[]}]}").isEmpty(),
+                "Xray preflight rejects non-object outbound settings");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"\"}]}").isEmpty(),
+                "Xray preflight rejects an empty outbound protocol");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[false]}}").isEmpty(),
+                "Xray preflight rejects a non-object routing rule");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"freedom\",\"tag\":\"direct\",\"settings\":{}}],\"futureExtension\":{\"enabled\":true}}")),
+                "Xray preflight preserves valid entries and unknown extension fields");
         check(!KingXrayConfigPreflight.validate("{bad json}").isEmpty(),
                 "Xray preflight rejects malformed JSON");
         check(!adapter.start(new KingCoreSession("xray", "{bad json}", "r", "h", "1"), 4),

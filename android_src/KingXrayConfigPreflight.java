@@ -36,6 +36,42 @@ public final class KingXrayConfigPreflight {
                     && !(value instanceof Map)) {
                 return "Xray section " + section + " must be an object";
             }
+            if ("inbounds".equals(section) || "outbounds".equals(section)) {
+                List<?> entries = (List<?>) value;
+                for (int i = 0; i < entries.size(); i++) {
+                    if (!(entries.get(i) instanceof Map)) {
+                        return "Xray " + section + "[" + i + "] must be an object";
+                    }
+                    Map<?, ?> entry = (Map<?, ?>) entries.get(i);
+                    Object protocol = entry.get("protocol");
+                    if (!(protocol instanceof String) || ((String) protocol).trim().isEmpty()) {
+                        return "Xray " + section + "[" + i + "].protocol must be a non-empty string";
+                    }
+                    if (entry.containsKey("settings") && !(entry.get("settings") instanceof Map)) {
+                        return "Xray " + section + "[" + i + "].settings must be an object";
+                    }
+                    if (entry.containsKey("streamSettings")
+                            && !(entry.get("streamSettings") instanceof Map)) {
+                        return "Xray " + section + "[" + i + "].streamSettings must be an object";
+                    }
+                    if (entry.containsKey("tag")
+                            && (!(entry.get("tag") instanceof String)
+                                || ((String) entry.get("tag")).trim().isEmpty())) {
+                        return "Xray " + section + "[" + i + "].tag must be a non-empty string";
+                    }
+                }
+            } else if ("routing".equals(section)) {
+                Object rules = ((Map<?, ?>) value).get("rules");
+                if (rules != null) {
+                    if (!(rules instanceof List)) return "Xray routing.rules must be an array";
+                    List<?> entries = (List<?>) rules;
+                    for (int i = 0; i < entries.size(); i++) {
+                        if (!(entries.get(i) instanceof Map)) {
+                            return "Xray routing.rules[" + i + "] must be an object";
+                        }
+                    }
+                }
+            }
         }
         return "";
     }
