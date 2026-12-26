@@ -3251,15 +3251,16 @@ class KingConfigTransformationProfile {
     const maximumDepth = 64;
     const maximumNodes = 100000;
     const maximumStringCharacters = 8 * 1024 * 1024;
-    final pending = <({Object? value, int depth})>[(value: root, depth: 0)];
+    final pendingValues = <Object?>[root];
+    final pendingDepths = <int>[0];
     var nodes = 0;
     var stringCharacters = 0;
-    while (pending.isNotEmpty) {
-      final current = pending.removeLast();
+    while (pendingValues.isNotEmpty) {
+      final item = pendingValues.removeLast();
+      final depth = pendingDepths.removeLast();
       nodes++;
       if (nodes > maximumNodes) return 'profile exceeds the maximum JSON node count';
-      if (current.depth > maximumDepth) return 'profile exceeds the maximum JSON nesting depth';
-      final item = current.value;
+      if (depth > maximumDepth) return 'profile exceeds the maximum JSON nesting depth';
       if (item is String) {
         stringCharacters += item.length;
         if (stringCharacters > maximumStringCharacters) {
@@ -3273,11 +3274,13 @@ class KingConfigTransformationProfile {
           if (stringCharacters > maximumStringCharacters) {
             return 'profile exceeds the maximum aggregate string size';
           }
-          pending.add((value: entry.value, depth: current.depth + 1));
+          pendingValues.add(entry.value);
+          pendingDepths.add(depth + 1);
         }
       } else if (item is List) {
         for (final child in item) {
-          pending.add((value: child, depth: current.depth + 1));
+          pendingValues.add(child);
+          pendingDepths.add(depth + 1);
         }
       } else if (item == null || item is bool || item is int ||
           item is double && item.isFinite) {
