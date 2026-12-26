@@ -245,6 +245,24 @@ public final class KingXrayConfigPreflight {
                         }
                     }
                 }
+            } else if ("api".equals(section)) {
+                Map<?, ?> api = (Map<?, ?>) value;
+                if (api.containsKey("tag")
+                        && (!(api.get("tag") instanceof String)
+                            || ((String) api.get("tag")).trim().isEmpty())) {
+                    return "Xray api.tag must be a non-empty string";
+                }
+                if (api.containsKey("services")) {
+                    if (!isStringList(api.get("services"))) {
+                        return "Xray api.services must be an array of strings";
+                    }
+                    List<?> services = (List<?>) api.get("services");
+                    for (int service = 0; service < services.size(); service++) {
+                        if (((String) services.get(service)).trim().isEmpty()) {
+                            return "Xray api.services[" + service + "] must not be empty";
+                        }
+                    }
+                }
             } else if ("routing".equals(section)) {
                 Map<?, ?> routing = (Map<?, ?>) value;
                 for (String field : new String[] {"domainStrategy", "domainMatcher"}) {
