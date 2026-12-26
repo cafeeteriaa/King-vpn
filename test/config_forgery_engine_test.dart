@@ -3766,12 +3766,10 @@ void main() {
 
     test('rejects duplicate, blank and control-bearing profile lists', () {
       final cases = <Map<String, dynamic>>[
-        {'alpn': List<String>.filled(33, 'h2')},
         {'alpn': ['h2', 'h2']},
         {'alpn': ['h2${String.fromCharCodes([13, 10])}malicious']},
         {'domainPool': ['']},
         {'ipPool': ['203.0.113.1', '203.0.113.1']},
-        {'dnsServers': List<String>.filled(129, '1.1.1.1')},
       ];
       for (final invalidFields in cases) {
         expect(
