@@ -99,6 +99,11 @@ public final class KingSelectionOwnerCheck {
         String badSecond = "[" + entry(valid, "ok", "xray") + ",{\"remark\":\"no config\"}]";
         expectIae(() -> o0.ingest(badSecond, "xray", NOW), "entry without config");
         check(o0.registry().revision() == rev0, "a bad later entry does not register the good earlier one");
+        expectIae(() -> o0.ingest("[" + entry(valid, "ok", "xray")
+                + ",{\"config\":\"valid\",\"sourceKind\":\"NOT_A_KIND\"}]", "xray", NOW),
+                "invalid later provenance");
+        check(o0.registry().revision() == rev0,
+                "invalid later provenance leaves registry unchanged");
         StringBuilder many = new StringBuilder("[");
         for (int i = 0; i < 96; i++) {
             if (i > 0) many.append(',');

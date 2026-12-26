@@ -3438,14 +3438,6 @@ class KingConfigTransformationProfile {
     final budgetViolation = _jsonBudgetViolation(value);
     if (budgetViolation != null) {
       errors.add(budgetViolation);
-    } else {
-      try {
-        // Encode once to validate JSON representability. No fixed serialized
-        // character ceiling is imposed on valid owner-provided profiles.
-        jsonEncode(value);
-      } catch (_) {
-        errors.add('profile contains a non-JSON value');
-      }
     }
     return List<String>.unmodifiable(errors);
   }

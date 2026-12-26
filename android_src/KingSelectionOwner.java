@@ -85,58 +85,36 @@ public final class KingSelectionOwner {
         if (payloadJson == null || payloadJson.isEmpty()) {
             return new IngestResult(0, 0, 0, new ArrayList<String>());
         }
-        Object parsed = KingJsonParser.parse(payloadJson); // throws IllegalArgumentException: nothing changed yet
+        Object parsed = KingJsonParser.parse(payloadJson);
         if (!(parsed instanceof List)) throw new IllegalArgumentException("payload must be a json list");
         List<?> items = (List<?>) parsed;
-        List<String> configs = new ArrayList<>(items.size());
-        List<String> cores = new ArrayList<>(items.size());
-        List<KingResourceRegistry.Kind> kinds = new ArrayList<>(items.size());
-        List<String> sources = new ArrayList<>(items.size());
-        for (Object o : items) {
-            if (!(o instanceof Map)) throw new IllegalArgumentException("payload entry must be an object");
-            Map<?, ?> m = (Map<?, ?>) o;
-            Object cfg = m.get("config");
-            if (!(cfg instanceof String) || ((String) cfg).isEmpty()) {
-                throw new IllegalArgumentException("payload entry without config");
-            }
-            Object core = m.get("coreId");
-            String coreText = core instanceof String && !((String) core).trim().isEmpty()
-                    ? (String) core : defaultCore;
 
-            // Provenance is optional for legacy payloads, but when supplied it is preserved
-            // exactly as a validated registry kind/source pair; never silently relabel imports ONLINE.
-            Object kindValue = m.get("sourceKind");
-            KingResourceRegistry.Kind kind = KingResourceRegistry.Kind.ONLINE;
-            if (kindValue != null) {
-                if (!(kindValue instanceof String) || ((String) kindValue).trim().isEmpty()) {
-                    throw new IllegalArgumentException("invalid sourceKind");
-                }
-                try {
-                    kind = KingResourceRegistry.Kind.valueOf(((String) kindValue).trim().toUpperCase(Locale.ROOT));
-                } catch (IllegalArgumentException unknownKind) {
-                    throw new IllegalArgumentException("unknown sourceKind");
-                }
-            }
-            Object sourceValue = m.get("sourceId");
-            String source = sourceValue == null ? "start-payload" : (sourceValue instanceof String
-                    ? (String) sourceValue : null);
-            if (source == null || source.getBytes(StandardCharsets.UTF_8).length > 4096) {
-                throw new IllegalArgumentException("invalid sourceId");
-            }
-            configs.add((String) cfg);
-            cores.add(coreText);
-            kinds.add(kind);
-            sources.add(source);
+        // Validate the complete document before mutating the registry. A second
+        // pass applies entries directly, avoiding four batch-sized staging lists.
+        for (Object item : items) {
+            validateIngestItem(item);
         }
 
         int accepted = 0;
         int merged = 0;
         int rejected = 0;
         List<String> reasons = new ArrayList<>();
-        for (int i = 0; i < configs.size(); i++) {
-            KingResourceRegistry.AddResult r =
-                    registry.add(configs.get(i), cores.get(i), kinds.get(i), sources.get(i), nowMs);
-            switch (r.status) {
+        for (Object item : items) {
+            Map<?, ?> entry = (Map<?, ?>) item;
+            String config = (String) entry.get("config");
+            Object core = entry.get("coreId");
+            String coreText = core instanceof String && !((String) core).trim().isEmpty()
+                    ? (String) core : defaultCore;
+            KingResourceRegistry.Kind kind = KingResourceRegistry.Kind.ONLINE;
+            Object kindValue = entry.get("sourceKind");
+            if (kindValue instanceof String) {
+                kind = KingResourceRegistry.Kind.valueOf(((String) kindValue).trim().toUpperCase(Locale.ROOT));
+            }
+            Object sourceValue = entry.get("sourceId");
+            String source = sourceValue == null ? "start-payload" : (String) sourceValue;
+            KingResourceRegistry.AddResult result =
+                    registry.add(config, coreText, kind, source, nowMs);
+            switch (result.status) {
                 case ADDED:
                     accepted++;
                     break;
@@ -145,11 +123,44 @@ public final class KingSelectionOwner {
                     break;
                 default:
                     rejected++;
-                    reasons.add(r.status.name() + (r.issues.isEmpty() ? "" : ":" + r.issues.get(0)));
+                    reasons.add(result.status.name()
+                            + (result.issues.isEmpty() ? "" : ":" + result.issues.get(0)));
                     break;
             }
         }
         return new IngestResult(accepted, merged, rejected, reasons);
+    }
+
+    private static void validateIngestItem(Object item) {
+        if (!(item instanceof Map)) {
+            throw new IllegalArgumentException("payload entry must be an object");
+        }
+        Map<?, ?> entry = (Map<?, ?>) item;
+        Object config = entry.get("config");
+        if (!(config instanceof String) || ((String) config).isEmpty()) {
+            throw new IllegalArgumentException("payload entry without config");
+        }
+        Object core = entry.get("coreId");
+        if (core != null && !(core instanceof String)) {
+            throw new IllegalArgumentException("invalid coreId");
+        }
+        Object kindValue = entry.get("sourceKind");
+        if (kindValue != null) {
+            if (!(kindValue instanceof String) || ((String) kindValue).trim().isEmpty()) {
+                throw new IllegalArgumentException("invalid sourceKind");
+            }
+            try {
+                KingResourceRegistry.Kind.valueOf(((String) kindValue).trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException unknownKind) {
+                throw new IllegalArgumentException("unknown sourceKind");
+            }
+        }
+        Object sourceValue = entry.get("sourceId");
+        String source = sourceValue == null ? "start-payload"
+                : (sourceValue instanceof String ? (String) sourceValue : null);
+        if (source == null || source.getBytes(StandardCharsets.UTF_8).length > 4096) {
+            throw new IllegalArgumentException("invalid sourceId");
+        }
     }
 
     /**
