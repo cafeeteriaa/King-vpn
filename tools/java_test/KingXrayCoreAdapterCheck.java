@@ -879,6 +879,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects blank SOCKS account usernames");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":\"king-user\",\"pass\":\"secret\"}]}}]}")),
                 "Xray preflight accepts populated SOCKS account credentials");
+        check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"trojan\",\"settings\":{\"clients\":[{\"password\":\"  \"}]}}]}").isEmpty(),
+                "Xray preflight rejects blank Trojan client passwords");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"example.com\",\"port\":443,\"users\":[{\"id\":\"  \"}]}]}}]}").isEmpty(),
+                "Xray preflight rejects blank VMess client identifiers in outbound peers");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":0}]}}]}").isEmpty(),
                 "Xray preflight rejects endpoint port zero");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":1}]}}]}")),
