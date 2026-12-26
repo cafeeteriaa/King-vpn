@@ -1570,6 +1570,19 @@ class KingConfigProfileTransformationEngine {
     Map<String, dynamic> fullProfile, {
     String? outboundTag,
   }) {
+    final profileErrors =
+        KingConfigTransformationProfile.validationErrors(fullProfile);
+    if (profileErrors.isNotEmpty) {
+      final unchanged = clone(source);
+      unchanged['kingConfigTransformationReport'] = <String, dynamic>{
+        'Full Configuration Composition': <String, String>{
+          'status': invalid,
+          'detail': 'Profile schema validation failed: ${profileErrors.join('; ')}',
+        },
+        'Config Forgery Engine': <String, String>{'status': invalid},
+      };
+      return unchanged;
+    }
     final profile = KingConfigTransformationProfile.fromJson(fullProfile);
     return apply(source, profile, outboundTag: outboundTag);
   }
@@ -3230,6 +3243,84 @@ class KingConfigTransformationProfile {
 
   static Map<String, dynamic> _object(Object? value) =>
       value is Map ? _cloneJsonMap(value) : <String, dynamic>{};
+
+  /// Strictly validates persisted JSON before the permissive compatibility
+  /// decoder can normalize values. Invalid known fields are rejected atomically;
+  /// unknown JSON extension fields remain forward-compatible.
+  static List<String> validationErrors(Map value) {
+    final errors = <String>[];
+    void checkString(String key) {
+      if (value[key] != null && value[key] is! String) {
+        errors.add('$key must be a string');
+      }
+    }
+    void checkList(String key) {
+      final raw = value[key];
+      if (raw != null && (raw is! List || raw.any((item) => item is! String))) {
+        errors.add('$key must be a list of strings');
+      }
+    }
+    void checkMap(String key) {
+      if (value[key] != null && value[key] is! Map) {
+        errors.add('$key must be an object');
+      }
+    }
+    for (final key in const <String>[
+      'endpointAddress', 'selectedIp', 'host', 'sni', 'fingerprint',
+      'echConfigList', 'wsPath', 'cdnEndpointAddress', 'fragmentLength',
+      'fragmentInterval', 'fragmentPackets', 'transportProfile',
+      'protocolProfile', 'trafficProfile', 'dnsQueryStrategy', 'sniMode',
+      'tcpcongestion', 'ipRangeCursor',
+    ]) {
+      checkString(key);
+    }
+    for (final key in const <String>[
+      'ipPool', 'ipRanges', 'domainPool', 'alpn', 'dnsServers',
+    ]) {
+      checkList(key);
+    }
+    for (final key in const <String>[
+      'tlsParameters', 'realityParameters', 'transportSettings', 'headers',
+      'rootSections', 'outboundComponents',
+    ]) {
+      checkMap(key);
+    }
+    for (final key in const <String>[
+      'packetSegmentation', 'tcpFastOpen', 'tcpMptcp', 'replaceDnsServers',
+    ]) {
+      if (value[key] != null && value[key] is! bool) {
+        errors.add('$key must be a boolean');
+      }
+    }
+    for (final key in const <String>[
+      'endpointPort', 'cdnEndpointPort', 'ipRangeOffset', 'ipRangeLimit',
+      'tcpMaxSeg', 'tcpKeepAliveInterval', 'tcpKeepAliveIdle',
+      'tcpUserTimeout', 'tcpWindowClamp',
+    ]) {
+      final raw = value[key];
+      if (raw == null) continue;
+      if (raw is! int && (raw is! String || int.tryParse(raw) == null)) {
+        errors.add('$key must be an integer or an integer string');
+      }
+    }
+    final rawHeaders = value['headers'];
+    if (rawHeaders is Map && rawHeaders.entries.any(
+      (entry) => entry.key is! String || entry.value is! String,
+    )) {
+      errors.add('headers must contain string names and values');
+    }
+    final additions = value['outboundAdditions'];
+    if (additions != null &&
+        (additions is! List || additions.any((item) => item is! Map))) {
+      errors.add('outboundAdditions must be a list of objects');
+    }
+    try {
+      jsonEncode(value);
+    } catch (_) {
+      errors.add('profile contains a non-JSON value');
+    }
+    return List<String>.unmodifiable(errors);
+  }
 
   factory KingConfigTransformationProfile.fromJson(Map value) {
     const knownProfileKeys = <String>{

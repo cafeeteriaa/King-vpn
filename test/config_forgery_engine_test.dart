@@ -3663,5 +3663,36 @@ void main() {
       );
     });
 
+    test('rejects malformed persisted profile fields atomically before coercion', () {
+      final source = sampleTlsConfig();
+      final original = jsonDecode(jsonEncode(source));
+      final invalidProfiles = <Map<String, dynamic>>[
+        {'ipPool': ['192.0.2.1', 42]},
+        {'tlsParameters': 'not-an-object'},
+        {'replaceDnsServers': 'true'},
+        {'headers': {'Host': 7}},
+        {'outboundAdditions': ['not-an-object']},
+        {'endpointPort': '443/tcp'},
+      ];
+      for (final profile in invalidProfiles) {
+        final result = KingConfigProfileTransformationEngine.applyFullProfile(
+          source, profile,
+        );
+        expect(result['outbounds'], original['outbounds']);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+      }
+      expect(source, equals(original));
+      expect(
+        KingConfigTransformationProfile.validationErrors(
+          {'ipPool': ['192.0.2.1', 42]},
+        ),
+        contains('ipPool must be a list of strings'),
+      );
+    });
+
   });
 }
