@@ -796,6 +796,14 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a blank transport security mode");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"grpc\",\"security\":\"reality\"}}]}")),
                 "Xray preflight accepts populated transport network and security modes");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"serverName\":\"  \"}}}]}").isEmpty(),
+                "Xray preflight rejects a blank TLS server name");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"publicKey\":\"  \"}}}]}").isEmpty(),
+                "Xray preflight rejects a blank Reality public key");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"wsSettings\":{\"path\":\"  \"}}}]}").isEmpty(),
+                "Xray preflight rejects a blank WebSocket path");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"wsSettings\":{\"path\":\"/tunnel\"}}}]}")),
+                "Xray preflight accepts a populated WebSocket path");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

@@ -642,6 +642,27 @@ public final class KingXrayConfigPreflight {
                 return prefix + field + " must be a string";
             }
         }
+        String[] requiredTextFields = new String[0];
+        if ("tlsSettings".equals(name)) {
+            requiredTextFields = new String[] {"serverName"};
+        } else if ("realitySettings".equals(name)) {
+            requiredTextFields = new String[] {"serverName", "fingerprint", "publicKey", "dest"};
+        } else if ("wsSettings".equals(name) || "httpupgradeSettings".equals(name)
+                || "splithttpSettings".equals(name) || "xhttpSettings".equals(name)
+                || "dsSettings".equals(name)) {
+            requiredTextFields = new String[] {"path"};
+        } else if ("grpcSettings".equals(name)) {
+            requiredTextFields = new String[] {"serviceName"};
+        } else if ("tcpSettings".equals(name)) {
+            // Header fields are validated in their own nested structure.
+        }
+        for (String field : requiredTextFields) {
+            Object value = option.get(field);
+            if (option.containsKey(field) && (!(value instanceof String)
+                    || ((String) value).trim().isEmpty())) {
+                return prefix + field + " must be a non-empty string";
+            }
+        }
         for (String field : listFields) {
             if (option.containsKey(field) && !isStringList(option.get(field))) {
                 return prefix + field + " must be an array of strings";
@@ -686,7 +707,8 @@ public final class KingXrayConfigPreflight {
                 if (certificate.containsKey("certificate")
                         && !isStringList(certificate.get("certificate"))) {
                     return prefix + "certificates[" + i + "].certificate must be an array of strings";
-                }                if (certificate.get("certificate") instanceof List) {
+                }
+                if (certificate.get("certificate") instanceof List) {
                     List<?> chain = (List<?>) certificate.get("certificate");
                     for (int item = 0; item < chain.size(); item++) {
                         if (((String) chain.get(item)).trim().isEmpty()) {
