@@ -3694,24 +3694,16 @@ void main() {
       );
     });
 
-    test('bounds nested object and outbound addition collections', () {
-      final oversized = <String, dynamic>{
+    test('accepts large nested object and outbound addition collections', () {
+      final expanded = <String, dynamic>{
         'headers': <String, String>{
-          for (var index = 0; index < 257; index++) 'X-Test-$index': 'v',
+          for (var index = 0; index < 300; index++) 'X-Test-$index': 'v',
         },
         'outboundAdditions': List<Map<String, dynamic>>.generate(
-          1025, (index) => <String, dynamic>{'tag': 'out-$index'},
+          1100, (index) => <String, dynamic>{'tag': 'out-$index'},
         ),
       };
-      final errors = KingConfigTransformationProfile.validationErrors(oversized);
-      expect(
-        errors.any((error) => error.contains('headers exceeds the maximum')),
-        isTrue,
-      );
-      expect(
-        errors.any((error) => error.contains('outboundAdditions exceeds the maximum')),
-        isTrue,
-      );
+      expect(KingConfigTransformationProfile.validationErrors(expanded), isEmpty);
     });
 
     test('bounds JSON nesting and aggregate traversal before serialization', () {
@@ -3724,13 +3716,10 @@ void main() {
         contains('profile exceeds the maximum JSON nesting depth'),
       );
 
-      final oversizedTree = <String, dynamic>{
-        'extension': List<int>.generate(100001, (index) => index),
+      final expandedTree = <String, dynamic>{
+        'extension': List<int>.generate(110000, (index) => index),
       };
-      expect(
-        KingConfigTransformationProfile.validationErrors(oversizedTree),
-        contains('profile exceeds the maximum JSON node count'),
-      );
+      expect(KingConfigTransformationProfile.validationErrors(expandedTree), isEmpty);
     });
 
     test('rejects hostile JSON values and aggregate string budgets before encoding', () {
@@ -3753,37 +3742,29 @@ void main() {
         contains('profile contains a non-JSON value'),
       );
 
-      final oversizedStrings = <String, dynamic>{
+      final expandedStrings = <String, dynamic>{
         'extension': List<String>.filled(9, 'x' * (1024 * 1024)),
       };
-      expect(
-        KingConfigTransformationProfile.validationErrors(oversizedStrings),
-        contains('profile exceeds the maximum aggregate string size'),
-      );
+      expect(KingConfigTransformationProfile.validationErrors(expandedStrings), isEmpty);
     });
 
-    test('rejects profiles whose serialized representation exceeds the safety bound', () {
+    test('accepts profile serialization beyond the former fixed ceiling', () {
       final chunk = List<String>.filled(1024, 'a').join();
-      final oversized = <String, dynamic>{
+      final expanded = <String, dynamic>{
         'host': List<String>.filled(8193, chunk).join(),
       };
-      final errors = KingConfigTransformationProfile.validationErrors(oversized);
-      expect(
-        errors.any((error) => error.contains('maximum serialized size')),
-        isTrue,
-      );
+      expect(KingConfigTransformationProfile.validationErrors(expanded), isEmpty);
     });
 
-    test('bounds list validation before scanning oversized persisted values', () {
-      final oversized = <String, dynamic>{
-        'ipPool': List<dynamic>.generate(2049, (index) => index),
+    test('validates all entries in large profile lists without a count cap', () {
+      final expanded = <String, dynamic>{
+        'ipPool': List<String>.generate(2100, (index) => '192.0.2.${(index % 254) + 1}'),
       };
-      final errors = KingConfigTransformationProfile.validationErrors(oversized);
-      expect(errors.any((error) => error.contains('ipPool exceeds the maximum')), isTrue);
-      expect(errors, isNot(contains('ipPool must be a list of strings')));
+      final errors = KingConfigTransformationProfile.validationErrors(expanded);
+      expect(errors, isEmpty);
     });
 
-    test('rejects oversized, duplicate, blank and control-bearing profile lists', () {
+    test('rejects duplicate, blank and control-bearing profile lists', () {
       final cases = <Map<String, dynamic>>[
         {'alpn': List<String>.filled(33, 'h2')},
         {'alpn': ['h2', 'h2']},

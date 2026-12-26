@@ -3244,55 +3244,35 @@ class KingConfigTransformationProfile {
   static Map<String, dynamic> _object(Object? value) =>
       value is Map ? _cloneJsonMap(value) : <String, dynamic>{};
 
-  /// Walks persisted JSON iteratively before encoding it. This bounds depth,
-  /// aggregate nodes and string data without recursive stack growth or creating
-  /// a second, potentially enormous encoded copy of hostile input.
+  /// Walks persisted JSON iteratively before encoding it. Structural depth is
+  /// bounded because the profile clone/codec use recursive JSON structures;
+  /// collection cardinality and aggregate text size are not feature limits.
+  /// Invalid object keys and non-JSON values are still rejected.
   static String? _jsonBudgetViolation(Object? root) {
     const maximumDepth = 64;
-    const maximumNodes = 100000;
-    const maximumStringCharacters = 8 * 1024 * 1024;
     final pendingValues = <Object?>[root];
     final pendingDepths = <int>[0];
-    var nodes = 0;
-    var scheduledNodes = 1;
-    var stringCharacters = 0;
     while (pendingValues.isNotEmpty) {
       final item = pendingValues.removeLast();
       final depth = pendingDepths.removeLast();
-      nodes++;
-      if (nodes > maximumNodes) return 'profile exceeds the maximum JSON node count';
-      if (depth > maximumDepth) return 'profile exceeds the maximum JSON nesting depth';
-      if (item is String) {
-        stringCharacters += item.length;
-        if (stringCharacters > maximumStringCharacters) {
-          return 'profile exceeds the maximum aggregate string size';
-        }
-      } else if (item is Map) {
+      if (depth > maximumDepth) {
+        return 'profile exceeds the maximum JSON nesting depth';
+      }
+      if (item is Map) {
         for (final entry in item.entries) {
-          if (entry.key is! String) return 'profile contains a non-string JSON object key';
-          final key = entry.key as String;
-          stringCharacters += key.length;
-          if (stringCharacters > maximumStringCharacters) {
-            return 'profile exceeds the maximum aggregate string size';
+          if (entry.key is! String) {
+            return 'profile contains a non-string JSON object key';
           }
-          if (scheduledNodes >= maximumNodes) {
-            return 'profile exceeds the maximum JSON node count';
-          }
-          scheduledNodes++;
           pendingValues.add(entry.value);
           pendingDepths.add(depth + 1);
         }
       } else if (item is List) {
         for (final child in item) {
-          if (scheduledNodes >= maximumNodes) {
-            return 'profile exceeds the maximum JSON node count';
-          }
-          scheduledNodes++;
           pendingValues.add(child);
           pendingDepths.add(depth + 1);
         }
       } else if (item == null || item is bool || item is int ||
-          item is double && item.isFinite) {
+          item is double && item.isFinite || item is String) {
         // JSON scalar.
       } else {
         return 'profile contains a non-JSON value';
@@ -3306,13 +3286,9 @@ class KingConfigTransformationProfile {
   /// unknown JSON extension fields remain forward-compatible.
   static List<String> validationErrors(Map value) {
     final errors = <String>[];
-    const boundedStringLists = <String, int>{
-      'ipPool': 2048,
-      'ipRanges': 2048,
-      'domainPool': 4096,
-      'alpn': 32,
-      'dnsServers': 128,
-    };
+    const profileStringLists = <String>[
+      'ipPool', 'ipRanges', 'domainPool', 'alpn', 'dnsServers',
+    ];
     void checkString(String key) {
       if (value[key] != null && value[key] is! String) {
         errors.add('$key must be a string');
@@ -3325,10 +3301,6 @@ class KingConfigTransformationProfile {
         errors.add('$key must be a list of strings');
         return;
       }
-      // Avoid traversing an attacker-controlled oversized persisted list;
-      // the bounded-list validation below emits the precise size violation.
-      final maximum = boundedStringLists[key];
-      if (maximum != null && raw.length > maximum) return;
       if (raw.any((item) => item is! String)) {
         errors.add('$key must be a list of strings');
       }
@@ -3352,15 +3324,12 @@ class KingConfigTransformationProfile {
     ]) {
       checkList(key);
     }
-    // Persisted profile lists are untrusted input. Bound their size before
-    // decoding/coercion and reject malformed members before any mutation.
-    for (final entry in boundedStringLists.entries) {
-      final raw = value[entry.key];
+    // Validate every supplied list entry. There is no arbitrary feature
+    // cardinality cap; protocol-specific syntax and control-character checks
+    // remain enforced for each value.
+    for (final key in profileStringLists) {
+      final raw = value[key];
       if (raw is! List) continue;
-      if (raw.length > entry.value) {
-        errors.add('${entry.key} exceeds the maximum of ${entry.value} entries');
-        continue;
-      }
       final seen = <String>{};
       for (var index = 0; index < raw.length; index++) {
         final item = raw[index];
@@ -3368,14 +3337,18 @@ class KingConfigTransformationProfile {
         final normalized = item.trim();
         if (normalized.isEmpty ||
             normalized.codeUnits.any((unit) => unit == 0 || unit == 10 || unit == 13)) {
-          errors.add('${entry.key}[$index] is empty or contains a forbidden control character');
+          errors.add('$key[$index] is empty or contains a forbidden control character');
           continue;
         }
-        if (normalized.length > 4096) {
-          errors.add('${entry.key}[$index] exceeds 4096 characters');
+        if (key == 'alpn' &&
+            !RegExp(r'^[A-Za-z0-9._/-]{1,255}$').hasMatch(normalized)) {
+          errors.add('$key[$index] is not a valid ALPN identifier');
         }
-        if (entry.key == 'alpn' &&
-            !RegExp(r'^[A-Za-z0-9._/-]{1,255}
+        if (!seen.add(normalized)) {
+          errors.add('$key[$index] duplicates an earlier value');
+        }
+      }
+    }
     for (final key in const <String>[
       'tlsParameters', 'realityParameters', 'transportSettings', 'headers',
       'rootSections', 'outboundComponents',
@@ -3400,25 +3373,9 @@ class KingConfigTransformationProfile {
         errors.add('$key must be an integer or an integer string');
       }
     }
-    const boundedObjectEntries = <String, int>{
-      'headers': 256,
-      'tlsParameters': 256,
-      'realityParameters': 256,
-      'transportSettings': 512,
-      'rootSections': 512,
-      'outboundComponents': 512,
-    };
-    for (final entry in boundedObjectEntries.entries) {
-      final raw = value[entry.key];
-      if (raw is Map && raw.length > entry.value) {
-        errors.add(
-          '${entry.key} exceeds the maximum of ${entry.value} entries',
-        );
-      }
-    }
+
     final rawHeaders = value['headers'];
     if (rawHeaders is Map &&
-        rawHeaders.length <= boundedObjectEntries['headers']! &&
         rawHeaders.entries.any(
           (entry) => entry.key is! String || entry.value is! String,
         )) {
@@ -3475,28 +3432,17 @@ class KingConfigTransformationProfile {
     final additions = value['outboundAdditions'];
     if (additions != null && additions is! List) {
       errors.add('outboundAdditions must be a list of objects');
-    } else if (additions is List) {
-      if (additions.length > 1024) {
-        errors.add('outboundAdditions exceeds the maximum of 1024 entries');
-      } else if (additions.any((item) => item is! Map)) {
-        errors.add('outboundAdditions must be a list of objects');
-      }
+    } else if (additions is List && additions.any((item) => item is! Map)) {
+      errors.add('outboundAdditions must be a list of objects');
     }
     final budgetViolation = _jsonBudgetViolation(value);
     if (budgetViolation != null) {
       errors.add(budgetViolation);
     } else {
       try {
-        final encodedProfile = jsonEncode(value);
-        // The preflight bounds the walk; this final exact check accounts for
-        // JSON escaping and punctuation without accepting oversized storage.
-        const maximumEncodedCharacters = 8 * 1024 * 1024;
-        if (encodedProfile.length > maximumEncodedCharacters) {
-          errors.add(
-            'profile exceeds the maximum serialized size of '
-            '${maximumEncodedCharacters} characters',
-          );
-        }
+        // Encode once to validate JSON representability. No fixed serialized
+        // character ceiling is imposed on valid owner-provided profiles.
+        jsonEncode(value);
       } catch (_) {
         errors.add('profile contains a non-JSON value');
       }
