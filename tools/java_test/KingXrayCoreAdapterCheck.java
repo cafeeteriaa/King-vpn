@@ -86,6 +86,10 @@ public final class KingXrayCoreAdapterCheck {
                 "native false start result increments native start failure telemetry");
         check(((Long) adapter.runtimeSnapshot().get("nativeCallFalseResults")) >= 1L,
                 "native false return is classified separately from thrown native errors");
+        check("FALSE".equals(adapter.runtimeSnapshot().get("lastNativeCallOutcome")),
+                "runtime snapshot retains the most recent native false outcome");
+        check(((Long) adapter.runtimeSnapshot().get("lastNativeCallDurationMs")) >= 0L,
+                "runtime snapshot retains the most recent native call duration");
 
         manager.runningThrows = true;
         int startsBeforeStateFail = manager.startCalls;
@@ -108,6 +112,8 @@ public final class KingXrayCoreAdapterCheck {
         check(adapter.diagnostic().contains("running-state query failed"), "running-state failure diagnosed");
         check(((Long) adapter.runtimeSnapshot().get("nativeCallExceptions")) >= 1L,
                 "native query exception increments operation exception telemetry");
+        check("EXCEPTION".equals(adapter.runtimeSnapshot().get("lastNativeCallOutcome")),
+                "runtime snapshot distinguishes the most recent native exception outcome");
         manager.runningThrows = false;
         check(adapter.isRunning() == manager.running, "running state readable again after recovery");
 
