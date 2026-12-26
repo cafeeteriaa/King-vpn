@@ -180,13 +180,14 @@ public final class KingLiveMeasurement {
                 Thread.currentThread().interrupt();
             }
         }, "king-run-watch");
-        watcher.setDaemon(true);
-        watcher.start();
-
         long bytes = 0L;
         long headersNanos = -1L;
         Socket socket = null;
         try {
+            // Thread setup can be denied by the runtime's security policy. Keep it inside the
+            // measured failure boundary so a watcher-start failure becomes an explicit outcome.
+            watcher.setDaemon(true);
+            watcher.start();
             if (remainingMs(start, deadlineMs) <= 0L) {
                 return finish(Status.TIMEOUT, resourceId, runId, configKey, coreId, route, nowMs, start,
                         0L, headersNanos, KingTransportMeasurement.Failure.TIMEOUT, "run deadline before connect", false);
