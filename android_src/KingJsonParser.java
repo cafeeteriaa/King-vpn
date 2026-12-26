@@ -58,9 +58,16 @@ public final class KingJsonParser {
                 visitor.accept(parser.value());
                 parser.skipWs();
                 char separator = parser.peek();
-                parser.pos++;
-                if (separator == ']') break;
+                if (separator == ']') {
+                    parser.pos++;
+                    break;
+                }
                 if (separator != ',') throw new IllegalArgumentException("expected comma or closing bracket");
+                parser.pos++;
+                parser.skipWs();
+                if (parser.peek() == ']') {
+                    throw new IllegalArgumentException("trailing comma in json array");
+                }
             }
             parser.depth--;
         }

@@ -73,6 +73,25 @@ public final class KingXrayCoreAdapterCheck {
         check("a".equals(KingJsonParser.parse("\\"\\u0061\\"")),
                 "strict JSON parser continues to accept standard ASCII unicode escapes");
 
+        boolean streamedTrailingCommaRejected = false;
+        try {
+            KingJsonParser.visitArray("[1,]", ignored -> {});
+        } catch (IllegalArgumentException expected) {
+            streamedTrailingCommaRejected = true;
+        }
+        check(streamedTrailingCommaRejected,
+                "streaming array visitor rejects trailing commas");
+        boolean streamedEmptyArrayAccepted = true;
+        try {
+            KingJsonParser.visitArray(" [ ] ", ignored -> {
+                throw new AssertionError("empty array must not visit an element");
+            });
+        } catch (IllegalArgumentException unexpected) {
+            streamedEmptyArrayAccepted = false;
+        }
+        check(streamedEmptyArrayAccepted,
+                "streaming array visitor accepts whitespace-surrounded empty arrays");
+
         Service service = new Service();
         V2rayServicesListener listener = new V2rayServicesListener() {};
         KingXrayCoreAdapter adapter = newAdapter(service, listener);
