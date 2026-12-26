@@ -123,6 +123,14 @@ public final class KingSelectionPipelineCheck {
         check(c1.status.equals("CANCELLED") && c1.ordered.isEmpty(), "cancelled run returns nothing");
         KingSelectionPipeline.Result c2 = p.run("xray", 400, NOW + 1, null);
         check(c2.status.equals("OK") && !c2.fromCache, "a cancelled run is not cached");
+        KingSelectionPipeline callbackFailurePipeline = new KingSelectionPipeline(r, ev);
+        KingSelectionPipeline.Result callbackFailure = callbackFailurePipeline.run("xray", 400, NOW + 2, () -> {
+            throw new IllegalStateException("cancellation source unavailable");
+        });
+        check(callbackFailure.status.equals("CANCELLED") && callbackFailure.ordered.isEmpty(),
+                "cancellation callback failure stops selection fail-closed");
+        check("CANCELLED".equals(callbackFailurePipeline.diagnosticsSnapshot().get("lastStatus")),
+                "cancellation callback failure is retained in diagnostics");
 
         // Empty: nothing selectable yet.
         KingResourceRegistry none = new KingResourceRegistry();

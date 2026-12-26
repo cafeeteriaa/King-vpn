@@ -351,7 +351,13 @@ public final class KingSelectionPipeline {
     }
 
     private static boolean cancelled(Cancellation c) {
-        return c != null && c.isCancelled();
+        if (c == null) return false;
+        try {
+            return c.isCancelled();
+        } catch (RuntimeException | Error callbackFailure) {
+            // A broken cancellation source must stop work, never accidentally authorize more scanning.
+            return true;
+        }
     }
 
     private static Result cancelled() {
