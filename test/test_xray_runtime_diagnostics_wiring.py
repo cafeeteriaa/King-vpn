@@ -29,11 +29,11 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
         self.assertIn('out.put("restartFailures", backoffSnapshot.get("consecutiveFailures"))', ADAPTER)
         self.assertIn('out.put("restartBackoff", backoffSnapshot)', ADAPTER)
         self.assertEqual(ADAPTER.count("lifecycle.diagnosticsSnapshot()"), 1)
-        self.assertEqual(ADAPTER.count("backoff.snapshot(clock.nowMs())"), 1)
         lifecycle = (ROOT / "android_src/KingCoreLifecycle.java").read_text(encoding="utf-8")
         for field in ("state", "currentAttempt", "lastIssuedAttempt", "lastReason", "canReleaseTun"):
             self.assertIn('out.put("' + field + '"', lifecycle)
-        self.assertIn('out.put("restartBackoff", backoff.snapshot(clock.nowMs()))', ADAPTER)
+        self.assertIn('out.put("restartBackoff", backoffSnapshot)', ADAPTER)
+        self.assertEqual(ADAPTER.count("backoff.snapshot(capturedAtMs)"), 1)
         for field in ("consecutiveFailures", "baseDelayMs", "maxDelayMs",
                       "nextAllowedAtMs", "retryAfterMs", "lastFailureReason"):
             self.assertIn('out.put("' + field + '"', (ROOT / "android_src/KingStartBackoff.java").read_text(encoding="utf-8"))
