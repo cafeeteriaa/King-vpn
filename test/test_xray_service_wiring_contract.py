@@ -156,6 +156,13 @@ class XrayServiceWiringContractTest(unittest.TestCase):
         self.assertIn("nativeControllerInitialized = true;", ADAPTER)
         self.assertIn("if (!nativeControllerInitialized) return wireOnce();", ADAPTER)
 
+    def test_service_resource_snapshot_uses_monotonic_published_sample(self):
+        sample = SERVICE[SERVICE.index("private void sampleProcessResources()"):
+                         SERVICE.index("private void openSelectionStore()")]
+        self.assertIn("processTelemetry.sample(", sample)
+        self.assertIn("latestResourceSnapshot = processTelemetry.latest();", sample)
+        self.assertNotIn("latestResourceSnapshot = processTelemetry.sample(", sample)
+
     def test_android_proc_reader_propagates_unavailable_fd_listing(self):
         reader = (ROOT / "android_src/KingAndroidProcReader.java").read_text(encoding="utf-8")
         self.assertIn("String[] list(String path) throws IOException", reader)
