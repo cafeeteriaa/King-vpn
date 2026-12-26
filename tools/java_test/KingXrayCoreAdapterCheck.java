@@ -111,6 +111,15 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight preserves and admits structured XHTTP transport settings");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"xhttp\",\"xhttpSettings\":{\"noSSEHeader\":\"true\"}}}]}").isEmpty(),
                 "Xray preflight rejects malformed XHTTP option types");
+
+        check("".equals(KingXrayConfigPreflight.validate("{\\\"outbounds\\\":[{\\\"protocol\\\":\\\"vless\\\",\\\"streamSettings\\\":{\\\"security\\\":\\\"tls\\\",\\\"tlsSettings\\\":{\\\"alpn\\\":[\\\"h2\\\",\\\"http/1.1\\\"],\\\"pinnedPeerCertSha256\\\":[\\\"abc\\\"],\\\"disableSystemRoot\\\":true,\\\"echForceQuery\\\":false,\\\"echConfigList\\\":\\\"encoded\\\"}}}]}")),
+                "Xray preflight accepts extended TLS certificate pinning and ECH option types");
+        check(!KingXrayConfigPreflight.validate("{\\\"outbounds\\\":[{\\\"protocol\\\":\\\"vless\\\",\\\"streamSettings\\\":{\\\"tlsSettings\\\":{\\\"disableSystemRoot\\\":\\\"true\\\"}}}]}").isEmpty(),
+                "Xray preflight rejects malformed TLS system-root option type");
+        check("".equals(KingXrayConfigPreflight.validate("{\\\"outbounds\\\":[{\\\"protocol\\\":\\\"vless\\\",\\\"streamSettings\\\":{\\\"security\\\":\\\"reality\\\",\\\"realitySettings\\\":{\\\"serverName\\\":\\\"edge.example\\\",\\\"xver\\\":0,\\\"maxTimeDiff\\\":3000}}}]}")),
+                "Xray preflight accepts numeric REALITY compatibility options");
+        check(!KingXrayConfigPreflight.validate("{\\\"outbounds\\\":[{\\\"protocol\\\":\\\"vless\\\",\\\"streamSettings\\\":{\\\"realitySettings\\\":{\\\"xver\\\":\\\"1\\\"}}}]}").isEmpty(),
+                "Xray preflight rejects non-numeric REALITY xver");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":42}}").isEmpty(),
                 "Xray preflight rejects a non-string routing domain strategy");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"selector\":\"proxy\"}]}}").isEmpty(),

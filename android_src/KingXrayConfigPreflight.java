@@ -421,13 +421,15 @@ public final class KingXrayConfigPreflight {
         String[] booleanFields = new String[0];
         String[] numberFields = new String[0];
         if ("tlsSettings".equals(name)) {
-            stringFields = new String[] {"serverName", "minVersion", "maxVersion", "cipherSuites"};
-            listFields = new String[] {"alpn"};
-            booleanFields = new String[] {"allowInsecure", "rejectUnknownSni", "enableSessionResumption"};
+            stringFields = new String[] {"serverName", "minVersion", "maxVersion", "cipherSuites", "echConfigList"};
+            listFields = new String[] {"alpn", "pinnedPeerCertSha256"};
+            booleanFields = new String[] {"allowInsecure", "rejectUnknownSni", "enableSessionResumption",
+                    "disableSystemRoot", "echForceQuery"};
         } else if ("realitySettings".equals(name)) {
             stringFields = new String[] {"serverName", "fingerprint", "publicKey", "shortId", "spiderX", "dest"};
             listFields = new String[] {"serverNames", "shortIds"};
             booleanFields = new String[] {"show"};
+            numberFields = new String[] {"xver", "maxTimeDiff"};
         } else if ("wsSettings".equals(name) || "httpupgradeSettings".equals(name)) {
             stringFields = new String[] {"path", "host"};
         } else if ("grpcSettings".equals(name)) {
