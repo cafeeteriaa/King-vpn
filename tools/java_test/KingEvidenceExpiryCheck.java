@@ -153,7 +153,7 @@ public final class KingEvidenceExpiryCheck {
         check("DISCOVERED".equals(stateOf(oc, idCancel)),
                 "pre-cancelled verification restores DISCOVERED state");
 
-        String cfgBudget = "{\\"outbounds\\":[" + vlessOut("ba", "budget-a.example") + "," 
+        String cfgBudget = "{\"outbounds\":[" + vlessOut("ba", "budget-a.example") + "," 
                 + vlessOut("bb", "budget-b.example") + "]}";
         KingSelectionOwner obudget = new KingSelectionOwner(true);
         String idBudget = ingestOne(obudget, cfgBudget, "budget", NOW);
