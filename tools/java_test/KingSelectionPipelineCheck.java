@@ -319,6 +319,18 @@ public final class KingSelectionPipelineCheck {
         try { diagnosticSnapshot.put("totalRuns", 0L); }
         catch (UnsupportedOperationException expected) { diagnosticsImmutable = true; }
         check(diagnosticsImmutable, "pipeline diagnostics are immutable");
+        List<KingFailoverPlanner.Candidate> mutableResultOrder = new ArrayList<>();
+        KingSelectionPipeline.Result immutableResult = new KingSelectionPipeline.Result(
+                "OK", mutableResultOrder, 0, 0, 0, new java.util.HashMap<String, Integer>(),
+                false, false);
+        mutableResultOrder.add(null);
+        check(immutableResult.ordered.isEmpty(),
+                "pipeline result defensively snapshots the ranked order");
+        boolean immutableResultOrder = false;
+        try { immutableResult.ordered.add(null); }
+        catch (UnsupportedOperationException expected) { immutableResultOrder = true; }
+        check(immutableResultOrder, "pipeline result order is immutable");
+
         System.out.println("KingSelectionPipelineCheck OK: " + checks + " checks");
     }
 }

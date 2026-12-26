@@ -77,7 +77,7 @@ public final class KingSelectionPipeline {
         Result(String status, List<KingFailoverPlanner.Candidate> ordered, int resourcesSeen, int outboundsSeen,
                int selectable, Map<String, Integer> rejected, boolean fromCache, boolean truncated) {
             this.status = status;
-            this.ordered = Collections.unmodifiableList(ordered);
+            this.ordered = Collections.unmodifiableList(new ArrayList<>(ordered));
             this.resourcesSeen = resourcesSeen;
             this.outboundsSeen = outboundsSeen;
             this.selectable = selectable;
