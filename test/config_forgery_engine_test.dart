@@ -3699,7 +3699,7 @@ void main() {
         'ipPool': List<dynamic>.generate(2049, (index) => index),
       };
       final errors = KingConfigTransformationProfile.validationErrors(oversized);
-      expect(errors, contains(contains('ipPool exceeds the maximum')));
+      expect(errors.any((error) => error.contains('ipPool exceeds the maximum')), isTrue);
       expect(errors, isNot(contains('ipPool must be a list of strings')));
     });
 
