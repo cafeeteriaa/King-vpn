@@ -3694,6 +3694,15 @@ void main() {
       );
     });
 
+    test('bounds list validation before scanning oversized persisted values', () {
+      final oversized = <String, dynamic>{
+        'ipPool': List<dynamic>.generate(2049, (index) => index),
+      };
+      final errors = KingConfigTransformationProfile.validationErrors(oversized);
+      expect(errors, contains(contains('ipPool exceeds the maximum')));
+      expect(errors, isNot(contains('ipPool must be a list of strings')));
+    });
+
     test('rejects oversized, duplicate, blank and control-bearing profile lists', () {
       final cases = <Map<String, dynamic>>[
         {'alpn': List<String>.filled(33, 'h2')},

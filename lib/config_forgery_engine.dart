@@ -3249,6 +3249,13 @@ class KingConfigTransformationProfile {
   /// unknown JSON extension fields remain forward-compatible.
   static List<String> validationErrors(Map value) {
     final errors = <String>[];
+    const boundedStringLists = <String, int>{
+      'ipPool': 2048,
+      'ipRanges': 2048,
+      'domainPool': 4096,
+      'alpn': 32,
+      'dnsServers': 128,
+    };
     void checkString(String key) {
       if (value[key] != null && value[key] is! String) {
         errors.add('$key must be a string');
@@ -3256,7 +3263,16 @@ class KingConfigTransformationProfile {
     }
     void checkList(String key) {
       final raw = value[key];
-      if (raw != null && (raw is! List || raw.any((item) => item is! String))) {
+      if (raw == null) return;
+      if (raw is! List) {
+        errors.add('$key must be a list of strings');
+        return;
+      }
+      // Avoid traversing an attacker-controlled oversized persisted list;
+      // the bounded-list validation below emits the precise size violation.
+      final maximum = boundedStringLists[key];
+      if (maximum != null && raw.length > maximum) return;
+      if (raw.any((item) => item is! String)) {
         errors.add('$key must be a list of strings');
       }
     }
@@ -3281,13 +3297,6 @@ class KingConfigTransformationProfile {
     }
     // Persisted profile lists are untrusted input. Bound their size before
     // decoding/coercion and reject malformed members before any mutation.
-    const boundedStringLists = <String, int>{
-      'ipPool': 2048,
-      'ipRanges': 2048,
-      'domainPool': 4096,
-      'alpn': 32,
-      'dnsServers': 128,
-    };
     for (final entry in boundedStringLists.entries) {
       final raw = value[entry.key];
       if (raw is! List) continue;
