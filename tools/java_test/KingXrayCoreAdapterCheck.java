@@ -45,6 +45,23 @@ public final class KingXrayCoreAdapterCheck {
                         && KingXrayCoreAdapter.remainingMs(cappedDeadline, 7L)
                                 <= java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(Long.MAX_VALUE / 2L),
                 "extreme configured stop deadline is safely capped below half-range");
+        boolean unicodeDigitRejected = false;
+        try {
+            KingJsonParser.parse("{\\"value\\":1٢}");
+        } catch (IllegalArgumentException expected) {
+            unicodeDigitRejected = true;
+        }
+        check(unicodeDigitRejected,
+                "strict JSON parser rejects non-ASCII digits inside numeric tokens");
+        boolean arabicIndicStartRejected = false;
+        try {
+            KingJsonParser.parse("١");
+        } catch (IllegalArgumentException expected) {
+            arabicIndicStartRejected = true;
+        }
+        check(arabicIndicStartRejected,
+                "strict JSON parser rejects non-ASCII numeric token prefixes");
+
         Service service = new Service();
         V2rayServicesListener listener = new V2rayServicesListener() {};
         KingXrayCoreAdapter adapter = newAdapter(service, listener);

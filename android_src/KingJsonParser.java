@@ -184,20 +184,20 @@ public final class KingJsonParser {
         if (peek() == '0') {
             pos++;
         } else if (peek() >= '1' && peek() <= '9') {
-            while (pos < s.length() && Character.isDigit(s.charAt(pos))) pos++;
+            while (pos < s.length() && isAsciiDigit(s.charAt(pos))) pos++;
         } else {
             throw new IllegalArgumentException("bad number");
         }
         if (pos < s.length() && s.charAt(pos) == '.') {
             pos++;
-            if (!(pos < s.length() && Character.isDigit(s.charAt(pos)))) throw new IllegalArgumentException("bad fraction");
-            while (pos < s.length() && Character.isDigit(s.charAt(pos))) pos++;
+            if (!(pos < s.length() && isAsciiDigit(s.charAt(pos)))) throw new IllegalArgumentException("bad fraction");
+            while (pos < s.length() && isAsciiDigit(s.charAt(pos))) pos++;
         }
         if (pos < s.length() && (s.charAt(pos) == 'e' || s.charAt(pos) == 'E')) {
             pos++;
             if (pos < s.length() && (s.charAt(pos) == '+' || s.charAt(pos) == '-')) pos++;
-            if (!(pos < s.length() && Character.isDigit(s.charAt(pos)))) throw new IllegalArgumentException("bad exponent");
-            while (pos < s.length() && Character.isDigit(s.charAt(pos))) pos++;
+            if (!(pos < s.length() && isAsciiDigit(s.charAt(pos)))) throw new IllegalArgumentException("bad exponent");
+            while (pos < s.length() && isAsciiDigit(s.charAt(pos))) pos++;
         }
         return new KingJsonNumber(s.substring(start, pos));
     }
@@ -206,6 +206,10 @@ public final class KingJsonParser {
         if (!s.startsWith(word, pos)) throw new IllegalArgumentException("bad literal");
         pos += word.length();
         return value;
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
     }
 
     private void enter() {
