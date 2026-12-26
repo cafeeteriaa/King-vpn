@@ -10,6 +10,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -72,7 +73,8 @@ public final class KingLiveMeasurementCheck {
 
         AtomicInteger hits = new AtomicInteger();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(Executors.newCachedThreadPool());
+        ExecutorService serverExecutor = Executors.newCachedThreadPool();
+        server.setExecutor(serverExecutor);
         byte[] payload = body(BODY);
         server.createContext("/ok", ex -> {
             hits.incrementAndGet();
@@ -234,6 +236,7 @@ public final class KingLiveMeasurementCheck {
         check(!"VERIFIED".equals(owner.registry().view(id).state), "live runs alone never produce VERIFIED");
 
         server.stop(0);
+        serverExecutor.shutdownNow();
         System.out.println("OK KingLiveMeasurementCheck " + checks + " checks");
     }
 }
