@@ -200,8 +200,8 @@ public final class KingXrayCoreAdapterCheck {
                 "successful native worker launches are counted independently from attempts");
         check(((Long) runningRuntime.get("nativeCallTrueResults")) >= 1L,
                 "successful native calls have a separate true-result counter");
-        check(((Long) runningRuntime.get("nativeCallFalseResults")) == 0L,
-                "successful startup path has no false native result");
+        check(((Long) runningRuntime.get("nativeCallFalseResults")) >= 1L,
+                "stopped-state query false result is counted separately from successful native start");
         check(((Long) runningRuntime.get("nativeCallExceptions")) == 0L,
                 "successful startup path has no native exception");
         check(fresh.lifecycleState().equals("RUNNING"), "successful start is RUNNING");
