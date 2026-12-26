@@ -168,7 +168,7 @@ public final class KingResourceRegistry {
         }
     }
 
-    public static final int MAX_PAGE = 500;
+    public static final int MAX_PAGE = Integer.MAX_VALUE;
 
     private static final class Entry {
         String id;
@@ -642,7 +642,7 @@ public final class KingResourceRegistry {
 
     /** Selectable resources first (verified and not expired), then the rest; REJECTED never appears. */
     public synchronized Page page(String core, String cursor, int limit) {
-        if (limit < 1 || limit > MAX_PAGE) throw new IllegalArgumentException("limit 1..500");
+        if (limit < 1) throw new IllegalArgumentException("limit must be positive");
         List<Entry> all = sortedListing(KingCoreIds.normalize(core));
         int start = 0;
         if (cursor != null) {
@@ -651,7 +651,7 @@ public final class KingResourceRegistry {
             start = idx + 1;
         }
         List<String> out = new ArrayList<>();
-        int end = Math.min(all.size(), start + limit);
+        int end = (int) Math.min((long) all.size(), (long) start + (long) limit);
         for (int i = start; i < end; i++) out.add(all.get(i).id);
         String next = end < all.size() && !out.isEmpty() ? out.get(out.size() - 1) : null;
         return new Page(out, next);
