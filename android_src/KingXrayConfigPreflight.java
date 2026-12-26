@@ -490,7 +490,7 @@ public final class KingXrayConfigPreflight {
         }
         for (String field : new String[] {"headers"}) {
             Object headers = option.get(field);
-            if (headers != null) {
+            if (option.containsKey(field)) {
                 if (!(headers instanceof Map)) return prefix + field + " must be an object";
                 for (Map.Entry<?, ?> header : ((Map<?, ?>) headers).entrySet()) {
                     if (!(header.getKey() instanceof String) || !(header.getValue() instanceof String)) {
@@ -500,13 +500,13 @@ public final class KingXrayConfigPreflight {
             }
         }
         Object header = option.get("header");
-        if (header != null) {
+        if (option.containsKey("header")) {
             if (!(header instanceof Map)) return prefix + "header must be an object";
             Object type = ((Map<?, ?>) header).get("type");
             if (type != null && !(type instanceof String)) return prefix + "header.type must be a string";
         }
         Object extra = option.get("extra");
-        if (extra != null && !(extra instanceof Map) && !(extra instanceof String)) {
+        if (option.containsKey("extra") && !(extra instanceof Map) && !(extra instanceof String)) {
             return prefix + "extra must be an object or string";
         }
         return null;

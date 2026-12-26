@@ -139,6 +139,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-string stream transport");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":[]}}]}").isEmpty(),
                 "Xray preflight rejects a non-object TLS settings block");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"tcp\",\"tcpSettings\":{\"header\":null}}}]}").isEmpty(),
+                "Xray preflight rejects explicitly null transport header objects");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"headers\":null}}}]}").isEmpty(),
+                "Xray preflight rejects explicitly null transport headers maps");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"tcp\",\"tcpSettings\":{\"extra\":null}}}]}").isEmpty(),
+                "Xray preflight rejects explicitly null transport extension values");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"xhttp\",\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"edge.example\"}}}]}")),
                 "Xray preflight accepts XHTTP and REALITY extension settings");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"xhttp\",\"xhttpSettings\":{\"path\":\"/tunnel\",\"host\":\"edge.example\",\"mode\":\"stream-up\",\"noSSEHeader\":true,\"extra\":{\"scMaxEachPostBytes\":1000000}}}}]}")),
