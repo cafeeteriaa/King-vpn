@@ -167,6 +167,22 @@ public final class KingSelectionGateCheck {
         KingSelectionGate.Decision d9 = g3.choose("xray", 407, NOW + 20, null, legacyOrder);
         check(d9.source == KingSelectionGate.Source.LEGACY_FALLBACK && d9.order == legacyOrder,
                 "verified but unmeasured is not offered; the gate falls back");
+        Map<String, Object> gateStats = on.diagnosticsSnapshot();
+        check(((Long) gateStats.get("totalDecisions")) == 11L,
+                "gate telemetry counts every returned decision, including rollback and fallback");
+        check(((Long) gateStats.get("pipelineDecisions")) >= 2L
+                        && ((Long) gateStats.get("legacyFlagOffDecisions")) >= 1L
+                        && ((Long) gateStats.get("fallbackDecisions")) >= 1L,
+                "gate telemetry separates pipeline, flag-off, and legacy-fallback decisions");
+        check(((Map<?, ?>) gateStats.get("fallbackReasons")).containsKey("CANCELLED"),
+                "gate telemetry retains the fallback reason without changing the legacy order");
+        boolean immutableGateStats = false;
+        try {
+            ((Map<Object, Object>) gateStats).put("tamper", 1L);
+        } catch (UnsupportedOperationException expected) {
+            immutableGateStats = true;
+        }
+        check(immutableGateStats, "gate diagnostics snapshot is immutable");
 
         System.out.println("OK KingSelectionGateCheck " + checks + " checks");
     }
