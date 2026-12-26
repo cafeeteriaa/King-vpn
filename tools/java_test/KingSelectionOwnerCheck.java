@@ -357,6 +357,24 @@ public final class KingSelectionOwnerCheck {
         // 11. Gate default stays off in code.
         check(!KingSelectionGate.DEFAULT_ENABLED, "KingSelectionGate.DEFAULT_ENABLED is still false");
 
+        // IngestResult must not expose a mutable caller-owned list through its
+        // read-only view. A snapshot remains stable even if the source is changed.
+        List<String> mutableReasons = new ArrayList<>();
+        mutableReasons.add("FIRST");
+        KingSelectionOwner.IngestResult immutableReasons =
+                new KingSelectionOwner.IngestResult(0, 0, 1, mutableReasons);
+        mutableReasons.add("SECOND");
+        check(immutableReasons.reasons.size() == 1
+                        && "FIRST".equals(immutableReasons.reasons.get(0)),
+                "ingest reasons must be defensively copied");
+        boolean rejectedMutation = false;
+        try {
+            immutableReasons.reasons.add("THIRD");
+        } catch (UnsupportedOperationException expected) {
+            rejectedMutation = true;
+        }
+        check(rejectedMutation, "ingest reasons must be immutable");
+
         System.out.println("OK KingSelectionOwnerCheck " + checks + " checks");
     }
 }

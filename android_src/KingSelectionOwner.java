@@ -36,7 +36,8 @@ public final class KingSelectionOwner {
             this.accepted = accepted;
             this.merged = merged;
             this.rejected = rejected;
-            this.reasons = java.util.Collections.unmodifiableList(reasons);
+            this.reasons = java.util.Collections.unmodifiableList(
+                    new ArrayList<>(reasons));
         }
     }
 
