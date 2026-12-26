@@ -54,6 +54,8 @@ public final class KingSelectionPipeline {
     private long totalOutboundsSeen;
     private long totalSelectable;
     private String lastStatus = "NEVER";
+    private final Map<String, Long> rejectedTotals = new TreeMap<>();
+    private static final int MAX_REJECTION_REASONS = 64;
 
 
     public interface Cancellation {
@@ -193,6 +195,7 @@ public final class KingSelectionPipeline {
         out.put("totalResourcesSeen", totalResourcesSeen);
         out.put("totalOutboundsSeen", totalOutboundsSeen);
         out.put("totalSelectable", totalSelectable);
+        out.put("rejectedTotals", Collections.unmodifiableMap(new TreeMap<>(rejectedTotals)));
         out.put("cacheEntries", cache.size());
         out.put("maxResources", maxResources);
         return Collections.unmodifiableMap(out);
@@ -204,6 +207,14 @@ public final class KingSelectionPipeline {
         totalOutboundsSeen = saturatedAdd(totalOutboundsSeen, result.outboundsSeen);
         totalSelectable = saturatedAdd(totalSelectable, result.selectable);
         if (result.truncated) truncatedRuns = saturatedAdd(truncatedRuns, 1L);
+        for (Map.Entry<String, Integer> rejection : result.rejected.entrySet()) {
+            String reason = rejection.getKey();
+            if (!rejectedTotals.containsKey(reason) && rejectedTotals.size() >= MAX_REJECTION_REASONS) {
+                reason = "OTHER";
+            }
+            long previous = rejectedTotals.containsKey(reason) ? rejectedTotals.get(reason) : 0L;
+            rejectedTotals.put(reason, saturatedAdd(previous, Math.max(0, rejection.getValue())));
+        }
         if ("OK".equals(result.status)) okRuns = saturatedAdd(okRuns, 1L);
         else if ("EMPTY".equals(result.status)) emptyRuns = saturatedAdd(emptyRuns, 1L);
         else if ("CANCELLED".equals(result.status)) cancelledRuns = saturatedAdd(cancelledRuns, 1L);

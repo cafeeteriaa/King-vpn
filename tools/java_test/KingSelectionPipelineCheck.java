@@ -255,7 +255,13 @@ public final class KingSelectionPipelineCheck {
                         && ((Long) diagnosticSnapshot.get("totalSelectable")) >= 1L,
                 "pipeline diagnostics aggregate evaluated work");
         check(((Long) diagnosticSnapshot.get("lastRunDurationMs")) >= 0L,
-                "pipeline diagnostics expose the latest run duration");
+                "pipeline diagnostics expose the latest run duration");        java.util.Map<?, ?> rejectedTotals = (java.util.Map<?, ?>) diagnosticSnapshot.get("rejectedTotals");
+        check(((Long) rejectedTotals.get("NOT_PROXY")) >= 1L,
+                "pipeline diagnostics aggregate rejection reasons across runs");
+        boolean rejectionSnapshotImmutable = false;
+        try { ((java.util.Map) rejectedTotals).put("MUTATED", 1L); }
+        catch (UnsupportedOperationException expected) { rejectionSnapshotImmutable = true; }
+        check(rejectionSnapshotImmutable, "aggregated rejection diagnostics are immutable");
         boolean diagnosticsImmutable = false;
         try { diagnosticSnapshot.put("totalRuns", 0L); }
         catch (UnsupportedOperationException expected) { diagnosticsImmutable = true; }
