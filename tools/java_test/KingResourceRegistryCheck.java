@@ -490,6 +490,29 @@ public final class KingResourceRegistryCheck {
         }
         check(healthImmutable, "folder health snapshot cannot be mutated by callers");
 
+        // Result objects must own their list snapshots, not merely wrap mutable
+        // working lists that callers or future registry code may still hold.
+        List<String> mutableIds = new ArrayList<>();
+        mutableIds.add("resource-a");
+        List<String> mutableIssues = new ArrayList<>();
+        mutableIssues.add("issue-a");
+        KingResourceRegistry.AddResult immutableAdd =
+                new KingResourceRegistry.AddResult(
+                        KingResourceRegistry.AddStatus.ADDED, mutableIds, mutableIssues);
+        mutableIds.add("resource-b");
+        mutableIssues.add("issue-b");
+        check(immutableAdd.resourceIds.size() == 1
+                        && immutableAdd.issues.size() == 1,
+                "add result defensively snapshots ids and issues");
+        boolean addIdsImmutable = false;
+        try { immutableAdd.resourceIds.add("resource-c"); }
+        catch (UnsupportedOperationException expected) { addIdsImmutable = true; }
+        check(addIdsImmutable, "add result ids are immutable");
+        boolean addIssuesImmutable = false;
+        try { immutableAdd.issues.add("issue-c"); }
+        catch (UnsupportedOperationException expected) { addIssuesImmutable = true; }
+        check(addIssuesImmutable, "add result issues are immutable");
+
         System.out.println("KingResourceRegistryCheck OK: " + checks + " checks");
     }
 }

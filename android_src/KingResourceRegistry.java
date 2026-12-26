@@ -46,8 +46,8 @@ public final class KingResourceRegistry {
 
         AddResult(AddStatus status, List<String> resourceIds, List<String> issues) {
             this.status = status;
-            this.resourceIds = Collections.unmodifiableList(resourceIds);
-            this.issues = Collections.unmodifiableList(issues);
+            this.resourceIds = Collections.unmodifiableList(new ArrayList<>(resourceIds));
+            this.issues = Collections.unmodifiableList(new ArrayList<>(issues));
         }
     }
 
@@ -125,7 +125,7 @@ public final class KingResourceRegistry {
         public final String nextCursor;
 
         Page(List<String> ids, String next) {
-            this.resourceIds = Collections.unmodifiableList(ids);
+            this.resourceIds = Collections.unmodifiableList(new ArrayList<>(ids));
             this.nextCursor = next;
         }
     }
@@ -146,7 +146,7 @@ public final class KingResourceRegistry {
 
         CursorPage(PageStatus status, List<String> ids, String next, boolean snapshotChanged, String reason) {
             this.status = status;
-            this.resourceIds = Collections.unmodifiableList(ids);
+            this.resourceIds = Collections.unmodifiableList(new ArrayList<>(ids));
             this.nextCursor = next;
             this.snapshotChanged = snapshotChanged;
             this.reason = reason;
