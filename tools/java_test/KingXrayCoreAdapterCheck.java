@@ -843,6 +843,16 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-boolean certificate oneTimeLoading option");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"alpn\":[\"h2\",\"http/1.1\"],\"certificates\":[{\"oneTimeLoading\":true,\"buildChain\":false,\"ocspStapling\":0}]}}}]}")),
                 "Xray preflight accepts valid TLS ALPN and certificate options");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":256}}}]}").isEmpty(),
+                "Xray preflight rejects Reality xver above the supported byte range");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":1.5}}}]}").isEmpty(),
+                "Xray preflight rejects fractional Reality xver values");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"maxTimeDiff\":1250.5}}}]}")),
+                "Xray preflight accepts fractional non-negative Reality maxTimeDiff values");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"0123456789abcdef\"]}}}]}")),
+                "Xray preflight accepts populated TLS pinned peer certificate fingerprints");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"sha256\"]}}}]}").isEmpty(),
+                "Xray preflight rejects blank TLS pinned peer certificate fingerprints");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
