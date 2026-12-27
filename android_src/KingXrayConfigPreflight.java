@@ -1101,6 +1101,16 @@ public final class KingXrayConfigPreflight {
         return null;
     }
 
+    private static boolean isTlsVersion(String version) {
+        return "1.0".equals(version) || "1.1".equals(version)
+                || "1.2".equals(version) || "1.3".equals(version);
+    }
+
+    private static int compareTlsVersions(String left, String right) {
+        return Integer.compare(Integer.parseInt(left.substring(2)),
+                Integer.parseInt(right.substring(2)));
+    }
+
     private static String validateStreamOption(Map<?, ?> option, String section,
                                                int entry, String name) {
         String prefix = "Xray " + section + "[" + entry + "].streamSettings." + name + ".";
@@ -1181,6 +1191,20 @@ public final class KingXrayConfigPreflight {
             if (option.containsKey(field) && (!(value instanceof String)
                     || ((String) value).trim().isEmpty())) {
                 return prefix + field + " must be a non-empty string";
+            }
+        }
+        if ("tlsSettings".equals(name)) {
+            String minVersion = (String) option.get("minVersion");
+            String maxVersion = (String) option.get("maxVersion");
+            if (option.containsKey("minVersion") && !isTlsVersion(minVersion)) {
+                return prefix + "minVersion must be 1.0, 1.1, 1.2, or 1.3";
+            }
+            if (option.containsKey("maxVersion") && !isTlsVersion(maxVersion)) {
+                return prefix + "maxVersion must be 1.0, 1.1, 1.2, or 1.3";
+            }
+            if (isTlsVersion(minVersion) && isTlsVersion(maxVersion)
+                    && compareTlsVersions(minVersion, maxVersion) > 0) {
+                return prefix + "minVersion must not exceed maxVersion";
             }
         }
         for (String field : listFields) {
