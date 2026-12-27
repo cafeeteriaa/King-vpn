@@ -314,6 +314,10 @@ public final class KingXrayConfigPreflight {
                     String inboundOptionError = validateEntryOptions(entry, section, i);
                     if (inboundOptionError != null) return inboundOptionError;
                     Object streamSettings = entry.get("streamSettings");
+                    if (entry.containsKey("streamSettings") && !(streamSettings instanceof Map)) {
+                        return "Xray " + section + "[" + i
+                                + "].streamSettings must be an object";
+                    }
                     if (streamSettings instanceof Map) {
                         Map<?, ?> stream = (Map<?, ?>) streamSettings;
                         for (String stringField : new String[] {"network", "security"}) {

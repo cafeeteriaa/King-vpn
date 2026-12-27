@@ -380,6 +380,18 @@ public final class KingXrayPolicyCheck {
                         "settings.domainStrategy must not be empty"),
                 "freedom outbound with blank domain strategy is rejected");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":null}]}").contains(
+                        "streamSettings must be an object"),
+                "explicitly null stream settings are rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":\"tcp\"}]}").contains(
+                        "streamSettings must be an object"),
+                "scalar stream settings are rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"path\":\"/tunnel\"}}}]}").isEmpty(),
+                "valid WebSocket stream settings remain accepted");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
