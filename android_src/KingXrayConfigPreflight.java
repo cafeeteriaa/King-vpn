@@ -499,6 +499,27 @@ public final class KingXrayConfigPreflight {
                                 }
                             }
                         }
+                        Object inboundTargets = rule.get("inboundTag");
+                        if (inboundTargets instanceof List && root.get("inbounds") instanceof List) {
+                            List<?> declaredInbounds = (List<?>) root.get("inbounds");
+                            for (int targetIndex = 0; targetIndex < ((List<?>) inboundTargets).size();
+                                    targetIndex++) {
+                                String targetTag = (String) ((List<?>) inboundTargets).get(targetIndex);
+                                boolean foundInbound = false;
+                                for (Object inboundValue : declaredInbounds) {
+                                    if (!(inboundValue instanceof Map)) continue;
+                                    Object inboundTag = ((Map<?, ?>) inboundValue).get("tag");
+                                    if (targetTag.equals(inboundTag)) {
+                                        foundInbound = true;
+                                        break;
+                                    }
+                                }
+                                if (!foundInbound) {
+                                    return "Xray routing.rules[" + i + "].inboundTag["
+                                            + targetIndex + "] does not match a declared inbound tag";
+                                }
+                            }
+                        }
                         for (String field : new String[] {"type", "outboundTag", "balancerTag",
                                 "network", "port", "sourcePort", "attrs"}) {
                             if (rule.containsKey(field) && !(rule.get(field) instanceof String)) {

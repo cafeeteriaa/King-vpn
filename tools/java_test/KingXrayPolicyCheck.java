@@ -441,6 +441,19 @@ public final class KingXrayPolicyCheck {
                 "{\"inbounds\":[{\"tag\":\"local-socks\",\"protocol\":\"socks\"},{\"tag\":\"local-http\",\"protocol\":\"http\"}],\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"},{\"tag\":\"proxy-b\",\"protocol\":\"blackhole\"}]}")
                         .isEmpty(),
                 "distinct inbound and outbound tags remain accepted");
+
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"tag\":\"local\",\"protocol\":\"socks\"}],\"routing\":{\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"missing\"]}]}}")
+                        .contains("does not match a declared inbound tag"),
+                "routing rejects unknown inbound tag references");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"tag\":\"local\",\"protocol\":\"socks\"}],\"routing\":{\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"local\"]}]}}")
+                        .isEmpty(),
+                "routing accepts declared inbound tag references");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"future-inbound\"]}]}}")
+                        .isEmpty(),
+                "routing remains permissive when inbounds are omitted");
         check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"missing\"}]}}")
                         .contains("outboundTag does not match a declared outbound tag"),
