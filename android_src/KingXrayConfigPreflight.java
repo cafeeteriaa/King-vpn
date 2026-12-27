@@ -423,9 +423,27 @@ public final class KingXrayConfigPreflight {
                                         + "].selector must contain at least one outbound tag";
                             }
                             for (int selector = 0; selector < selectors.size(); selector++) {
-                                if (((String) selectors.get(selector)).trim().isEmpty()) {
+                                String selectorPrefix = (String) selectors.get(selector);
+                                if (selectorPrefix.trim().isEmpty()) {
                                     return "Xray routing.balancers[" + i + "].selector["
                                             + selector + "] must not be empty";
+                                }
+                                Object declaredOutbounds = root.get("outbounds");
+                                if (declaredOutbounds instanceof List) {
+                                    boolean matched = false;
+                                    for (Object outboundValue : (List<?>) declaredOutbounds) {
+                                        if (!(outboundValue instanceof Map)) continue;
+                                        Object outboundTag = ((Map<?, ?>) outboundValue).get("tag");
+                                        if (outboundTag instanceof String
+                                                && ((String) outboundTag).startsWith(selectorPrefix)) {
+                                            matched = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!matched) {
+                                        return "Xray routing.balancers[" + i + "].selector["
+                                                + selector + "] does not match any declared outbound tag prefix";
+                                    }
                                 }
                             }
                         }

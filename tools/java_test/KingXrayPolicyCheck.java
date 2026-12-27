@@ -419,6 +419,15 @@ public final class KingXrayPolicyCheck {
         check(KingXrayConfigPreflight.validate(
                 "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-a\"]}],\"rules\":[{\"type\":\"field\",\"balancerTag\":\"pool\"}]}}").isEmpty(),
                 "routing rules accept a declared balancer target");
+
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"missing\"]}]}}")
+                        .contains("does not match any declared outbound tag prefix"),
+                "balancer selectors without matching outbound tags are rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-\"]}]}}")
+                        .isEmpty(),
+                "balancer selectors accept matching outbound tag prefixes");
         check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"missing\"}]}}")
                         .contains("outboundTag does not match a declared outbound tag"),
