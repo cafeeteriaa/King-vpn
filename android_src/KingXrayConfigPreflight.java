@@ -166,9 +166,21 @@ public final class KingXrayConfigPreflight {
                                         return "Xray " + section + "[" + i
                                                 + "].settings.accounts[" + account + "] must be an object";
                                     }
-                                    String accountError = validateUser((Map<?, ?>) accounts.get(account),
+                                    Map<?, ?> accountConfig = (Map<?, ?>) accounts.get(account);
+                                    String accountError = validateUser(accountConfig,
                                             section, i, "accounts", 0, account);
                                     if (accountError != null) return accountError;
+                                    if ("socks".equals(protocolName) || "http".equals(protocolName)) {
+                                        for (String credential : new String[] {"user", "pass"}) {
+                                            Object credentialValue = accountConfig.get(credential);
+                                            if (!(credentialValue instanceof String)
+                                                    || ((String) credentialValue).trim().isEmpty()) {
+                                                return "Xray " + section + "[" + i
+                                                        + "].settings.accounts[" + account + "]."
+                                                        + credential + " must be a non-empty string";
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             if (settings.containsKey("clients") && !(settings.get("clients") instanceof List)) {
@@ -181,9 +193,29 @@ public final class KingXrayConfigPreflight {
                                         return "Xray " + section + "[" + i
                                                 + "].settings.clients[" + client + "] must be an object";
                                     }
-                                    String clientError = validateUser((Map<?, ?>) clients.get(client),
+                                    Map<?, ?> clientConfig = (Map<?, ?>) clients.get(client);
+                                    String clientError = validateUser(clientConfig,
                                             section, i, "clients", 0, client);
                                     if (clientError != null) return clientError;
+                                    String[] requiredClientFields;
+                                    if ("vless".equals(protocolName) || "vmess".equals(protocolName)) {
+                                        requiredClientFields = new String[] {"id"};
+                                    } else if ("trojan".equals(protocolName)) {
+                                        requiredClientFields = new String[] {"password"};
+                                    } else if ("shadowsocks".equals(protocolName)) {
+                                        requiredClientFields = new String[] {"method", "password"};
+                                    } else {
+                                        requiredClientFields = new String[0];
+                                    }
+                                    for (String required : requiredClientFields) {
+                                        Object credential = clientConfig.get(required);
+                                        if (!(credential instanceof String)
+                                                || ((String) credential).trim().isEmpty()) {
+                                            return "Xray " + section + "[" + i
+                                                    + "].settings.clients[" + client + "]."
+                                                    + required + " must be a non-empty string";
+                                        }
+                                    }
                                 }
                             }
                         } else {

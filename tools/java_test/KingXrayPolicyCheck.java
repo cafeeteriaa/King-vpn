@@ -287,6 +287,22 @@ public final class KingXrayPolicyCheck {
                 "{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}").isEmpty(),
                 "VLESS user with required identity and encryption is accepted");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{}]}}]}").contains(
+                        "clients[0].id must be a non-empty string"),
+                "VMess inbound client without id is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"trojan\",\"settings\":{\"clients\":[{}]}}]}").contains(
+                        "clients[0].password must be a non-empty string"),
+                "Trojan inbound client without password is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"shadowsocks\",\"settings\":{\"clients\":[{\"method\":\"aes-128-gcm\",\"password\":\"secret\"}]}}]}").isEmpty(),
+                "Shadowsocks inbound client with method and password is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{}]}}]}").contains(
+                        "accounts[0].user must be a non-empty string"),
+                "SOCKS account without username is rejected");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
