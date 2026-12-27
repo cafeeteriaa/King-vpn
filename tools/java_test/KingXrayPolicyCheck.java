@@ -608,6 +608,31 @@ public final class KingXrayPolicyCheck {
                 "Reality inbound rejects client-only settings without server private key");
 
         check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"example.org\",\"fingerprint\":\"chrome\",\"publicKey\":\"client-public-key\",\"shortId\":\"0123456789abcdef\"}}}]}")
+                        .isEmpty(),
+                "Reality accepts a full eight-byte hexadecimal client short ID");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"example.org\",\"fingerprint\":\"chrome\",\"publicKey\":\"client-public-key\",\"shortId\":\"\"}}}]}")
+                        .isEmpty(),
+                "Reality accepts the protocol's empty client short ID");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"example.org\",\"fingerprint\":\"chrome\",\"publicKey\":\"client-public-key\",\"shortId\":\"0123456789abcde\"}}}]}")
+                        .contains("shortId must be an even-length hexadecimal"),
+                "Reality rejects odd-length client short IDs");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"example.org\",\"fingerprint\":\"chrome\",\"publicKey\":\"client-public-key\",\"shortId\":\"0123456789abcdef0\"}}}]}")
+                        .contains("shortId must be an even-length hexadecimal"),
+                "Reality rejects client short IDs longer than eight bytes");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"serverNames\":[\"example.org\"],\"shortIds\":[\"0123456789abcdef\",\"a1b2\"]}}}]}")
+                        .isEmpty(),
+                "Reality accepts valid server short ID lists");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"serverNames\":[\"example.org\"],\"shortIds\":[\"0123456789abcdeg\"]}}}]}")
+                        .contains("shortIds[0] must be an even-length hexadecimal"),
+                "Reality rejects non-hexadecimal server short IDs");
+
+        check(KingXrayConfigPreflight.validate(
                 "{\"observatory\":{\"subjectSelector\":[\"proxy-a\",\"   \"],\"probeURL\":\"https://example.org/\",\"probeInterval\":\"1m\"}}")
                         .contains("subjectSelector[1] must not be empty"),
                 "observatory rejects blank outbound selectors");

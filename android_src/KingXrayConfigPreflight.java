@@ -1111,6 +1111,16 @@ public final class KingXrayConfigPreflight {
                 Integer.parseInt(right.substring(2)));
     }
 
+    private static boolean isRealityShortId(Object value) {
+        if (!(value instanceof String)) return false;
+        String shortId = (String) value;
+        if (shortId.length() > 16 || (shortId.length() & 1) != 0) return false;
+        for (int i = 0; i < shortId.length(); i++) {
+            if (Character.digit(shortId.charAt(i), 16) < 0) return false;
+        }
+        return true;
+    }
+
     private static String validateStreamOption(Map<?, ?> option, String section,
                                                int entry, String name) {
         String prefix = "Xray " + section + "[" + entry + "].streamSettings." + name + ".";
@@ -1220,6 +1230,25 @@ public final class KingXrayConfigPreflight {
                 }
             }
         }
+        if ("realitySettings".equals(name)) {
+            // REALITY short IDs are hexadecimal byte strings of at most eight bytes.
+            // Empty is valid (the protocol's zero short-ID); odd-length and non-hex
+            // values are rejected before they cross the native/JNI boundary.
+            if (option.containsKey("shortId")
+                    && !isRealityShortId(option.get("shortId"))) {
+                return prefix + "shortId must be an even-length hexadecimal string of at most 16 characters";
+            }
+            if (option.get("shortIds") instanceof List) {
+                List<?> shortIds = (List<?>) option.get("shortIds");
+                for (int item = 0; item < shortIds.size(); item++) {
+                    if (!isRealityShortId(shortIds.get(item))) {
+                        return prefix + "shortIds[" + item
+                                + "] must be an even-length hexadecimal string of at most 16 characters";
+                    }
+                }
+            }
+        }
+
         for (String field : booleanFields) {
             if (option.containsKey(field) && !(option.get(field) instanceof Boolean)) {
                 return prefix + field + " must be a boolean";
