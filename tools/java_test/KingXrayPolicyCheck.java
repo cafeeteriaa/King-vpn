@@ -714,6 +714,17 @@ public final class KingXrayPolicyCheck {
                 "{\"policy\":{\"levels\":{\"0\":{\"uplinkOnly\":2147483648}}}}")
                         .contains("uplinkOnly must be a non-negative integer"),
                 "policy level rejects timeout values outside runtime integer range");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"policy\\":{\\"levels\\":{\\"default\\":{\\"handshake\\":10}}}}")
+                        .contains("policy.levels keys must be non-negative integer strings"),
+                "policy rejects non-numeric level keys");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"policy\\":{\\"levels\\":{\\"-1\\":{\\"handshake\\":10}}}}")
+                        .contains("policy.levels keys must be non-negative integer strings"),
+                "policy rejects negative level keys");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"policy\\":{\\"levels\\":{\\"0\\":{\\"handshake\\":10},\\"3\\":{\\"connIdle\\":30}}}}").isEmpty(),
+                "policy accepts non-negative numeric level keys");
 
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }

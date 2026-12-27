@@ -725,6 +725,13 @@ public final class KingXrayConfigPreflight {
                         if (!(level.getKey() instanceof String) || !(level.getValue() instanceof Map)) {
                             return "Xray policy.levels entries must map level names to objects";
                         }
+                        try {
+                            if (Integer.parseInt((String) level.getKey()) < 0) {
+                                return "Xray policy.levels keys must be non-negative integer strings";
+                            }
+                        } catch (NumberFormatException invalidLevel) {
+                            return "Xray policy.levels keys must be non-negative integer strings";
+                        }
                         Map<?, ?> limits = (Map<?, ?>) level.getValue();
                         for (String field : new String[] {"handshake", "connIdle", "uplinkOnly",
                                 "downlinkOnly"}) {
