@@ -795,6 +795,13 @@ public final class KingXrayConfigPreflight {
                         return "Xray log." + field + " must be a non-empty string";
                     }
                 }
+                if (log.containsKey("loglevel")) {
+                    Object level = log.get("loglevel");
+                    if (!("debug".equals(level) || "info".equals(level) || "warning".equals(level)
+                            || "error".equals(level) || "none".equals(level))) {
+                        return "Xray log.loglevel must be debug, info, warning, error, or none";
+                    }
+                }
                 if (log.containsKey("dnsLog") && !(log.get("dnsLog") instanceof Boolean)) {
                     return "Xray log.dnsLog must be a boolean";
                 }

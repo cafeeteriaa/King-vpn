@@ -620,6 +620,13 @@ public final class KingXrayPolicyCheck {
                         .contains("log.loglevel must be a non-empty string"),
                 "log level rejects whitespace-only values");
         check(KingXrayConfigPreflight.validate(
+                "{\\"log\\":{\\"loglevel\\":\\"verbose\\"}}")
+                        .contains("log.loglevel must be debug, info, warning, error, or none"),
+                "log level rejects unsupported values");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"log\\":{\\"loglevel\\":\\"none\\"}}").isEmpty(),
+                "log level accepts none to disable log output");
+        check(KingXrayConfigPreflight.validate(
                 "{\"log\":{\"access\":\"none\",\"error\":\"none\",\"loglevel\":\"warning\",\"dnsLog\":false}}").isEmpty(),
                 "valid log output settings remain accepted");
 
