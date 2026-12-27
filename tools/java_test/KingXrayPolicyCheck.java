@@ -333,6 +333,18 @@ public final class KingXrayPolicyCheck {
                         "endpoint must be a host and port from 1 to 65535"),
                 "WireGuard endpoint port above range is rejected");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example:51820\"}]}}]}").contains(
+                        "settings.secretKey must be a non-empty string"),
+                "WireGuard outbound without private key is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private\",\"peers\":[]}}]}").contains(
+                        "settings.peers must be a non-empty array"),
+                "WireGuard outbound without peers is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private\",\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example:51820\"}]}}]}").isEmpty(),
+                "WireGuard outbound with private key and peer is accepted");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

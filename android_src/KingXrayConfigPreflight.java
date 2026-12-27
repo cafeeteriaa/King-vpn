@@ -58,11 +58,15 @@ public final class KingXrayConfigPreflight {
                         Map<?, ?> settings = (Map<?, ?>) settingsValue;
                         if ("wireguard".equals(protocolName) && "outbounds".equals(section)) {
                             Object secretKey = settings.get("secretKey");
-                            if (settings.containsKey("secretKey")
-                                    && (!(secretKey instanceof String)
-                                        || ((String) secretKey).trim().isEmpty())) {
+                            if (!(secretKey instanceof String)
+                                    || ((String) secretKey).trim().isEmpty()) {
                                 return "Xray outbounds[" + i
                                         + "].settings.secretKey must be a non-empty string";
+                            }
+                            Object peersValue = settings.get("peers");
+                            if (!(peersValue instanceof List) || ((List<?>) peersValue).isEmpty()) {
+                                return "Xray outbounds[" + i
+                                        + "].settings.peers must be a non-empty array";
                             }
                             if (settings.containsKey("address")) {
                                 Object addressesValue = settings.get("address");
