@@ -683,6 +683,12 @@ public final class KingXrayConfigPreflight {
                                     + "].ruleTag must be a non-empty string";
                         }
                         Object selectedBalancer = rule.get("balancerTag");
+                        if (rule.containsKey("balancerTag")
+                                && (!(selectedBalancer instanceof String)
+                                    || ((String) selectedBalancer).trim().isEmpty())) {
+                            return "Xray routing.rules[" + i
+                                    + "].balancerTag must be a non-empty string";
+                        }
                         if (selectedBalancer instanceof String
                                 && !balancerTags.contains((String) selectedBalancer)) {
                             return "Xray routing.rules[" + i

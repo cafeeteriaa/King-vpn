@@ -456,6 +456,15 @@ public final class KingXrayPolicyCheck {
                 "routing rules accept a declared balancer target");
 
         check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"balancerTag\":\"   \"}]}}")
+                        .contains("balancerTag must be a non-empty string"),
+                "routing rejects blank balancer targets");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"balancerTag\":7}]}}")
+                        .contains("balancerTag must be a non-empty string"),
+                "routing rejects non-string balancer targets");
+
+        check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"missing\"]}]}}")
                         .contains("does not match any declared outbound tag prefix"),
                 "balancer selectors without matching outbound tags are rejected");
