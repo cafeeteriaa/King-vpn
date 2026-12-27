@@ -392,6 +392,14 @@ public final class KingXrayPolicyCheck {
                 "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"path\":\"/tunnel\"}}}]}").isEmpty(),
                 "valid WebSocket stream settings remain accepted");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[]} ]}}").contains(
+                        "selector must contain at least one outbound tag"),
+                "balancer with an empty selector is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-a\",\"proxy-b\"]}]}}").isEmpty(),
+                "balancer with multiple outbound selectors remains accepted");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

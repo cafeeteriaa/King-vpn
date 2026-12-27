@@ -404,6 +404,10 @@ public final class KingXrayConfigPreflight {
                                         + "].selector must be an array of strings";
                             }
                             List<?> selectors = (List<?>) balancer.get("selector");
+                            if (selectors.isEmpty()) {
+                                return "Xray routing.balancers[" + i
+                                        + "].selector must contain at least one outbound tag";
+                            }
                             for (int selector = 0; selector < selectors.size(); selector++) {
                                 if (((String) selectors.get(selector)).trim().isEmpty()) {
                                     return "Xray routing.balancers[" + i + "].selector["
