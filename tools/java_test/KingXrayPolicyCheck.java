@@ -357,6 +357,17 @@ public final class KingXrayPolicyCheck {
                         "users[0].pass must be a non-empty string"),
                 "SOCKS outbound account without password is rejected");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"freedom\",\"tag\":\"\"}]}").contains(
+                        "outbounds[0].tag must be a non-empty string"),
+                "outbound with an explicitly blank tag is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"socks\",\"tag\":\"local-socks\",\"settings\":{}}]}").isEmpty(),
+                "inbound with a non-empty tag remains accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"freedom\"}]}").isEmpty(),
+                "untagged outbound remains accepted for default routing");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

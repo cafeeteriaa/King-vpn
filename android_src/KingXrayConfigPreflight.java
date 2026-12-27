@@ -45,6 +45,11 @@ public final class KingXrayConfigPreflight {
                         return "Xray " + section + "[" + i + "] must be an object";
                     }
                     Map<?, ?> entry = (Map<?, ?>) entries.get(i);
+                    if (entry.containsKey("tag")
+                            && (!(entry.get("tag") instanceof String)
+                                || ((String) entry.get("tag")).trim().isEmpty())) {
+                        return "Xray " + section + "[" + i + "].tag must be a non-empty string";
+                    }
                     Object protocol = entry.get("protocol");
                     if (!(protocol instanceof String) || ((String) protocol).trim().isEmpty()) {
                         return "Xray " + section + "[" + i + "].protocol must be a non-empty string";
