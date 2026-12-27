@@ -854,7 +854,10 @@ public final class KingXrayConfigPreflight {
             booleanFields = new String[] {"allowInsecure", "rejectUnknownSni", "enableSessionResumption",
                     "disableSystemRoot", "echForceQuery"};
         } else if ("realitySettings".equals(name)) {
-            stringFields = new String[] {"serverName", "fingerprint", "publicKey", "shortId", "spiderX", "dest"};
+            // Reality has distinct client and server schemas: clients use publicKey/shortId,
+            // while servers use privateKey/shortIds and a destination.
+            stringFields = new String[] {"serverName", "fingerprint", "publicKey", "privateKey",
+                    "shortId", "spiderX", "dest", "minClientVer", "maxClientVer"};
             listFields = new String[] {"serverNames", "shortIds"};
             booleanFields = new String[] {"show"};
             numberFields = new String[] {"xver", "maxTimeDiff"};
@@ -899,7 +902,11 @@ public final class KingXrayConfigPreflight {
         if ("tlsSettings".equals(name)) {
             requiredTextFields = new String[] {"serverName"};
         } else if ("realitySettings".equals(name)) {
-            requiredTextFields = new String[] {"serverName", "fingerprint", "publicKey", "dest"};
+            if ("inbounds".equals(section)) {
+                requiredTextFields = new String[] {"dest", "privateKey"};
+            } else {
+                requiredTextFields = new String[] {"serverName", "fingerprint", "publicKey"};
+            }
         } else if ("wsSettings".equals(name) || "httpupgradeSettings".equals(name)
                 || "splithttpSettings".equals(name) || "xhttpSettings".equals(name)
                 || "dsSettings".equals(name)) {

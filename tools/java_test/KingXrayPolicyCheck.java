@@ -441,6 +441,19 @@ public final class KingXrayPolicyCheck {
                 "TLS inline certificate and key pair is accepted");
 
         check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"serverNames\":[\"example.org\"],\"shortIds\":[\"0123456789abcdef\"]}}}]}")
+                        .isEmpty(),
+                "Reality inbound server settings accept privateKey and destination");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"example.org\",\"fingerprint\":\"chrome\",\"publicKey\":\"server-public-key\",\"shortId\":\"0123456789abcdef\"}}}]}")
+                        .isEmpty(),
+                "Reality outbound client settings accept publicKey and shortId");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"example.org\",\"fingerprint\":\"chrome\",\"publicKey\":\"client-public-key\"}}}]}")
+                        .contains("privateKey"),
+                "Reality inbound rejects client-only settings without server private key");
+
+        check(KingXrayConfigPreflight.validate(
                 "{\"observatory\":{\"subjectSelector\":[\"proxy-a\",\"   \"],\"probeURL\":\"https://example.org/\",\"probeInterval\":\"1m\"}}")
                         .contains("subjectSelector[1] must not be empty"),
                 "observatory rejects blank outbound selectors");
