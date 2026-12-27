@@ -153,6 +153,20 @@ public final class KingXrayConfigPreflight {
                                                 String userError = validateUser(userConfig,
                                                         section, i, field, item, user);
                                                 if (userError != null) return userError;
+                                                if ("servers".equals(field)
+                                                        && ("socks".equals(protocolName)
+                                                            || "http".equals(protocolName))) {
+                                                    for (String credential : new String[] {"user", "pass"}) {
+                                                        Object credentialValue = userConfig.get(credential);
+                                                        if (!(credentialValue instanceof String)
+                                                                || ((String) credentialValue).trim().isEmpty()) {
+                                                            return "Xray " + section + "[" + i
+                                                                    + "].settings." + field + "[" + item
+                                                                    + "].users[" + user + "]." + credential
+                                                                    + " must be a non-empty string";
+                                                        }
+                                                    }
+                                                }
                                                 if ("vnext".equals(field)) {
                                                     Object userId = userConfig.get("id");
                                                     if (!(userId instanceof String)

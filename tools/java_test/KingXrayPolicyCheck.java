@@ -345,6 +345,18 @@ public final class KingXrayPolicyCheck {
                 "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private\",\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example:51820\"}]}}]}").isEmpty(),
                 "WireGuard outbound with private key and peer is accepted");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":1080,\"users\":[{}]}]}}]}").contains(
+                        "users[0].user must be a non-empty string"),
+                "SOCKS outbound account without username is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"http\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":8080,\"users\":[{\"user\":\"king\",\"pass\":\"secret\"}]}]}}]}").isEmpty(),
+                "HTTP outbound account with username and password is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":1080,\"users\":[{\"user\":\"king\"}]}]}}]}").contains(
+                        "users[0].pass must be a non-empty string"),
+                "SOCKS outbound account without password is rejected");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
