@@ -492,6 +492,22 @@ public final class KingXrayConfigPreflight {
                                         + " must not be empty";
                             }
                         }
+                        Object outboundTarget = rule.get("outboundTag");
+                        if (outboundTarget instanceof String && root.get("outbounds") instanceof List) {
+                            boolean foundOutbound = false;
+                            for (Object outboundValue : (List<?>) root.get("outbounds")) {
+                                if (!(outboundValue instanceof Map)) continue;
+                                Object outboundTag = ((Map<?, ?>) outboundValue).get("tag");
+                                if (outboundTarget.equals(outboundTag)) {
+                                    foundOutbound = true;
+                                    break;
+                                }
+                            }
+                            if (!foundOutbound) {
+                                return "Xray routing.rules[" + i
+                                        + "].outboundTag does not match a declared outbound tag";
+                            }
+                        }
                         if (rule.containsKey("ruleTag")
                                 && (!(rule.get("ruleTag") instanceof String)
                                     || ((String) rule.get("ruleTag")).trim().isEmpty())) {

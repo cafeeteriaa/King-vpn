@@ -419,6 +419,13 @@ public final class KingXrayPolicyCheck {
         check(KingXrayConfigPreflight.validate(
                 "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-a\"]}],\"rules\":[{\"type\":\"field\",\"balancerTag\":\"pool\"}]}}").isEmpty(),
                 "routing rules accept a declared balancer target");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"missing\"}]}}")
+                        .contains("outboundTag does not match a declared outbound tag"),
+                "routing rules reject unknown outbound tags");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"direct\"}]}}").isEmpty(),
+                "routing rules accept a declared outbound tag");
 
         check(KingXrayConfigPreflight.validate(
                 "{\"observatory\":{\"subjectSelector\":[\"proxy-a\",\"   \"],\"probeURL\":\"https://example.org/\",\"probeInterval\":\"1m\"}}")
