@@ -520,6 +520,28 @@ public final class KingXrayConfigPreflight {
                                 }
                             }
                         }
+                        for (String field : new String[] {"network"}) {
+                            Object networkValue = rule.get(field);
+                            if (networkValue instanceof String) {
+                                String network = ((String) networkValue).trim();
+                                if (network.isEmpty()) {
+                                    return "Xray routing.rules[" + i + "].network must not be empty";
+                                }
+                                String[] transports = network.split(",", -1);
+                                Set<String> seenTransports = new HashSet<String>();
+                                for (int transportIndex = 0; transportIndex < transports.length;
+                                        transportIndex++) {
+                                    String transport = transports[transportIndex].trim();
+                                    if (!("tcp".equals(transport) || "udp".equals(transport))) {
+                                        return "Xray routing.rules[" + i + "].network["
+                                                + transportIndex + "] must be tcp or udp";
+                                    }
+                                    if (!seenTransports.add(transport)) {
+                                        return "Xray routing.rules[" + i + "].network contains a duplicate transport";
+                                    }
+                                }
+                            }
+                        }
                         for (String field : new String[] {"port", "sourcePort"}) {
                             Object rangeValue = rule.get(field);
                             if (rangeValue instanceof String) {

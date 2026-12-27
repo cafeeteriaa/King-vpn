@@ -484,6 +484,27 @@ public final class KingXrayPolicyCheck {
                 "routing rejects malformed port expressions");
 
         check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"network\":\"tcp,udp\"}]}}")
+                        .isEmpty(),
+                "routing accepts TCP and UDP network selectors");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"network\":\"tcp,icmp\"}]}}")
+                        .contains("must be tcp or udp"),
+                "routing rejects unsupported network selector tokens");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"network\":\"tcp,,udp\"}]}}")
+                        .contains("must be tcp or udp"),
+                "routing rejects empty network selector tokens");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"network\":\"tcp,tcp\"}]}}")
+                        .contains("contains a duplicate transport"),
+                "routing rejects duplicate network selector tokens");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"network\":\" TCP \"}]}}")
+                        .isEmpty(),
+                "routing normalizes whitespace around network selector tokens");
+
+        check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"certificates\":[{\"certificateFile\":\"/cert.pem\"}]}}}]}")
                         .contains("must provide key or keyFile"),
                 "TLS certificate without a private key is rejected");
