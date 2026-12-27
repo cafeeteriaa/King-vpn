@@ -415,6 +415,11 @@ public final class KingXrayPolicyCheck {
         check(KingXrayConfigPreflight.validate(
                 "{\\"outbounds\\":[{\\"tag\\":\\"direct\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"selector\\":[\\"proxy-\\"],\\"fallbackTag\\":\\"direct\\"}]}}").isEmpty(),
                 "balancer fallback accepts a declared outbound target");
+
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"tag\\":\\"proxy-a\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"selector\\":[\\"proxy-\\"],\\"fallbackTag\\":\\"proxy-a\\"}]}}")
+                        .contains("fallbackTag must not match its own selector"),
+                "balancer fallback cannot point back into its own selected pool");
         check(KingXrayConfigPreflight.validate(
                 "{\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"selector\\":[\\"proxy-\\"],\\"fallbackTag\\":\\"future-direct\\"}]}}").isEmpty(),
                 "balancer fallback remains permissive when outbounds are omitted");

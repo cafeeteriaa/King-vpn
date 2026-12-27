@@ -422,6 +422,20 @@ public final class KingXrayConfigPreflight {
                         // free-form label. Validate it when the outbound table is
                         // present while keeping partial/forward-built configs valid.
                         if (balancer.containsKey("fallbackTag")
+                                && balancer.containsKey("selector")
+                                && root.get("outbounds") instanceof List) {
+                            String fallbackTag = (String) balancer.get("fallbackTag");
+                            List<?> selectors = (List<?>) balancer.get("selector");
+                            for (int selectorIndex = 0; selectorIndex < selectors.size();
+                                    selectorIndex++) {
+                                String selectorPrefix = (String) selectors.get(selectorIndex);
+                                if (fallbackTag.startsWith(selectorPrefix)) {
+                                    return "Xray routing.balancers[" + i
+                                            + "].fallbackTag must not match its own selector";
+                                }
+                            }
+                        }
+                        if (balancer.containsKey("fallbackTag")
                                 && root.get("outbounds") instanceof List) {
                             String fallbackTag = (String) balancer.get("fallbackTag");
                             boolean fallbackFound = false;
