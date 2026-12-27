@@ -555,10 +555,19 @@ public final class KingXrayConfigPreflight {
                         && !isStringList(observatory.get("subjectSelector"))) {
                     return "Xray observatory.subjectSelector must be an array of strings";
                 }
+                if (observatory.get("subjectSelector") instanceof List) {
+                    List<?> selectors = (List<?>) observatory.get("subjectSelector");
+                    for (int i = 0; i < selectors.size(); i++) {
+                        if (((String) selectors.get(i)).trim().isEmpty()) {
+                            return "Xray observatory.subjectSelector[" + i + "] must not be empty";
+                        }
+                    }
+                }
                 for (String field : new String[] {"probeURL", "probeInterval"}) {
                     if (observatory.containsKey(field)
-                            && !(observatory.get(field) instanceof String)) {
-                        return "Xray observatory." + field + " must be a string";
+                            && (!(observatory.get(field) instanceof String)
+                                || ((String) observatory.get(field)).trim().isEmpty())) {
+                        return "Xray observatory." + field + " must be a non-empty string";
                     }
                 }
                 if (observatory.containsKey("enableConcurrency")

@@ -408,6 +408,22 @@ public final class KingXrayPolicyCheck {
                 "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-a\"]}]}}").isEmpty(),
                 "tagged balancer with selector remains accepted");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"observatory\":{\"subjectSelector\":[\"proxy-a\",\"   \"],\"probeURL\":\"https://example.org/\",\"probeInterval\":\"1m\"}}")
+                        .contains("subjectSelector[1] must not be empty"),
+                "observatory rejects blank outbound selectors");
+        check(KingXrayConfigPreflight.validate(
+                "{\"observatory\":{\"subjectSelector\":[\"proxy-a\"],\"probeURL\":\"https://example.org/\",\"probeInterval\":\"1m\"}}").isEmpty(),
+                "valid observatory selectors and probe settings remain accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"observatory\":{\"probeURL\":\"   \"}}")
+                        .contains("probeURL must be a non-empty string"),
+                "observatory rejects blank probe URL");
+        check(KingXrayConfigPreflight.validate(
+                "{\"observatory\":{\"probeInterval\":\"\"}}")
+                        .contains("probeInterval must be a non-empty string"),
+                "observatory rejects blank probe interval");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
