@@ -423,6 +423,7 @@ public final class KingXrayConfigPreflight {
                         // present while keeping partial/forward-built configs valid.
                         if (balancer.containsKey("fallbackTag")
                                 && balancer.containsKey("selector")
+                                && isStringList(balancer.get("selector"))
                                 && root.get("outbounds") instanceof List) {
                             String fallbackTag = (String) balancer.get("fallbackTag");
                             List<?> selectors = (List<?>) balancer.get("selector");

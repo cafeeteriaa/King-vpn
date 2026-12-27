@@ -472,6 +472,14 @@ public final class KingXrayPolicyCheck {
                 "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-\"]}]}}")
                         .isEmpty(),
                 "balancer selectors accept matching outbound tag prefixes");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"tag\\":\\"proxy-a\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"fallbackTag\\":\\"proxy-a\\",\\"selector\\":[7]}]}}")
+                        .contains("selector must be an array of strings"),
+                "balancer validates selector element types before fallback matching");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"tag\\":\\"proxy-a\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"fallbackTag\\":\\"proxy-a\\",\\"selector\\":{}}]}}")
+                        .contains("selector must be an array of strings"),
+                "balancer rejects object selectors without throwing");
 
         check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"},{\"tag\":\"proxy-a\",\"protocol\":\"blackhole\"}]}")
