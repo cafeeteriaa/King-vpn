@@ -505,6 +505,31 @@ public final class KingXrayPolicyCheck {
                 "routing normalizes whitespace around network selector tokens");
 
         check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"ip\":[\"192.0.2.1\",\"198.51.100.0/24\",\"2001:db8::1/128\"]}]}}")
+                        .isEmpty(),
+                "routing accepts IPv4, IPv4 CIDR and IPv6 CIDR selectors");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"ip\":[\"256.1.1.1\"]}]}}")
+                        .contains("valid IPv4 or IPv6"),
+                "routing rejects out-of-range IPv4 octets");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"ip\":[\"192.0.2.1/33\"]}]}}")
+                        .contains("valid IPv4 or IPv6"),
+                "routing rejects IPv4 CIDR prefixes above 32");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"ip\":[\"2001:db8::1/129\"]}]}}")
+                        .contains("valid IPv4 or IPv6"),
+                "routing rejects IPv6 CIDR prefixes above 128");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"ip\":[\"2001:::1\"]}]}}")
+                        .contains("valid IPv4 or IPv6"),
+                "routing rejects malformed IPv6 selectors");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"source\":[\"192.0.2.1/24\"]}]}}")
+                        .contains("must not contain a CIDR prefix"),
+                "routing rejects CIDR notation in source selectors");
+
+        check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"certificates\":[{\"certificateFile\":\"/cert.pem\"}]}}}]}")
                         .contains("must provide key or keyFile"),
                 "TLS certificate without a private key is rejected");

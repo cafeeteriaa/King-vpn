@@ -542,6 +542,24 @@ public final class KingXrayConfigPreflight {
                                 }
                             }
                         }
+                        for (String field : new String[] {"source", "user", "ip"}) {
+                            Object valuesValue = rule.get(field);
+                            if (valuesValue instanceof List) {
+                                List<?> values = (List<?>) valuesValue;
+                                for (int valueIndex = 0; valueIndex < values.size(); valueIndex++) {
+                                    String token = (String) values.get(valueIndex);
+                                    if ("ip".equals(field)) {
+                                        if (!isValidIpCidr(token)) {
+                                            return "Xray routing.rules[" + i + "].ip["
+                                                    + valueIndex + "] must be a valid IPv4 or IPv6 address/CIDR";
+                                        }
+                                    } else if (token.indexOf('/') >= 0) {
+                                        return "Xray routing.rules[" + i + "]." + field
+                                                + "[" + valueIndex + "] must not contain a CIDR prefix";
+                                    }
+                                }
+                            }
+                        }
                         for (String field : new String[] {"port", "sourcePort"}) {
                             Object rangeValue = rule.get(field);
                             if (rangeValue instanceof String) {
@@ -1426,6 +1444,68 @@ public final class KingXrayConfigPreflight {
 
     private static boolean isJsonNumber(Object value) {
         return value instanceof Number && Double.isFinite(((Number) value).doubleValue());
+    }
+
+    private static boolean isValidIpCidr(String value) {
+        if (value == null || value.isEmpty() || value.indexOf('%') >= 0) return false;
+        String address = value;
+        int prefix = -1;
+        int slash = value.indexOf('/');
+        if (slash >= 0) {
+            if (slash != value.lastIndexOf('/') || slash == 0 || slash == value.length() - 1) {
+                return false;
+            }
+            address = value.substring(0, slash);
+            String prefixText = value.substring(slash + 1);
+            if (prefixText.isEmpty()) return false;
+            for (int i = 0; i < prefixText.length(); i++) {
+                if (prefixText.charAt(i) < '0' || prefixText.charAt(i) > '9') return false;
+            }
+            try {
+                prefix = Integer.parseInt(prefixText);
+            } catch (NumberFormatException invalid) {
+                return false;
+            }
+        }
+        boolean ipv6 = address.indexOf(':') >= 0;
+        if (ipv6) {
+            if (prefix > 128) return false;
+            return isValidIpv6Literal(address);
+        }
+        if (prefix > 32) return false;
+        String[] octets = address.split("\\.", -1);
+        if (octets.length != 4) return false;
+        for (String octet : octets) {
+            if (octet.isEmpty() || octet.length() > 3) return false;
+            for (int i = 0; i < octet.length(); i++) {
+                if (octet.charAt(i) < '0' || octet.charAt(i) > '9') return false;
+            }
+            try {
+                if (Integer.parseInt(octet) > 255) return false;
+            } catch (NumberFormatException invalid) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isValidIpv6Literal(String address) {
+        if (address.isEmpty() || address.indexOf('.') >= 0) return false;
+        int compression = address.indexOf("::");
+        if (compression >= 0 && compression != address.lastIndexOf("::")) return false;
+        String[] groups = address.split(":", -1);
+        int count = 0;
+        for (String group : groups) {
+            if (group.isEmpty()) continue;
+            if (group.length() > 4) return false;
+            for (int i = 0; i < group.length(); i++) {
+                char ch = group.charAt(i);
+                if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')
+                        || (ch >= 'A' && ch <= 'F'))) return false;
+            }
+            count++;
+        }
+        return compression >= 0 ? count < 8 : count == 8;
     }
 
     private static boolean isValidPortExpression(String expression) {
