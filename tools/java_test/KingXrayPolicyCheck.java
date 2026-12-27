@@ -747,14 +747,14 @@ public final class KingXrayPolicyCheck {
                 "malformed nested selectors return validation errors instead of escaping exceptions");
 
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"minVersion\\":\\"1.3\\",\\"maxVersion\\":\\"1.2\\"}}}]}}")
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"minVersion\\":\\"1.3\\",\\"maxVersion\\":\\"1.2\\"}}}]}")
                         .contains("minVersion must not exceed maxVersion"),
                 "TLS rejects an inverted minimum and maximum version range");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"minVersion\\":\\"1.2\\",\\"maxVersion\\":\\"1.3\\"}}}]}}").isEmpty(),
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"minVersion\\":\\"1.2\\",\\"maxVersion\\":\\"1.3\\"}}}]}").isEmpty(),
                 "TLS accepts an ordered supported version range");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"maxVersion\\":\\"1.4\\"}}}]}}")
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"maxVersion\\":\\"1.4\\"}}}]}")
                         .contains("maxVersion must be 1.0, 1.1, 1.2, or 1.3"),
                 "TLS rejects unsupported version labels");
 
