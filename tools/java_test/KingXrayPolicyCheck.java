@@ -231,6 +231,29 @@ public final class KingXrayPolicyCheck {
                         "dns.servers[0].address must be a non-empty string"),
                 "DNS object server with blank address is rejected");
 
+        // Endpoint identity is required for server-based outbound protocols and WireGuard peers.
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443}]}}]}").isEmpty(),
+                "VMess vnext with address is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{}]}}]}").contains(
+                        "vnext[0].address must be a non-empty string"),
+                "VMess vnext without address is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"trojan\",\"settings\":{\"servers\":[{\"address\":\"edge.example\",\"port\":443,\"password\":\"secret\"}]}}]}").isEmpty(),
+                "Trojan server with address is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"trojan\",\"settings\":{\"servers\":[{\"port\":443,\"password\":\"secret\"}]}}]}").contains(
+                        "servers[0].address must be a non-empty string"),
+                "Trojan server without address is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"edge.example:443\"}]}}]}").isEmpty(),
+                "WireGuard peer with public key and endpoint is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\"}]}}]}").contains(
+                        "peers[0].endpoint must be a non-empty string"),
+                "WireGuard peer without endpoint is rejected");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

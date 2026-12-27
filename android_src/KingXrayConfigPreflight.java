@@ -942,6 +942,22 @@ public final class KingXrayConfigPreflight {
                         + "[" + item + "]." + name + " must be a non-empty string";
             }
         }
+        if (("vnext".equals(field) || "servers".equals(field))
+                && (!(endpoint.get("address") instanceof String)
+                    || ((String) endpoint.get("address")).trim().isEmpty())) {
+            return "Xray " + section + "[" + entry + "].settings." + field
+                    + "[" + item + "].address must be a non-empty string";
+        }
+        if ("peers".equals(field)) {
+            for (String required : new String[] {"publicKey", "endpoint"}) {
+                Object requiredValue = endpoint.get(required);
+                if (!(requiredValue instanceof String)
+                        || ((String) requiredValue).trim().isEmpty()) {
+                    return "Xray " + section + "[" + entry + "].settings." + field
+                            + "[" + item + "]." + required + " must be a non-empty string";
+                }
+            }
+        }
         Object address = endpoint.get("address");
         if (endpoint.containsKey("address")
                 && (!(address instanceof String) || ((String) address).trim().isEmpty())) {
