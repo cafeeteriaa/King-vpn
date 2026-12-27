@@ -728,9 +728,10 @@ public final class KingXrayConfigPreflight {
                         Map<?, ?> limits = (Map<?, ?>) level.getValue();
                         for (String field : new String[] {"handshake", "connIdle", "uplinkOnly",
                                 "downlinkOnly"}) {
-                            if (limits.containsKey(field) && !isJsonNumber(limits.get(field))) {
+                            if (limits.containsKey(field)
+                                    && !isIntegerInRange(limits.get(field), 0L, Integer.MAX_VALUE)) {
                                 return "Xray policy.levels." + level.getKey() + "." + field
-                                        + " must be a number";
+                                        + " must be a non-negative integer";
                             }
                         }
                         for (String field : new String[] {"statsUserUplink", "statsUserDownlink"}) {

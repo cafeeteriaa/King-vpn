@@ -672,6 +672,22 @@ public final class KingXrayPolicyCheck {
                         .contains("dns.queryStrategy must be"),
                 "DNS rejects unsupported query strategy names");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"policy\":{\"levels\":{\"0\":{\"handshake\":10,\"connIdle\":300,\"uplinkOnly\":2,\"downlinkOnly\":5}}}}").isEmpty(),
+                "policy level accepts non-negative integer timeouts");
+        check(KingXrayConfigPreflight.validate(
+                "{\"policy\":{\"levels\":{\"0\":{\"handshake\":-1}}}}")
+                        .contains("handshake must be a non-negative integer"),
+                "policy level rejects negative timeout values");
+        check(KingXrayConfigPreflight.validate(
+                "{\"policy\":{\"levels\":{\"0\":{\"connIdle\":1.5}}}}")
+                        .contains("connIdle must be a non-negative integer"),
+                "policy level rejects fractional timeout values");
+        check(KingXrayConfigPreflight.validate(
+                "{\"policy\":{\"levels\":{\"0\":{\"uplinkOnly\":2147483648}}}}")
+                        .contains("uplinkOnly must be a non-negative integer"),
+                "policy level rejects timeout values outside runtime integer range");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
