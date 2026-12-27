@@ -1026,6 +1026,12 @@ public final class KingXrayConfigPreflight {
                     + "[" + item + "].address must be a non-empty string";
         }
         if ("peers".equals(field)) {
+            Object peerEndpoint = endpoint.get("endpoint");
+            if (peerEndpoint instanceof String
+                    && !isValidHostPort((String) peerEndpoint)) {
+                return "Xray " + section + "[" + entry + "].settings." + field
+                        + "[" + item + "].endpoint must be a host and port from 1 to 65535";
+            }
             for (String required : new String[] {"publicKey", "endpoint"}) {
                 Object requiredValue = endpoint.get(required);
                 if (!(requiredValue instanceof String)
@@ -1180,6 +1186,37 @@ public final class KingXrayConfigPreflight {
                 return new String[0];
             default:
                 return new String[0];
+        }
+    }
+
+    /** Accepts DNS/IPv4 host:port and bracketed IPv6 [host]:port endpoints. */
+    private static boolean isValidHostPort(String value) {
+        if (value == null || value.isEmpty() || !value.equals(value.trim())) return false;
+        final String host;
+        final String portText;
+        if (value.charAt(0) == '[') {
+            int close = value.indexOf(']');
+            if (close <= 1 || close + 1 >= value.length()
+                    || value.charAt(close + 1) != ':') return false;
+            host = value.substring(1, close);
+            portText = value.substring(close + 2);
+            if (host.indexOf(':') < 0 || host.indexOf('%') >= 0) return false;
+        } else {
+            int colon = value.lastIndexOf(':');
+            if (colon <= 0 || colon != value.indexOf(':')) return false;
+            host = value.substring(0, colon);
+            portText = value.substring(colon + 1);
+        }
+        if (host.isEmpty() || portText.isEmpty()) return false;
+        for (int i = 0; i < portText.length(); i++) {
+            char digit = portText.charAt(i);
+            if (digit < '0' || digit > '9') return false;
+        }
+        try {
+            int port = Integer.parseInt(portText);
+            return port >= 1 && port <= 65535;
+        } catch (NumberFormatException invalidPort) {
+            return false;
         }
     }
 

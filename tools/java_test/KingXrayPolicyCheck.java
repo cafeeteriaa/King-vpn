@@ -318,6 +318,21 @@ public final class KingXrayPolicyCheck {
                 "{\"outbounds\":[{\"protocol\":\"shadowsocks\",\"settings\":{\"servers\":[{\"address\":\"edge.example\",\"port\":8388,\"method\":\"chacha20-ietf-poly1305\",\"password\":\"secret\"}]}}]}").isEmpty(),
                 "Shadowsocks outbound server with method and password is accepted");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example:51820\"}]}}]}").isEmpty(),
+                "WireGuard DNS endpoint with a valid port is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example\"}]}}]}").contains(
+                        "endpoint must be a host and port from 1 to 65535"),
+                "WireGuard endpoint without a port is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"[2001:db8::1]:51820\"}]}}]}").isEmpty(),
+                "WireGuard bracketed IPv6 endpoint is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example:70000\"}]}}]}").contains(
+                        "endpoint must be a host and port from 1 to 65535"),
+                "WireGuard endpoint port above range is rejected");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
