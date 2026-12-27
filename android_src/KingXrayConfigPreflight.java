@@ -844,6 +844,42 @@ public final class KingXrayConfigPreflight {
                                 return "Xray dns.servers[" + i
                                         + "].address must be a non-empty string";
                             }
+                            if (server.containsKey("port")) {
+                                Object portValue = server.get("port");
+                                if (!(portValue instanceof Number)) {
+                                    return "Xray dns.servers[" + i + "].port must be an integer from 1 to 65535";
+                                }
+                                try {
+                                    BigDecimal port = new BigDecimal(portValue.toString());
+                                    if (port.stripTrailingZeros().scale() > 0
+                                            || port.compareTo(BigDecimal.ONE) < 0
+                                            || port.compareTo(BigDecimal.valueOf(65535)) > 0) {
+                                        return "Xray dns.servers[" + i + "].port must be an integer from 1 to 65535";
+                                    }
+                                } catch (NumberFormatException invalidPort) {
+                                    return "Xray dns.servers[" + i + "].port must be an integer from 1 to 65535";
+                                }
+                            }
+                            if (server.containsKey("skipFallback")
+                                    && !(server.get("skipFallback") instanceof Boolean)) {
+                                return "Xray dns.servers[" + i + "].skipFallback must be a boolean";
+                            }
+                            for (String listField : new String[] {"domains", "expectIPs"}) {
+                                if (server.containsKey(listField)
+                                        && !isStringList(server.get(listField))) {
+                                    return "Xray dns.servers[" + i + "]." + listField
+                                            + " must be an array of strings";
+                                }
+                                if (server.get(listField) instanceof List) {
+                                    List<?> values = (List<?>) server.get(listField);
+                                    for (int item = 0; item < values.size(); item++) {
+                                        if (((String) values.get(item)).trim().isEmpty()) {
+                                            return "Xray dns.servers[" + i + "]." + listField
+                                                    + "[" + item + "] must not be empty";
+                                        }
+                                    }
+                                }
+                            }
                             for (String field : new String[] {"address", "clientIp", "queryStrategy", "tag"}) {
                                 if (server.containsKey(field) && !(server.get(field) instanceof String)) {
                                     return "Xray dns.servers[" + i + "]." + field + " must be a string";

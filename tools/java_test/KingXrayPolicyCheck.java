@@ -623,6 +623,26 @@ public final class KingXrayPolicyCheck {
                 "{\"log\":{\"access\":\"none\",\"error\":\"none\",\"loglevel\":\"warning\",\"dnsLog\":false}}").isEmpty(),
                 "valid log output settings remain accepted");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"port\":5353,\"skipFallback\":true,\"domains\":[\"example.org\"],\"expectIPs\":[\"1.1.1.1\"]}]}}").isEmpty(),
+                "DNS server accepts a valid port and typed selectors");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"port\":65536}]}}")
+                        .contains("port must be an integer from 1 to 65535"),
+                "DNS server rejects out-of-range ports");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"port\":53.5}]}}")
+                        .contains("port must be an integer from 1 to 65535"),
+                "DNS server rejects fractional ports");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"skipFallback\":\"true\"}]}}")
+                        .contains("skipFallback must be a boolean"),
+                "DNS server rejects non-boolean skipFallback");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"domains\":[\"  \"}]}}")
+                        .contains("domains[0] must not be empty"),
+                "DNS server rejects blank domain selectors");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
