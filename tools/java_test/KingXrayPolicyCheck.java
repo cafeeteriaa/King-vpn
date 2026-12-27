@@ -428,6 +428,19 @@ public final class KingXrayPolicyCheck {
                 "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-\"]}]}}")
                         .isEmpty(),
                 "balancer selectors accept matching outbound tag prefixes");
+
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"},{\"tag\":\"proxy-a\",\"protocol\":\"blackhole\"}]}")
+                        .contains("tag duplicates another outbounds tag"),
+                "duplicate outbound tags are rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"tag\":\"local\",\"protocol\":\"socks\"},{\"tag\":\"local\",\"protocol\":\"http\"}]}")
+                        .contains("tag duplicates another inbounds tag"),
+                "duplicate inbound tags are rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"tag\":\"local-socks\",\"protocol\":\"socks\"},{\"tag\":\"local-http\",\"protocol\":\"http\"}],\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"},{\"tag\":\"proxy-b\",\"protocol\":\"blackhole\"}]}")
+                        .isEmpty(),
+                "distinct inbound and outbound tags remain accepted");
         check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"missing\"}]}}")
                         .contains("outboundTag does not match a declared outbound tag"),

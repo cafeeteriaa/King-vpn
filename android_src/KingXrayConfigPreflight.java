@@ -42,6 +42,7 @@ public final class KingXrayConfigPreflight {
             }
             if ("inbounds".equals(section) || "outbounds".equals(section)) {
                 List<?> entries = (List<?>) value;
+                Set<String> entryTags = new HashSet<>();
                 for (int i = 0; i < entries.size(); i++) {
                     if (!(entries.get(i) instanceof Map)) {
                         return "Xray " + section + "[" + i + "] must be an object";
@@ -51,6 +52,11 @@ public final class KingXrayConfigPreflight {
                             && (!(entry.get("tag") instanceof String)
                                 || ((String) entry.get("tag")).trim().isEmpty())) {
                         return "Xray " + section + "[" + i + "].tag must be a non-empty string";
+                    }
+                    if (entry.get("tag") instanceof String
+                            && !entryTags.add((String) entry.get("tag"))) {
+                        return "Xray " + section + "[" + i
+                                + "].tag duplicates another " + section + " tag";
                     }
                     Object protocol = entry.get("protocol");
                     if (!(protocol instanceof String) || ((String) protocol).trim().isEmpty()) {
