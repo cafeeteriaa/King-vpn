@@ -400,6 +400,14 @@ public final class KingXrayPolicyCheck {
                 "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-a\",\"proxy-b\"]}]}}").isEmpty(),
                 "balancer with multiple outbound selectors remains accepted");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"balancers\":[{\"selector\":[\"proxy-a\"]}]}}").contains(
+                        "balancers[0].tag must be a non-empty string"),
+                "balancer without a tag is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-a\"]}]}}").isEmpty(),
+                "tagged balancer with selector remains accepted");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

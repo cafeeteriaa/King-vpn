@@ -390,6 +390,12 @@ public final class KingXrayConfigPreflight {
                             return "Xray routing.balancers[" + i + "] must be an object";
                         }
                         Map<?, ?> balancer = (Map<?, ?>) balancers.get(i);
+                        Object balancerTag = balancer.get("tag");
+                        if (!(balancerTag instanceof String)
+                                || ((String) balancerTag).trim().isEmpty()) {
+                            return "Xray routing.balancers[" + i
+                                    + "].tag must be a non-empty string";
+                        }
                         for (String field : new String[] {"tag", "fallbackTag"}) {
                             if (balancer.containsKey(field)
                                     && (!(balancer.get(field) instanceof String)
