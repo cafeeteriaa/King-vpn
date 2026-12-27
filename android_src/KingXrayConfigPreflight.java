@@ -1343,6 +1343,16 @@ public final class KingXrayConfigPreflight {
                     return prefix + "header.type must be a non-empty string";
                 }
             }
+            if (headerObject.containsKey("type")) {
+                String headerType = (String) headerObject.get("type");
+                if (!("none".equals(headerType) || "http".equals(headerType))) {
+                    return prefix + "header.type must be none or http";
+                }
+            }
+            if ("none".equals(headerObject.get("type"))
+                    && (headerObject.containsKey("request") || headerObject.containsKey("response"))) {
+                return prefix + "header request/response must not be set when type is none";
+            }
             for (String messageName : new String[] {"request", "response"}) {
                 Object messageValue = headerObject.get(messageName);
                 if (headerObject.containsKey(messageName) && !(messageValue instanceof Map)) {

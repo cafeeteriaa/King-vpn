@@ -758,6 +758,18 @@ public final class KingXrayPolicyCheck {
                         .contains("maxVersion must be 1.0, 1.1, 1.2, or 1.3"),
                 "TLS rejects unsupported version labels");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"network\\":\\"tcp\\",\\"tcpSettings\\":{\\"header\\":{\\"type\\":\\"fake\\",\\"request\\":{}}}}}]}")
+                        .contains("header.type must be none or http"),
+                "TCP header rejects unsupported disguise types");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"network\\":\\"tcp\\",\\"tcpSettings\\":{\\"header\\":{\\"type\\":\\"none\\",\\"request\\":{}}}}}]}")
+                        .contains("request/response must not be set when type is none"),
+                "TCP header none mode rejects inactive request and response blocks");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"network\\":\\"tcp\\",\\"tcpSettings\\":{\\"header\\":{\\"type\\":\\"http\\",\\"request\\":{\\"method\\":\\"GET\\"}}}}}]}").isEmpty(),
+                "TCP header accepts HTTP request metadata");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
