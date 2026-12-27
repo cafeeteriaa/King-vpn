@@ -658,6 +658,20 @@ public final class KingXrayPolicyCheck {
                         .contains("[1] must not be empty"),
                 "DNS hosts rejects blank mapped addresses");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"queryStrategy\":\"UseIPv4\"}}").isEmpty(),
+                "DNS accepts IPv4-only query strategy");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"queryStrategy\":\"UseIPv6\"}}").isEmpty(),
+                "DNS accepts IPv6-only query strategy");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"queryStrategy\":\"UseIPv4v6\"}}").isEmpty(),
+                "DNS accepts dual-stack query strategy");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"queryStrategy\":\"PreferIPv4\"}}")
+                        .contains("dns.queryStrategy must be"),
+                "DNS rejects unsupported query strategy names");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

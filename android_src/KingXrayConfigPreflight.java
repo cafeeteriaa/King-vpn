@@ -818,6 +818,13 @@ public final class KingXrayConfigPreflight {
                         return "Xray dns." + field + " must be a non-empty string";
                     }
                 }
+                if (dns.containsKey("queryStrategy")) {
+                    String strategy = (String) dns.get("queryStrategy");
+                    if (!("UseIP".equals(strategy) || "UseIPv4".equals(strategy)
+                            || "UseIPv6".equals(strategy) || "UseIPv4v6".equals(strategy))) {
+                        return "Xray dns.queryStrategy must be UseIP, UseIPv4, UseIPv6, or UseIPv4v6";
+                    }
+                }
                 for (String field : new String[] {"disableCache", "disableFallback",
                         "disableFallbackIfMatch"}) {
                     if (dns.containsKey(field) && !(dns.get(field) instanceof Boolean)) {
