@@ -741,6 +741,11 @@ public final class KingXrayPolicyCheck {
                 "{\\"policy\\":{\\"levels\\":{\\"0\\":{\\"handshake\\":10},\\"3\\":{\\"connIdle\\":30}}}}").isEmpty(),
                 "policy accepts non-negative numeric level keys");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"tag\\":\\"proxy-a\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"fallbackTag\\":\\"proxy-a\\",\\"selector\\":[null]}]}}")
+                        .contains("selector must be an array of strings"),
+                "malformed nested selectors return validation errors instead of escaping exceptions");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
