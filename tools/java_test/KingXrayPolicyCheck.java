@@ -254,6 +254,15 @@ public final class KingXrayPolicyCheck {
                         "peers[0].endpoint must be a non-empty string"),
                 "WireGuard peer without endpoint is rejected");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\"}]}}]}").contains(
+                        "vnext[0].port must be an integer from 1 to 65535"),
+                "VMess vnext without port is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"edge.example\",\"users\":[]}]}}]}").contains(
+                        "servers[0].port must be an integer from 1 to 65535"),
+                "SOCKS server without port is rejected");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

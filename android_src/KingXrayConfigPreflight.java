@@ -987,6 +987,11 @@ public final class KingXrayConfigPreflight {
             }
         }
         Object port = endpoint.get("port");
+        if (("vnext".equals(field) || "servers".equals(field))
+                && !endpoint.containsKey("port")) {
+            return "Xray " + section + "[" + entry + "].settings." + field
+                    + "[" + item + "].port must be an integer from 1 to 65535";
+        }
         if (endpoint.containsKey("port")) {
             if (!(port instanceof Number)) {
                 return "Xray " + section + "[" + entry + "].settings." + field
