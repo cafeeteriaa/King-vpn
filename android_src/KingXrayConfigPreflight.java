@@ -273,6 +273,11 @@ public final class KingXrayConfigPreflight {
                                     return "Xray " + section + "[" + i + "].settings." + field
                                             + " must be a string";
                                 }
+                                if (settings.containsKey(field)
+                                        && ((String) settings.get(field)).trim().isEmpty()) {
+                                    return "Xray " + section + "[" + i + "].settings." + field
+                                            + " must not be empty";
+                                }
                             }
                         }
                     }

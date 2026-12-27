@@ -368,6 +368,18 @@ public final class KingXrayPolicyCheck {
                 "{\"outbounds\":[{\"protocol\":\"freedom\"}]}").isEmpty(),
                 "untagged outbound remains accepted for default routing");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"decryption\":\"\"}}]}").contains(
+                        "settings.decryption must not be empty"),
+                "outbound with explicitly blank decryption is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"decryption\":\"none\"}}]}").isEmpty(),
+                "outbound with explicit VLESS decryption mode is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{\"domainStrategy\":\"\"}}]}").contains(
+                        "settings.domainStrategy must not be empty"),
+                "freedom outbound with blank domain strategy is rejected");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
