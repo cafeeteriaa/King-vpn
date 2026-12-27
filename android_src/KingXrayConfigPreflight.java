@@ -418,6 +418,26 @@ public final class KingXrayConfigPreflight {
                                         + " must be a non-empty string";
                             }
                         }
+                        // A configured fallback is an outbound reference, not a
+                        // free-form label. Validate it when the outbound table is
+                        // present while keeping partial/forward-built configs valid.
+                        if (balancer.containsKey("fallbackTag")
+                                && root.get("outbounds") instanceof List) {
+                            String fallbackTag = (String) balancer.get("fallbackTag");
+                            boolean fallbackFound = false;
+                            for (Object outboundValue : (List<?>) root.get("outbounds")) {
+                                if (!(outboundValue instanceof Map)) continue;
+                                Object outboundTag = ((Map<?, ?>) outboundValue).get("tag");
+                                if (fallbackTag.equals(outboundTag)) {
+                                    fallbackFound = true;
+                                    break;
+                                }
+                            }
+                            if (!fallbackFound) {
+                                return "Xray routing.balancers[" + i
+                                        + "].fallbackTag does not match a declared outbound tag";
+                            }
+                        }
                         if (balancer.containsKey("selector")) {
                             if (!isStringList(balancer.get("selector"))) {
                                 return "Xray routing.balancers[" + i
