@@ -425,6 +425,17 @@ public final class KingXrayPolicyCheck {
                 "balancer fallback remains permissive when outbounds are omitted");
 
         check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"tag\\":\\"direct\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"rules\\":[{\\"type\\":\\"field\\",\\"outboundTag\\":\\"missing\\"}]}}")
+                        .contains("outboundTag does not match a declared outbound tag"),
+                "routing rule rejects an undeclared outbound target");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"tag\\":\\"direct\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"rules\\":[{\\"type\\":\\"field\\",\\"outboundTag\\":\\"direct\\"}]}}").isEmpty(),
+                "routing rule accepts a declared outbound target");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"routing\\":{\\"rules\\":[{\\"type\\":\\"field\\"}]}}").isEmpty(),
+                "routing rule without outbound table remains valid");
+
+        check(KingXrayConfigPreflight.validate(
                 "{\"routing\":{\"balancers\":[{\"tag\":\"pool-a\",\"selector\":[\"proxy-a\"]},{\"tag\":\"pool-a\",\"selector\":[\"proxy-b\"]}]}}")
                         .contains("duplicates another balancer tag"),
                 "duplicate balancer tags are rejected");

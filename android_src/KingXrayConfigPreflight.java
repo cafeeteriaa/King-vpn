@@ -533,6 +533,32 @@ public final class KingXrayConfigPreflight {
                                 }
                             }
                         }
+                        for (String referenceField : new String[] {"outboundTag"}) {
+                            if (rule.containsKey(referenceField)) {
+                                Object target = rule.get(referenceField);
+                                if (!(target instanceof String)
+                                        || ((String) target).trim().isEmpty()) {
+                                    return "Xray routing.rules[" + i + "]." + referenceField
+                                            + " must be a non-empty string";
+                                }
+                                Object declaredOutbounds = root.get("outbounds");
+                                if (declaredOutbounds instanceof List) {
+                                    boolean foundTarget = false;
+                                    for (Object outboundValue : (List<?>) declaredOutbounds) {
+                                        if (!(outboundValue instanceof Map)) continue;
+                                        Object outboundTag = ((Map<?, ?>) outboundValue).get("tag");
+                                        if (target.equals(outboundTag)) {
+                                            foundTarget = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!foundTarget) {
+                                        return "Xray routing.rules[" + i + "]." + referenceField
+                                                + " does not match a declared outbound tag";
+                                    }
+                                }
+                            }
+                        }
                         Object inboundTargets = rule.get("inboundTag");
                         if (inboundTargets instanceof List && root.get("inbounds") instanceof List) {
                             List<?> declaredInbounds = (List<?>) root.get("inbounds");
