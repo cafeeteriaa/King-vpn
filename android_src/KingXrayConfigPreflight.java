@@ -108,6 +108,12 @@ public final class KingXrayConfigPreflight {
                                     if (endpointError != null) return endpointError;
                                     if ("vnext".equals(field) || "servers".equals(field)) {
                                         Object usersValue = endpoint.get("users");
+                                        if ("vnext".equals(field)
+                                                && (!(usersValue instanceof List) || ((List<?>) usersValue).isEmpty())) {
+                                            return "Xray " + section + "[" + i
+                                                    + "].settings." + field + "[" + item
+                                                    + "].users must be a non-empty array";
+                                        }
                                         if (endpoint.containsKey("users")) {
                                             if (!(usersValue instanceof List)) {
                                                 return "Xray " + section + "[" + i

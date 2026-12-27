@@ -263,6 +263,18 @@ public final class KingXrayPolicyCheck {
                         "servers[0].port must be an integer from 1 to 65535"),
                 "SOCKS server without port is rejected");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}").isEmpty(),
+                "VLESS vnext with a user is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443}]}}]}").contains(
+                        "vnext[0].users must be a non-empty array"),
+                "VLESS vnext without users is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[]}]}}]}").contains(
+                        "vnext[0].users must be a non-empty array"),
+                "VMess vnext with empty users is rejected");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
