@@ -533,6 +533,10 @@ public final class KingXrayConfigPreflight {
                                 }
                             }
                         }
+                        if (rule.containsKey("outboundTag") && rule.containsKey("balancerTag")) {
+                            return "Xray routing.rules[" + i
+                                    + "] must not define both outboundTag and balancerTag";
+                        }
                         for (String referenceField : new String[] {"outboundTag"}) {
                             if (rule.containsKey(referenceField)) {
                                 Object target = rule.get(referenceField);

@@ -434,6 +434,10 @@ public final class KingXrayPolicyCheck {
         check(KingXrayConfigPreflight.validate(
                 "{\\"routing\\":{\\"rules\\":[{\\"type\\":\\"field\\"}]}}").isEmpty(),
                 "routing rule without outbound table remains valid");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"tag\\":\\"direct\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"selector\\":[\\"edge-\\"],\\"fallbackTag\\":\\"direct\\"}],\\"rules\\":[{\\"type\\":\\"field\\",\\"outboundTag\\":\\"direct\\",\\"balancerTag\\":\\"pool\\"}]}}")
+                        .contains("must not define both outboundTag and balancerTag"),
+                "routing rule rejects conflicting outbound and balancer targets");
 
         check(KingXrayConfigPreflight.validate(
                 "{\"routing\":{\"balancers\":[{\"tag\":\"pool-a\",\"selector\":[\"proxy-a\"]},{\"tag\":\"pool-a\",\"selector\":[\"proxy-b\"]}]}}")
