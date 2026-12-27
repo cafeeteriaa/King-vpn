@@ -428,6 +428,19 @@ public final class KingXrayPolicyCheck {
                 "routing rules accept a declared outbound tag");
 
         check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"certificates\":[{\"certificateFile\":\"/cert.pem\"}]}}}]}")
+                        .contains("must provide key or keyFile"),
+                "TLS certificate without a private key is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"certificates\":[{\"certificateFile\":\"/cert.pem\",\"keyFile\":\"/key.pem\"}]}}}]}")
+                        .isEmpty(),
+                "TLS certificate and key file pair is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"certificates\":[{\"certificate\":[\"-----BEGIN CERTIFICATE-----\",\"-----END CERTIFICATE-----\"],\"key\":\"-----BEGIN PRIVATE KEY-----\"}]}}}]}")
+                        .isEmpty(),
+                "TLS inline certificate and key pair is accepted");
+
+        check(KingXrayConfigPreflight.validate(
                 "{\"observatory\":{\"subjectSelector\":[\"proxy-a\",\"   \"],\"probeURL\":\"https://example.org/\",\"probeInterval\":\"1m\"}}")
                         .contains("subjectSelector[1] must not be empty"),
                 "observatory rejects blank outbound selectors");

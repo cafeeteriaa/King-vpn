@@ -995,6 +995,20 @@ public final class KingXrayConfigPreflight {
                         }
                     }
                 }
+                boolean inlineCertificate = certificate.containsKey("certificate")
+                        && certificate.get("certificate") instanceof List
+                        && !((List<?>) certificate.get("certificate")).isEmpty();
+                boolean fileCertificate = certificate.containsKey("certificateFile");
+                boolean inlineKey = certificate.containsKey("key");
+                boolean fileKey = certificate.containsKey("keyFile");
+                if ((inlineCertificate || fileCertificate) && !(inlineKey || fileKey)) {
+                    return prefix + "certificates[" + i
+                            + "] must provide key or keyFile when a certificate is configured";
+                }
+                if ((inlineKey || fileKey) && !(inlineCertificate || fileCertificate)) {
+                    return prefix + "certificates[" + i
+                            + "] must provide certificate or certificateFile when a key is configured";
+                }
                 for (String field : new String[] {"oneTimeLoading", "buildChain"}) {
                     if (certificate.containsKey(field) && !(certificate.get(field) instanceof Boolean)) {
                         return prefix + "certificates[" + i + "]." + field + " must be a boolean";
