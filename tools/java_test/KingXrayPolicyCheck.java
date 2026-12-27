@@ -399,6 +399,10 @@ public final class KingXrayPolicyCheck {
         check(KingXrayConfigPreflight.validate(
                 "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-a\",\"proxy-b\"]}]}}").isEmpty(),
                 "balancer with multiple outbound selectors remains accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-a\",\"proxy-a\"]}]}}")
+                        .contains("duplicates another selector"),
+                "balancer rejects duplicate selectors");
 
         check(KingXrayConfigPreflight.validate(
                 "{\"routing\":{\"balancers\":[{\"selector\":[\"proxy-a\"]}]}}").contains(

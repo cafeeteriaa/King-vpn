@@ -426,6 +426,15 @@ public final class KingXrayConfigPreflight {
                                 && root.get("outbounds") instanceof List) {
                             String fallbackTag = (String) balancer.get("fallbackTag");
                             List<?> selectors = (List<?>) balancer.get("selector");
+                            Set<String> uniqueSelectors = new HashSet<>();
+                            for (int selectorIndex = 0; selectorIndex < selectors.size(); selectorIndex++) {
+                                String selectorValue = (String) selectors.get(selectorIndex);
+                                if (!uniqueSelectors.add(selectorValue)) {
+                                    return "Xray routing.balancers[" + i
+                                            + "].selector[" + selectorIndex
+                                            + "] duplicates another selector";
+                                }
+                            }
                             for (int selectorIndex = 0; selectorIndex < selectors.size();
                                     selectorIndex++) {
                                 String selectorPrefix = (String) selectors.get(selectorIndex);
