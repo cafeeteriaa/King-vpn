@@ -577,8 +577,10 @@ public final class KingXrayConfigPreflight {
             } else if ("log".equals(section)) {
                 Map<?, ?> log = (Map<?, ?>) value;
                 for (String field : new String[] {"access", "error", "loglevel"}) {
-                    if (log.containsKey(field) && !(log.get(field) instanceof String)) {
-                        return "Xray log." + field + " must be a string";
+                    if (log.containsKey(field)
+                            && (!(log.get(field) instanceof String)
+                                || ((String) log.get(field)).trim().isEmpty())) {
+                        return "Xray log." + field + " must be a non-empty string";
                     }
                 }
                 if (log.containsKey("dnsLog") && !(log.get("dnsLog") instanceof Boolean)) {

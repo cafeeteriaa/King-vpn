@@ -424,6 +424,14 @@ public final class KingXrayPolicyCheck {
                         .contains("probeInterval must be a non-empty string"),
                 "observatory rejects blank probe interval");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"log\":{\"loglevel\":\" \"}}")
+                        .contains("log.loglevel must be a non-empty string"),
+                "log level rejects whitespace-only values");
+        check(KingXrayConfigPreflight.validate(
+                "{\"log\":{\"access\":\"none\",\"error\":\"none\",\"loglevel\":\"warning\",\"dnsLog\":false}}").isEmpty(),
+                "valid log output settings remain accepted");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
