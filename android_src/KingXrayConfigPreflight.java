@@ -824,6 +824,41 @@ public final class KingXrayConfigPreflight {
                         return "Xray dns." + field + " must be a boolean";
                     }
                 }
+                if (dns.containsKey("hosts")) {
+                    Object hostsValue = dns.get("hosts");
+                    if (!(hostsValue instanceof Map)) {
+                        return "Xray dns.hosts must be an object";
+                    }
+                    for (Map.Entry<?, ?> hostEntry : ((Map<?, ?>) hostsValue).entrySet()) {
+                        if (!(hostEntry.getKey() instanceof String)
+                                || ((String) hostEntry.getKey()).trim().isEmpty()) {
+                            return "Xray dns.hosts keys must be non-empty domain strings";
+                        }
+                        Object hostAddresses = hostEntry.getValue();
+                        if (!(hostAddresses instanceof String) && !isStringList(hostAddresses)) {
+                            return "Xray dns.hosts[" + hostEntry.getKey()
+                                    + "] must be an address string or an array of strings";
+                        }
+                        if (hostAddresses instanceof String
+                                && ((String) hostAddresses).trim().isEmpty()) {
+                            return "Xray dns.hosts[" + hostEntry.getKey()
+                                    + "] must not be empty";
+                        }
+                        if (hostAddresses instanceof List) {
+                            List<?> addresses = (List<?>) hostAddresses;
+                            if (addresses.isEmpty()) {
+                                return "Xray dns.hosts[" + hostEntry.getKey()
+                                        + "] must contain at least one address";
+                            }
+                            for (int addressIndex = 0; addressIndex < addresses.size(); addressIndex++) {
+                                if (((String) addresses.get(addressIndex)).trim().isEmpty()) {
+                                    return "Xray dns.hosts[" + hostEntry.getKey()
+                                            + "][" + addressIndex + "] must not be empty";
+                                }
+                            }
+                        }
+                    }
+                }
                 Object servers = dns.get("servers");
                 if (dns.containsKey("servers")) {
                     if (!(servers instanceof List)) return "Xray dns.servers must be an array";

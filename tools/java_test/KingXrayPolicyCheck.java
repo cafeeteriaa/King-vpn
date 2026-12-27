@@ -643,6 +643,21 @@ public final class KingXrayPolicyCheck {
                         .contains("domains[0] must not be empty"),
                 "DNS server rejects blank domain selectors");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"hosts\":{\"example.org\":\"1.2.3.4\",\"dual.example\":[\"1.1.1.1\",\"2606:4700:4700::1111\"]}}}").isEmpty(),
+                "DNS hosts accept scalar and multi-address mappings");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"hosts\":[]}}").contains("dns.hosts must be an object"),
+                "DNS hosts rejects non-object mappings");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"hosts\":{\"example.org\":[]}}}")
+                        .contains("must contain at least one address"),
+                "DNS hosts rejects empty address lists");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"hosts\":{\"example.org\":[\"1.1.1.1\",\"  \"]}}}")
+                        .contains("[1] must not be empty"),
+                "DNS hosts rejects blank mapped addresses");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
