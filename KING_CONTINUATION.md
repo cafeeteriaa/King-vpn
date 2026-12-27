@@ -371,3 +371,16 @@ Run exact-head Xray Plugin Import Regression and Android CI; inspect every remai
 - Remaining confirmed failure: `tools/java_test/KingXrayCoreAdapterCheck.java` contains over-escaped JSON fixture literals and must be corrected before regression can pass. Android source-repair guard failure also remains to be isolated from the Android CI job log.
 - No CI was cancelled; latest repository-wide queued/in-progress scan returned none. No device/network validation claimed.
 - First next action: fix the two malformed Java JSON fixture lines and isolate the source-repair guard failure; rerun exact-head workflows.
+
+
+## Session 060 — Repair over-escaped Xray JVM JSON fixtures (2026-12-27)
+
+- Branch: `dev/xray-completion-20261218`; parent HEAD: `3a185bcb96928acba7ca4dd9f34e5dc77985793c`.
+- Exact-head CI evidence: Plugin Import Regression [52048033965](https://github.com/cafeeteriaa/King-vpn/actions/runs/52048033965) failed during Java compilation (567 tests, 37 failures, 1 error, 3 skipped); Native Android Build [52048029178](https://github.com/cafeeteriaa/King-vpn/actions/runs/52048029178) failed in JVM contract compilation while native AAR job succeeded; Android CI [52048033964](https://github.com/cafeeteriaa/King-vpn/actions/runs/52048033964) failed Source-repair guard with the same malformed Java fixture compile errors.
+- Corrective change: normalize over-escaped quote sequences in the two JVM test harnesses `KingXrayCoreAdapterCheck.java` and `KingXrayPolicyCheck.java` so JSON strings compile as Java literals. No production networking behavior, scanner ranges, resource pools, ports, or IP Clean/NAT behavior changed.
+- Current branch head was re-read as `3a185bcb96928acba7ca4dd9f34e5dc77985793c` immediately before this commit; no in-progress run was found for this branch. A separate queued PR run on `feat/king-traffic-transform-atomic-engine-20261207` was left untouched.
+- Validation: fix is queued for exact-head Actions; no local Java/Flutter run is claimed. Device/live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- Open: rerun and inspect all three exact-head workflows; if compile errors remain, inspect the next malformed literal group. Android source-repair guard must pass before Flutter analyze/build can be trusted.
+
+### First next action
+Run exact-head Plugin Import Regression, Native Android Build, and Android CI; inspect results and continue Xray Package 4 only after the JVM harness compiles cleanly.

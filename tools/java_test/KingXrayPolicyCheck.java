@@ -166,54 +166,54 @@ public final class KingXrayPolicyCheck {
 
         // Socket marks and TCP keepalive options are integer kernel values, not arbitrary JSON numbers.
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
-                + "\\"streamSettings\\":{\\"sockopt\\":{\\"mark\\":4294967295}}}]}").isEmpty(),
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"streamSettings\":{\"sockopt\":{\"mark\":4294967295}}}]}").isEmpty(),
                 "sockopt mark accepts uint32 maximum");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
-                + "\\"streamSettings\\":{\\"sockopt\\":{\\"mark\\":4294967296}}}]}").contains(
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"streamSettings\":{\"sockopt\":{\"mark\":4294967296}}}]}").contains(
                         "mark must be an integer from 0 to 4294967295"),
                 "sockopt mark rejects values above uint32");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
-                + "\\"streamSettings\\":{\\"sockopt\\":{\\"mark\\":1.5}}}]}").contains(
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"streamSettings\":{\"sockopt\":{\"mark\":1.5}}}]}").contains(
                         "mark must be an integer from 0 to 4294967295"),
                 "sockopt mark rejects fractional values");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
-                + "\\"streamSettings\\":{\\"sockopt\\":{\\"tcpKeepAliveInterval\\":-1}}}]}").contains(
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"streamSettings\":{\"sockopt\":{\"tcpKeepAliveInterval\":-1}}}]}").contains(
                         "tcpKeepAliveInterval must be a non-negative 32-bit integer"),
                 "negative TCP keepalive interval is rejected");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
-                + "\\"streamSettings\\":{\\"sockopt\\":{\\"tcpKeepAliveInterval\\":30}}}]}").isEmpty(),
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"streamSettings\":{\"sockopt\":{\"tcpKeepAliveInterval\":30}}}]}").isEmpty(),
                 "integer TCP keepalive interval remains accepted");
 
 
         // Numeric Xray policy fields are integer-valued; accepting fractions here
         // defers a predictable JNI/native conversion failure until runtime startup.
         check(KingXrayConfigPreflight.validate(
-                "{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\","
-                + "\\"allocate\\":{\\"refresh\\":30,\\"concurrency\\":4}}]}").isEmpty(),
+                "{\"inbounds\":[{\"protocol\":\"dokodemo-door\","
+                + "\"allocate\":{\"refresh\":30,\"concurrency\":4}}]}").isEmpty(),
                 "allocate integer values are accepted");
         check(KingXrayConfigPreflight.validate(
-                "{\\"inbounds\\":[{\\"protocol\\":\\"dokodemo-door\\","
-                + "\\"allocate\\":{\\"refresh\\":1.5}}]}").contains(
+                "{\"inbounds\":[{\"protocol\":\"dokodemo-door\","
+                + "\"allocate\":{\"refresh\":1.5}}]}").contains(
                         "allocate.refresh must be a non-negative 32-bit integer"),
                 "fractional allocate refresh is rejected");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
-                + "\\"proxySettings\\":{\\"userLevel\\":4294967296}}]}").contains(
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"proxySettings\":{\"userLevel\":4294967296}}]}").contains(
                         "proxySettings.userLevel must be an integer from 0 to 4294967295"),
                 "proxy userLevel overflow is rejected");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
-                + "\\"mux\\":{\\"concurrency\\":2.5}}]}").contains(
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"mux\":{\"concurrency\":2.5}}]}").contains(
                         "mux.concurrency must be a signed 32-bit integer"),
                 "fractional mux concurrency is rejected");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\","
-                + "\\"mux\\":{\\"concurrency\\":-1,\\"xudpConcurrency\\":16}}]}").isEmpty(),
+                "{\"outbounds\":[{\"protocol\":\"freedom\","
+                + "\"mux\":{\"concurrency\":-1,\"xudpConcurrency\":16}}]}").isEmpty(),
                 "signed mux concurrency values remain supported");
 
 
@@ -413,33 +413,33 @@ public final class KingXrayPolicyCheck {
                 "tagged balancer with selector remains accepted");
 
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"tag\\":\\"proxy-a\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"selector\\":[\\"proxy-\\"],\\"fallbackTag\\":\\"missing\\"}]}}")
+                "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-\"],\"fallbackTag\":\"missing\"}]}}")
                         .contains("fallbackTag does not match a declared outbound tag"),
                 "balancer fallback rejects an undeclared outbound target");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"tag\\":\\"direct\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"selector\\":[\\"proxy-\\"],\\"fallbackTag\\":\\"direct\\"}]}}").isEmpty(),
+                "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-\"],\"fallbackTag\":\"direct\"}]}}").isEmpty(),
                 "balancer fallback accepts a declared outbound target");
 
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"tag\\":\\"proxy-a\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"selector\\":[\\"proxy-\\"],\\"fallbackTag\\":\\"proxy-a\\"}]}}")
+                "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-\"],\"fallbackTag\":\"proxy-a\"}]}}")
                         .contains("fallbackTag must not match its own selector"),
                 "balancer fallback cannot point back into its own selected pool");
         check(KingXrayConfigPreflight.validate(
-                "{\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"selector\\":[\\"proxy-\\"],\\"fallbackTag\\":\\"future-direct\\"}]}}").isEmpty(),
+                "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-\"],\"fallbackTag\":\"future-direct\"}]}}").isEmpty(),
                 "balancer fallback remains permissive when outbounds are omitted");
 
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"tag\\":\\"direct\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"rules\\":[{\\"type\\":\\"field\\",\\"outboundTag\\":\\"missing\\"}]}}")
+                "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"missing\"}]}}")
                         .contains("outboundTag does not match a declared outbound tag"),
                 "routing rule rejects an undeclared outbound target");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"tag\\":\\"direct\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"rules\\":[{\\"type\\":\\"field\\",\\"outboundTag\\":\\"direct\\"}]}}").isEmpty(),
+                "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"direct\"}]}}").isEmpty(),
                 "routing rule accepts a declared outbound target");
         check(KingXrayConfigPreflight.validate(
-                "{\\"routing\\":{\\"rules\\":[{\\"type\\":\\"field\\"}]}}").isEmpty(),
+                "{\"routing\":{\"rules\":[{\"type\":\"field\"}]}}").isEmpty(),
                 "routing rule without outbound table remains valid");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"tag\\":\\"direct\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"selector\\":[\\"edge-\\"],\\"fallbackTag\\":\\"direct\\"}],\\"rules\\":[{\\"type\\":\\"field\\",\\"outboundTag\\":\\"direct\\",\\"balancerTag\\":\\"pool\\"}]}}")
+                "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"edge-\"],\"fallbackTag\":\"direct\"}],\"rules\":[{\"type\":\"field\",\"outboundTag\":\"direct\",\"balancerTag\":\"pool\"}]}}")
                         .contains("must not define both outboundTag and balancerTag"),
                 "routing rule rejects conflicting outbound and balancer targets");
 

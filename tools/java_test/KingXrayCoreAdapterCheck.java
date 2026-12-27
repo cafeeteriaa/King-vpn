@@ -51,7 +51,7 @@ public final class KingXrayCoreAdapterCheck {
                 "extreme configured stop deadline is safely capped below half-range");
         boolean unicodeDigitRejected = false;
         try {
-            KingJsonParser.parse("{\\"value\\":1٢}");
+            KingJsonParser.parse("{\"value\":1٢}");
         } catch (IllegalArgumentException expected) {
             unicodeDigitRejected = true;
         }
@@ -68,13 +68,13 @@ public final class KingXrayCoreAdapterCheck {
 
         boolean unicodeEscapeHexRejected = false;
         try {
-            KingJsonParser.parse("\\"\\u٠٠٦١\\"");
+            KingJsonParser.parse("\"\\u٠٠٦١\"");
         } catch (IllegalArgumentException expected) {
             unicodeEscapeHexRejected = true;
         }
         check(unicodeEscapeHexRejected,
                 "strict JSON parser accepts only ASCII hexadecimal digits in unicode escapes");
-        check("a".equals(KingJsonParser.parse("\\"\\u0061\\"")),
+        check("a".equals(KingJsonParser.parse("\"\\u0061\"")),
                 "strict JSON parser continues to accept standard ASCII unicode escapes");
 
         boolean streamedTrailingCommaRejected = false;
@@ -119,11 +119,11 @@ public final class KingXrayCoreAdapterCheck {
         check(V2rayCoreManager.getInstance().v2rayServicesListener == listener,
                 "current listener rebound");
 
-        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[]}")),
                 "Xray preflight accepts an extensible JSON object");
         check(!KingXrayConfigPreflight.validate("[1,2]").isEmpty(),
                 "Xray preflight rejects a non-object root");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":{}}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":{}}").isEmpty(),
                 "Xray preflight rejects an invalid outbounds section shape");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":null}").isEmpty(),
                 "Xray preflight rejects an explicitly null section");
@@ -199,13 +199,13 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an explicitly null routing balancers list");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":null}}").isEmpty(),
                 "Xray preflight rejects an explicitly null routing rules list");
-        check(!KingXrayConfigPreflight.validate("{\\\"routing\\\":{\\\"balancers\\\":[{\\\"strategy\\\":null}]}}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"strategy\":null}]}}").isEmpty(),
                 "Xray preflight rejects explicitly null balancer strategy");
-        check(!KingXrayConfigPreflight.validate("{\\\"routing\\\":{\\\"balancers\\\":[{\\\"strategy\\\":{\\\"type\\\":42}}]}}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"strategy\":{\"type\":42}}]}}").isEmpty(),
                 "Xray preflight rejects non-string balancer strategy type");
-        check(!KingXrayConfigPreflight.validate("{\\\"routing\\\":{\\\"balancers\\\":[{\\\"strategy\\\":{\\\"settings\\\":null}}]}}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"strategy\":{\"settings\":null}}]}}").isEmpty(),
                 "Xray preflight rejects explicitly null balancer strategy settings");
-        check("".equals(KingXrayConfigPreflight.validate("{\\\"routing\\\":{\\\"balancers\\\":[{\\\"tag\\\":\\\"auto\\\",\\\"selector\\\":[\\\"proxy\\\"],\\\"strategy\\\":{\\\"type\\\":\\\"leastPing\\\",\\\"settings\\\":{}}}]}}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"tag\":\"auto\",\"selector\":[\"proxy\"],\"strategy\":{\"type\":\"leastPing\",\"settings\":{}}}]}}")),
                 "Xray preflight accepts typed balancer strategy and settings");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"balancers\":[{\"selector\":\"proxy\"}]}}").isEmpty(),
                 "Xray preflight rejects a scalar balancer selector");
@@ -913,27 +913,27 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts minimum valid endpoint port");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":65535}]}}]}")),
                 "Xray preflight accepts maximum valid endpoint port");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\" \\",\\"port\\":1080}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\" \",\"port\":1080}]}}]}").isEmpty(),
                 "Xray preflight rejects blank endpoint addresses");
-        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"proxy.example\\",\\"port\\":1080}]}}]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"proxy.example\",\"port\":1080}]}}]}")),
                 "Xray preflight accepts non-empty domain endpoint addresses");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"  \\",\\"allowedIPs\\":[\\"0.0.0.0/0\\"]}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"  \",\"allowedIPs\":[\"0.0.0.0/0\"]}]}}]}").isEmpty(),
                 "Xray preflight rejects blank WireGuard peer endpoints");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"peer.example:51820\\",\\"allowedIPs\\":[\\"10.0.0.0/24\\",\\"  \\"]}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"peer.example:51820\",\"allowedIPs\":[\"10.0.0.0/24\",\"  \"]}]}}]}").isEmpty(),
                 "Xray preflight rejects blank WireGuard allowed-IP entries");
-        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"peer.example:51820\\",\\"allowedIPs\\":[\\"0.0.0.0/0\\",\\"::/0\\"]}]}}]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"peer.example:51820\",\"allowedIPs\":[\"0.0.0.0/0\",\"::/0\"]}]}}]}")),
                 "Xray preflight accepts populated WireGuard peer configuration");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"trojan\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"vpn.example\\",\\"port\\":443,\\"password\\":\\"  \\"}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"trojan\",\"settings\":{\"servers\":[{\"address\":\"vpn.example\",\"port\":443,\"password\":\"  \"}]}}]}").isEmpty(),
                 "Xray preflight rejects blank outbound server passwords");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"shadowsocks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"vpn.example\\",\\"port\\":8388,\\"method\\":\\"\\"}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"shadowsocks\",\"settings\":{\"servers\":[{\"address\":\"vpn.example\",\"port\":8388,\"method\":\"\"}]}}]}").isEmpty(),
                 "Xray preflight rejects blank outbound cipher methods");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"peer.example:51820\\",\\"preSharedKey\\":\\"\\"}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"peer.example:51820\",\"preSharedKey\":\"\"}]}}]}").isEmpty(),
                 "Xray preflight rejects explicitly empty WireGuard pre-shared keys");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"secretKey\\":\\"  \\",\\"address\\":[\\"10.0.0.2/32\\"]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"  \",\"address\":[\"10.0.0.2/32\"]}}]}").isEmpty(),
                 "Xray preflight rejects a blank WireGuard secret key");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"secretKey\\":\\"private-key\\",\\"address\\":[\\"10.0.0.2/32\\",\\"  \\"]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"address\":[\"10.0.0.2/32\",\"  \"]}}]}").isEmpty(),
                 "Xray preflight rejects blank WireGuard interface addresses");
-        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"secretKey\\":\\"private-key\\",\\"address\\":[\\"10.0.0.2/32\\",\\"fd00::2/128\\"]}}]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"address\":[\"10.0.0.2/32\",\"fd00::2/128\"]}}]}")),
                 "Xray preflight accepts populated WireGuard interface addresses");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
