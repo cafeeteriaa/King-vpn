@@ -409,6 +409,18 @@ public final class KingXrayPolicyCheck {
                 "tagged balancer with selector remains accepted");
 
         check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"balancers\":[{\"tag\":\"pool-a\",\"selector\":[\"proxy-a\"]},{\"tag\":\"pool-a\",\"selector\":[\"proxy-b\"]}]}}")
+                        .contains("duplicates another balancer tag"),
+                "duplicate balancer tags are rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"balancerTag\":\"missing-pool\"}]}}")
+                        .contains("does not match a declared balancer tag"),
+                "routing rules cannot target an undeclared balancer");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-a\"]}],\"rules\":[{\"type\":\"field\",\"balancerTag\":\"pool\"}]}}").isEmpty(),
+                "routing rules accept a declared balancer target");
+
+        check(KingXrayConfigPreflight.validate(
                 "{\"observatory\":{\"subjectSelector\":[\"proxy-a\",\"   \"],\"probeURL\":\"https://example.org/\",\"probeInterval\":\"1m\"}}")
                         .contains("subjectSelector[1] must not be empty"),
                 "observatory rejects blank outbound selectors");

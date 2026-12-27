@@ -1,8 +1,10 @@
 package com.kingvpn.king_vpn;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Syntax-only admission check for Xray JSON before crossing the JNI boundary.
@@ -382,6 +384,7 @@ public final class KingXrayConfigPreflight {
                     }
                 }
                 Object balancersValue = routing.get("balancers");
+                Set<String> balancerTags = new HashSet<>();
                 if (routing.containsKey("balancers")) {
                     if (!(balancersValue instanceof List)) return "Xray routing.balancers must be an array";
                     List<?> balancers = (List<?>) balancersValue;
@@ -395,6 +398,11 @@ public final class KingXrayConfigPreflight {
                                 || ((String) balancerTag).trim().isEmpty()) {
                             return "Xray routing.balancers[" + i
                                     + "].tag must be a non-empty string";
+                        }
+                        String declaredBalancerTag = (String) balancerTag;
+                        if (!balancerTags.add(declaredBalancerTag)) {
+                            return "Xray routing.balancers[" + i
+                                    + "].tag duplicates another balancer tag";
                         }
                         for (String field : new String[] {"tag", "fallbackTag"}) {
                             if (balancer.containsKey(field)
@@ -489,6 +497,12 @@ public final class KingXrayConfigPreflight {
                                     || ((String) rule.get("ruleTag")).trim().isEmpty())) {
                             return "Xray routing.rules[" + i
                                     + "].ruleTag must be a non-empty string";
+                        }
+                        Object selectedBalancer = rule.get("balancerTag");
+                        if (selectedBalancer instanceof String
+                                && !balancerTags.contains((String) selectedBalancer)) {
+                            return "Xray routing.rules[" + i
+                                    + "].balancerTag does not match a declared balancer tag";
                         }
                         Object ruleType = rule.get("type");
                         if (rule.containsKey("type")
