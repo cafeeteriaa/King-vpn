@@ -275,6 +275,18 @@ public final class KingXrayPolicyCheck {
                         "vnext[0].users must be a non-empty array"),
                 "VMess vnext with empty users is rejected");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{}]}]}}]}").contains(
+                        "users[0].id must be a non-empty string"),
+                "VMess user without an id is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\"}]}]}}]}").contains(
+                        "users[0].encryption must be a non-empty string"),
+                "VLESS user without encryption is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}").isEmpty(),
+                "VLESS user with required identity and encryption is accepted");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

@@ -126,9 +126,29 @@ public final class KingXrayConfigPreflight {
                                                             + "].settings." + field + "[" + item
                                                             + "].users[" + user + "] must be an object";
                                                 }
-                                                String userError = validateUser((Map<?, ?>) users.get(user),
+                                                Map<?, ?> userConfig = (Map<?, ?>) users.get(user);
+                                                String userError = validateUser(userConfig,
                                                         section, i, field, item, user);
                                                 if (userError != null) return userError;
+                                                if ("vnext".equals(field)) {
+                                                    Object userId = userConfig.get("id");
+                                                    if (!(userId instanceof String)
+                                                            || ((String) userId).trim().isEmpty()) {
+                                                        return "Xray " + section + "[" + i
+                                                                + "].settings." + field + "[" + item
+                                                                + "].users[" + user + "].id must be a non-empty string";
+                                                    }
+                                                    if ("vless".equals(protocolName)) {
+                                                        Object encryption = userConfig.get("encryption");
+                                                        if (!(encryption instanceof String)
+                                                                || ((String) encryption).trim().isEmpty()) {
+                                                            return "Xray " + section + "[" + i
+                                                                    + "].settings." + field + "[" + item
+                                                                    + "].users[" + user
+                                                                    + "].encryption must be a non-empty string";
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
