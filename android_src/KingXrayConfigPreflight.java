@@ -520,6 +520,16 @@ public final class KingXrayConfigPreflight {
                                 }
                             }
                         }
+                        for (String field : new String[] {"port", "sourcePort"}) {
+                            Object rangeValue = rule.get(field);
+                            if (rangeValue instanceof String) {
+                                String range = (String) rangeValue;
+                                if (!isValidPortExpression(range)) {
+                                    return "Xray routing.rules[" + i + "]." + field
+                                            + " must contain valid port numbers or ranges";
+                                }
+                            }
+                        }
                         for (String field : new String[] {"type", "outboundTag", "balancerTag",
                                 "network", "port", "sourcePort", "attrs"}) {
                             if (rule.containsKey(field) && !(rule.get(field) instanceof String)) {
@@ -1394,6 +1404,41 @@ public final class KingXrayConfigPreflight {
 
     private static boolean isJsonNumber(Object value) {
         return value instanceof Number && Double.isFinite(((Number) value).doubleValue());
+    }
+
+    private static boolean isValidPortExpression(String expression) {
+        if (expression == null || expression.trim().isEmpty()) return false;
+        String[] parts = expression.split(",", -1);
+        for (String part : parts) {
+            String token = part.trim();
+            if (token.isEmpty()) return false;
+            int separator = token.indexOf('-');
+            if (separator >= 0 && separator != token.lastIndexOf('-')) return false;
+            String first = separator < 0 ? token : token.substring(0, separator).trim();
+            String last = separator < 0 ? first : token.substring(separator + 1).trim();
+            if (!isPortNumber(first) || !isPortNumber(last)) return false;
+            try {
+                int start = Integer.parseInt(first);
+                int end = Integer.parseInt(last);
+                if (start > end) return false;
+            } catch (NumberFormatException invalid) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isPortNumber(String value) {
+        if (value.isEmpty()) return false;
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) < '0' || value.charAt(i) > '9') return false;
+        }
+        try {
+            int port = Integer.parseInt(value);
+            return port >= 1 && port <= 65535;
+        } catch (NumberFormatException invalid) {
+            return false;
+        }
     }
 
     private static boolean isStringList(Object value) {

@@ -463,6 +463,27 @@ public final class KingXrayPolicyCheck {
                 "routing rules accept a declared outbound tag");
 
         check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"port\":\"80,443,1000-2000\",\"sourcePort\":\"1-65535\"}]}}")
+                        .isEmpty(),
+                "routing accepts comma-separated ports and inclusive ranges");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"port\":\"80,,443\"}]}}")
+                        .contains("valid port numbers or ranges"),
+                "routing rejects empty port range elements");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"port\":\"65536\"}]}}")
+                        .contains("valid port numbers or ranges"),
+                "routing rejects port values above the TCP/UDP port range");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"sourcePort\":\"200-100\"}]}}")
+                        .contains("valid port numbers or ranges"),
+                "routing rejects descending port ranges");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"port\":\"80,tcp\"}]}}")
+                        .contains("valid port numbers or ranges"),
+                "routing rejects malformed port expressions");
+
+        check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"certificates\":[{\"certificateFile\":\"/cert.pem\"}]}}}]}")
                         .contains("must provide key or keyFile"),
                 "TLS certificate without a private key is rejected");
