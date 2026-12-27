@@ -639,6 +639,17 @@ public final class KingXrayPolicyCheck {
                         .contains("skipFallback must be a boolean"),
                 "DNS server rejects non-boolean skipFallback");
         check(KingXrayConfigPreflight.validate(
+                "{\\"dns\\":{\\"servers\\":[{\\"address\\":\\"1.1.1.1\\",\\"queryStrategy\\":\\"PreferIPv4\\"}]}}")
+                        .contains("dns.servers[0].queryStrategy must be"),
+                "DNS server rejects unsupported query strategies");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"dns\\":{\\"servers\\":[{\\"address\\":\\"1.1.1.1\\",\\"queryStrategy\\":\\"UseIPv6\\",\\"domains\\":[\\"example.org\\"],\\"expectIPs\\":[\\"2001:db8::1\\"}]}}").isEmpty(),
+                "DNS server accepts valid query strategy and typed selectors");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"dns\\":{\\"servers\\":[{\\"address\\":\\"1.1.1.1\\",\\"domains\\":[\\"  \\"]}]}}")
+                        .contains("domains[0] must not be empty"),
+                "DNS server rejects blank domain selectors");
+        check(KingXrayConfigPreflight.validate(
                 "{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"domains\":[\"  \"}]}}")
                         .contains("domains[0] must not be empty"),
                 "DNS server rejects blank domain selectors");

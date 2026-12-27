@@ -906,6 +906,30 @@ public final class KingXrayConfigPreflight {
                                     && !(server.get("skipFallback") instanceof Boolean)) {
                                 return "Xray dns.servers[" + i + "].skipFallback must be a boolean";
                             }
+                            if (server.containsKey("queryStrategy")) {
+                                Object strategy = server.get("queryStrategy");
+                                if (!("UseIP".equals(strategy) || "UseIPv4".equals(strategy)
+                                        || "UseIPv6".equals(strategy) || "UseIPv4v6".equals(strategy))) {
+                                    return "Xray dns.servers[" + i
+                                            + "].queryStrategy must be UseIP, UseIPv4, UseIPv6, or UseIPv4v6";
+                                }
+                            }
+                            for (String selectorField : new String[] {"domains", "expectIPs"}) {
+                                if (server.containsKey(selectorField)
+                                        && !isStringList(server.get(selectorField))) {
+                                    return "Xray dns.servers[" + i + "]." + selectorField
+                                            + " must be an array of strings";
+                                }
+                                if (server.get(selectorField) instanceof List) {
+                                    List<?> selectors = (List<?>) server.get(selectorField);
+                                    for (int selector = 0; selector < selectors.size(); selector++) {
+                                        if (((String) selectors.get(selector)).trim().isEmpty()) {
+                                            return "Xray dns.servers[" + i + "]." + selectorField
+                                                    + "[" + selector + "] must not be empty";
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
