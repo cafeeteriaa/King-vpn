@@ -644,6 +644,22 @@ public final class KingXrayPolicyCheck {
                 "DNS server rejects blank domain selectors");
 
         check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"queryStrategy\":\"UseIP\",\"disableCache\":true,\"disableFallback\":false,\"disableFallbackIfMatch\":true,\"clientIp\":\"192.0.2.10\"}}").isEmpty(),
+                "DNS accepts valid global query and fallback controls");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"queryStrategy\":\"PreferIPv4\"}}")
+                        .contains("dns.queryStrategy must be"),
+                "DNS rejects unknown global query strategy");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"disableCache\":\"true\"}}")
+                        .contains("disableCache must be a boolean"),
+                "DNS rejects non-boolean cache controls");
+        check(KingXrayConfigPreflight.validate(
+                "{\"dns\":{\"clientIp\":\"  \"}}")
+                        .contains("clientIp must be a non-empty string"),
+                "DNS rejects blank client IP");
+
+        check(KingXrayConfigPreflight.validate(
                 "{\"dns\":{\"hosts\":{\"example.org\":\"1.2.3.4\",\"dual.example\":[\"1.1.1.1\",\"2606:4700:4700::1111\"]}}}").isEmpty(),
                 "DNS hosts accept scalar and multi-address mappings");
         check(KingXrayConfigPreflight.validate(

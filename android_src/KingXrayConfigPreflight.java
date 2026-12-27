@@ -909,6 +909,25 @@ public final class KingXrayConfigPreflight {
                         }
                     }
                 }
+                if (dns.containsKey("clientIp")
+                        && (!(dns.get("clientIp") instanceof String)
+                            || ((String) dns.get("clientIp")).trim().isEmpty())) {
+                    return "Xray dns.clientIp must be a non-empty string";
+                }
+                if (dns.containsKey("queryStrategy")) {
+                    Object strategy = dns.get("queryStrategy");
+                    if (!(strategy instanceof String)
+                            || !("UseIP".equals(strategy) || "UseIPv4".equals(strategy)
+                                || "UseIPv6".equals(strategy) || "UseIPv4v6".equals(strategy))) {
+                        return "Xray dns.queryStrategy must be UseIP, UseIPv4, UseIPv6 or UseIPv4v6";
+                    }
+                }
+                for (String flag : new String[] {"disableCache", "disableFallback",
+                        "disableFallbackIfMatch"}) {
+                    if (dns.containsKey(flag) && !(dns.get(flag) instanceof Boolean)) {
+                        return "Xray dns." + flag + " must be a boolean";
+                    }
+                }
                 Object hosts = dns.get("hosts");
                 if (dns.containsKey("hosts")) {
                     if (!(hosts instanceof Map)) return "Xray dns.hosts must be an object";
