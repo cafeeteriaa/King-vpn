@@ -303,6 +303,21 @@ public final class KingXrayPolicyCheck {
                         "accounts[0].user must be a non-empty string"),
                 "SOCKS account without username is rejected");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"trojan\",\"settings\":{\"servers\":[{\"address\":\"edge.example\",\"port\":443}]}}]}").contains(
+                        "servers[0].password must be a non-empty string"),
+                "Trojan outbound server without password is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"trojan\",\"settings\":{\"servers\":[{\"address\":\"edge.example\",\"port\":443,\"password\":\"secret\"}]}}]}").isEmpty(),
+                "Trojan outbound server with password is accepted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"shadowsocks\",\"settings\":{\"servers\":[{\"address\":\"edge.example\",\"port\":8388,\"password\":\"secret\"}]}}]}").contains(
+                        "servers[0].method must be a non-empty string"),
+                "Shadowsocks outbound server without method is rejected");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"shadowsocks\",\"settings\":{\"servers\":[{\"address\":\"edge.example\",\"port\":8388,\"method\":\"chacha20-ietf-poly1305\",\"password\":\"secret\"}]}}]}").isEmpty(),
+                "Shadowsocks outbound server with method and password is accepted");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

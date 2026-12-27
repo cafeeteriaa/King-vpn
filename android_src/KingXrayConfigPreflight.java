@@ -107,6 +107,25 @@ public final class KingXrayConfigPreflight {
                                     String endpointError = validateEndpoint(endpoint, section, i, field, item);
                                     if (endpointError != null) return endpointError;
                                     if ("vnext".equals(field) || "servers".equals(field)) {
+                                        if ("servers".equals(field)) {
+                                            String[] requiredServerFields;
+                                            if ("trojan".equals(protocolName)) {
+                                                requiredServerFields = new String[] {"password"};
+                                            } else if ("shadowsocks".equals(protocolName)) {
+                                                requiredServerFields = new String[] {"method", "password"};
+                                            } else {
+                                                requiredServerFields = new String[0];
+                                            }
+                                            for (String required : requiredServerFields) {
+                                                Object credential = endpoint.get(required);
+                                                if (!(credential instanceof String)
+                                                        || ((String) credential).trim().isEmpty()) {
+                                                    return "Xray " + section + "[" + i
+                                                            + "].settings." + field + "[" + item + "]."
+                                                            + required + " must be a non-empty string";
+                                                }
+                                            }
+                                        }
                                         Object usersValue = endpoint.get("users");
                                         if ("vnext".equals(field)
                                                 && (!(usersValue instanceof List) || ((List<?>) usersValue).isEmpty())) {
