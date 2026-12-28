@@ -628,6 +628,22 @@ public final class KingXrayPolicyCheck {
                         .isEmpty(),
                 "Reality accepts valid server short ID lists");
         check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"xver\":2,\"maxTimeDiff\":60000}}}]}")
+                        .isEmpty(),
+                "Reality accepts supported xver and non-negative maxTimeDiff");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"xver\":3}}}]}")
+                        .contains("xver must be an integer from 0 to 2"),
+                "Reality rejects unsupported xver values");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"xver\":1.5}}}]}")
+                        .contains("xver must be an integer from 0 to 2"),
+                "Reality rejects fractional xver values");
+        check(KingXrayConfigPreflight.validate(
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"maxTimeDiff\":-1}}}]}")
+                        .contains("maxTimeDiff must be a non-negative integer"),
+                "Reality rejects negative maxTimeDiff values");
+        check(KingXrayConfigPreflight.validate(
                 "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"serverNames\":[\"example.org\"],\"shortIds\":[\"0123456789abcdeg\"]}}}]}")
                         .contains("shortIds[0] must be an even-length hexadecimal"),
                 "Reality rejects non-hexadecimal server short IDs");

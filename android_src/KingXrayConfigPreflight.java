@@ -1231,6 +1231,16 @@ public final class KingXrayConfigPreflight {
             }
         }
         if ("realitySettings".equals(name)) {
+            if (option.containsKey("xver")
+                    && !isIntegerInRange(option.get("xver"), 0L, 2L)) {
+                return prefix + "xver must be an integer from 0 to 2";
+            }
+            if (option.containsKey("maxTimeDiff")
+                    && !isIntegerInRange(option.get("maxTimeDiff"), 0L, Long.MAX_VALUE)) {
+                return prefix + "maxTimeDiff must be a non-negative integer";
+            }
+        }
+        if ("realitySettings".equals(name)) {
             // REALITY short IDs are hexadecimal byte strings of at most eight bytes.
             // Empty is valid (the protocol's zero short-ID); odd-length and non-hex
             // values are rejected before they cross the native/JNI boundary.
