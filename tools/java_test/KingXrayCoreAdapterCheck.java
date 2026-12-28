@@ -170,6 +170,7 @@ public final class KingXrayCoreAdapterCheck {
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":\"1\"}}}]}").isEmpty(),
                 "Xray preflight rejects non-numeric REALITY xver");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":1.5}}}]}").isEmpty(),
+                "Xray preflight rejects fractional REALITY xver");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"tcp\",\"realitySettings\":{\"xver\":null}}}]}").isEmpty(),
                 "Xray preflight rejects explicitly null REALITY xver");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"tcp\",\"realitySettings\":{\"maxTimeDiff\":null}}}]}").isEmpty(),
@@ -180,7 +181,6 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects explicitly null mux concurrency");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"example.com\",\"port\":null,\"users\":[]}]}}]}").isEmpty(),
                 "Xray preflight rejects explicitly null endpoint port");
-                "Xray preflight rejects fractional REALITY xver");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"xver\":256}}}]}").isEmpty(),
                 "Xray preflight rejects out-of-range REALITY xver");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"maxTimeDiff\":-1}}}]}").isEmpty(),
@@ -272,13 +272,13 @@ public final class KingXrayCoreAdapterCheck {
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"client\",\"level\":4294967295}]}}]}")),
                 "Xray preflight accepts maximum uint32 user level without precision loss");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":42}]}}]}").isEmpty(),
+                "Xray preflight rejects a non-string inbound client identity");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vless\",\"settings\":{\"clients\":[{\"id\":null}]}}]}").isEmpty(),
                 "Xray preflight rejects explicitly null client identity");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"clients\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"alterId\":null}]}}]}").isEmpty(),
                 "Xray preflight rejects explicitly null VMess alterId");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":\"u\",\"pass\":null}]}}]}").isEmpty(),
                 "Xray preflight rejects explicitly null SOCKS password");
-                "Xray preflight rejects a non-string inbound client identity");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\",\"flow\":\"xtls-rprx-vision\"}]}]}}]}")),
                 "Xray preflight accepts valid VLESS endpoint and user field types");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"socks\",\"settings\":{\"accounts\":[{\"user\":42,\"pass\":\"secret\"}]}}]}").isEmpty(),
@@ -805,6 +805,7 @@ public final class KingXrayCoreAdapterCheck {
         check("".equals(KingXrayConfigPreflight.validate("{\"api\":{\"tag\":\"api\"},\"dns\":{\"queryStrategy\":\"UseIP\",\"clientIp\":\"1.2.3.4\"}}")),
                 "Xray preflight accepts populated API tag and DNS scalar options");
         check(!KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"destOverride\":[\"http\",\"  \"]}}]}").isEmpty(),
+                "Xray preflight rejects a blank sniffing destination override");
         check("".equals(KingXrayConfigPreflight.validate("{\"inbounds\":[{\"protocol\":\"dokodemo-door\",\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\"]}}]}")),
                 "Xray preflight accepts populated sniffing destination overrides");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"alpn\":[\"h2\",\"  \" ]}}}]}").isEmpty(),

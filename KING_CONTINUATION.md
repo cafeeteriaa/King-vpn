@@ -384,3 +384,13 @@ Run exact-head Xray Plugin Import Regression and Android CI; inspect every remai
 
 ### First next action
 Run exact-head Plugin Import Regression, Native Android Build, and Android CI; inspect results and continue Xray Package 4 only after the JVM harness compiles cleanly.
+
+
+## Session 061 — Repair Xray Java harness fixture syntax (2026-12-28)
+
+- Branch: `dev/xray-completion-20261218`; parent HEAD: `2eed6c99a67e2b88b1fa72b8dcec98956a1b1049`; all repository-wide Actions in progress/queued query returned zero before this commit.
+- Corrected three malformed test assertion boundaries in `KingXrayCoreAdapterCheck.java`: fractional REALITY xver, non-string inbound identity, and populated sniffing override. The assertions now each have their own message and closing syntax.
+- Normalized the remaining doubled escape before quotes in `KingXrayPolicyCheck.java` JSON fixtures to valid Java string escaping. No production config validation, protocol behavior, endpoint range, scanner, port, or IP Clean/NAT behavior changed.
+- Exact-parent failures: Plugin Regression [52146285198](https://github.com/cafeeteriaa/King-vpn/actions/runs/52146285198) failed Java compilation (456 compiler errors from over-escaped policy fixtures; CoreAdapter had 7 syntax errors); Android CI [52146285187](https://github.com/cafeeteriaa/King-vpn/actions/runs/52146285187) failed Source-repair guard on the same compilation errors; Native Build [52146285243](https://github.com/cafeeteriaa/King-vpn/actions/runs/52146285243) had JVM contract failure while native AAR job succeeded.
+- No local javac/Flutter run is claimed. Exact-head Actions must validate this correction; device/live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- First next action: run and inspect exact-head Plugin Regression, Native Android Build, and Android CI; then address any remaining compile/test failure before continuing Xray Package 4.

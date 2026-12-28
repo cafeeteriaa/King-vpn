@@ -473,11 +473,11 @@ public final class KingXrayPolicyCheck {
                         .isEmpty(),
                 "balancer selectors accept matching outbound tag prefixes");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"tag\\":\\"proxy-a\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"fallbackTag\\":\\"proxy-a\\",\\"selector\\":[7]}]}}")
+                "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"fallbackTag\":\"proxy-a\",\"selector\":[7]}]}}")
                         .contains("selector must be an array of strings"),
                 "balancer validates selector element types before fallback matching");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"tag\\":\\"proxy-a\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"fallbackTag\\":\\"proxy-a\\",\\"selector\\":{}}]}}")
+                "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"fallbackTag\":\"proxy-a\",\"selector\":{}}]}}")
                         .contains("selector must be an array of strings"),
                 "balancer rejects object selectors without throwing");
 
@@ -653,11 +653,11 @@ public final class KingXrayPolicyCheck {
                         .contains("log.loglevel must be a non-empty string"),
                 "log level rejects whitespace-only values");
         check(KingXrayConfigPreflight.validate(
-                "{\\"log\\":{\\"loglevel\\":\\"verbose\\"}}")
+                "{\"log\":{\"loglevel\":\"verbose\"}}")
                         .contains("log.loglevel must be debug, info, warning, error, or none"),
                 "log level rejects unsupported values");
         check(KingXrayConfigPreflight.validate(
-                "{\\"log\\":{\\"loglevel\\":\\"none\\"}}").isEmpty(),
+                "{\"log\":{\"loglevel\":\"none\"}}").isEmpty(),
                 "log level accepts none to disable log output");
         check(KingXrayConfigPreflight.validate(
                 "{\"log\":{\"access\":\"none\",\"error\":\"none\",\"loglevel\":\"warning\",\"dnsLog\":false}}").isEmpty(),
@@ -679,14 +679,14 @@ public final class KingXrayPolicyCheck {
                         .contains("skipFallback must be a boolean"),
                 "DNS server rejects non-boolean skipFallback");
         check(KingXrayConfigPreflight.validate(
-                "{\\"dns\\":{\\"servers\\":[{\\"address\\":\\"1.1.1.1\\",\\"queryStrategy\\":\\"PreferIPv4\\"}]}}")
+                "{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"queryStrategy\":\"PreferIPv4\"}]}}")
                         .contains("dns.servers[0].queryStrategy must be"),
                 "DNS server rejects unsupported query strategies");
         check(KingXrayConfigPreflight.validate(
-                "{\\"dns\\":{\\"servers\\":[{\\"address\\":\\"1.1.1.1\\",\\"queryStrategy\\":\\"UseIPv6\\",\\"domains\\":[\\"example.org\\"],\\"expectIPs\\":[\\"2001:db8::1\\"}]}}").isEmpty(),
+                "{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"queryStrategy\":\"UseIPv6\",\"domains\":[\"example.org\"],\"expectIPs\":[\"2001:db8::1\"}]}}").isEmpty(),
                 "DNS server accepts valid query strategy and typed selectors");
         check(KingXrayConfigPreflight.validate(
-                "{\\"dns\\":{\\"servers\\":[{\\"address\\":\\"1.1.1.1\\",\\"domains\\":[\\"  \\"]}]}}")
+                "{\"dns\":{\"servers\":[{\"address\":\"1.1.1.1\",\"domains\":[\"  \"]}]}}")
                         .contains("domains[0] must not be empty"),
                 "DNS server rejects blank domain selectors");
         check(KingXrayConfigPreflight.validate(
@@ -755,44 +755,44 @@ public final class KingXrayPolicyCheck {
                         .contains("uplinkOnly must be a non-negative integer"),
                 "policy level rejects timeout values outside runtime integer range");
         check(KingXrayConfigPreflight.validate(
-                "{\\"policy\\":{\\"levels\\":{\\"default\\":{\\"handshake\\":10}}}}")
+                "{\"policy\":{\"levels\":{\"default\":{\"handshake\":10}}}}")
                         .contains("policy.levels keys must be non-negative integer strings"),
                 "policy rejects non-numeric level keys");
         check(KingXrayConfigPreflight.validate(
-                "{\\"policy\\":{\\"levels\\":{\\"-1\\":{\\"handshake\\":10}}}}")
+                "{\"policy\":{\"levels\":{\"-1\":{\"handshake\":10}}}}")
                         .contains("policy.levels keys must be non-negative integer strings"),
                 "policy rejects negative level keys");
         check(KingXrayConfigPreflight.validate(
-                "{\\"policy\\":{\\"levels\\":{\\"0\\":{\\"handshake\\":10},\\"3\\":{\\"connIdle\\":30}}}}").isEmpty(),
+                "{\"policy\":{\"levels\":{\"0\":{\"handshake\":10},\"3\":{\"connIdle\":30}}}}").isEmpty(),
                 "policy accepts non-negative numeric level keys");
 
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"tag\\":\\"proxy-a\\",\\"protocol\\":\\"freedom\\"}],\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool\\",\\"fallbackTag\\":\\"proxy-a\\",\\"selector\\":[null]}]}}")
+                "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"fallbackTag\":\"proxy-a\",\"selector\":[null]}]}}")
                         .contains("selector must be an array of strings"),
                 "malformed nested selectors return validation errors instead of escaping exceptions");
 
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"minVersion\\":\\"1.3\\",\\"maxVersion\\":\\"1.2\\"}}}]}")
+                "{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{},\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"minVersion\":\"1.3\",\"maxVersion\":\"1.2\"}}}]}")
                         .contains("minVersion must not exceed maxVersion"),
                 "TLS rejects an inverted minimum and maximum version range");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"minVersion\\":\\"1.2\\",\\"maxVersion\\":\\"1.3\\"}}}]}").isEmpty(),
+                "{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{},\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"minVersion\":\"1.2\",\"maxVersion\":\"1.3\"}}}]}").isEmpty(),
                 "TLS accepts an ordered supported version range");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"maxVersion\\":\\"1.4\\"}}}]}")
+                "{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{},\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"maxVersion\":\"1.4\"}}}]}")
                         .contains("maxVersion must be 1.0, 1.1, 1.2, or 1.3"),
                 "TLS rejects unsupported version labels");
 
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"network\\":\\"tcp\\",\\"tcpSettings\\":{\\"header\\":{\\"type\\":\\"fake\\",\\"request\\":{}}}}}]}")
+                "{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{},\"streamSettings\":{\"network\":\"tcp\",\"tcpSettings\":{\"header\":{\"type\":\"fake\",\"request\":{}}}}}]}")
                         .contains("header.type must be none or http"),
                 "TCP header rejects unsupported disguise types");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"network\\":\\"tcp\\",\\"tcpSettings\\":{\\"header\\":{\\"type\\":\\"none\\",\\"request\\":{}}}}}]}")
+                "{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{},\"streamSettings\":{\"network\":\"tcp\",\"tcpSettings\":{\"header\":{\"type\":\"none\",\"request\":{}}}}}]}")
                         .contains("request/response must not be set when type is none"),
                 "TCP header none mode rejects inactive request and response blocks");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"settings\\":{},\\"streamSettings\\":{\\"network\\":\\"tcp\\",\\"tcpSettings\\":{\\"header\\":{\\"type\\":\\"http\\",\\"request\\":{\\"method\\":\\"GET\\"}}}}}]}").isEmpty(),
+                "{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{},\"streamSettings\":{\"network\":\"tcp\",\"tcpSettings\":{\"header\":{\"type\":\"http\",\"request\":{\"method\":\"GET\"}}}}}]}").isEmpty(),
                 "TCP header accepts HTTP request metadata");
 
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
