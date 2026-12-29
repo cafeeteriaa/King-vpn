@@ -591,6 +591,9 @@ public final class KingXrayCoreAdapterCheck {
                 "stop request telemetry records host stop invocations");
         check(fresh.lifecycleState().equals("STOPPED"), "stop verified by fresh state query is STOPPED");
         java.util.Map<String, Object> stoppedRuntime = fresh.runtimeSnapshot();
+        check(((Long) stoppedRuntime.get("lifecycleTransitionCount")) == 4L
+                        && ((Long) stoppedRuntime.get("lifecycleLastIssuedAttempt")) == 1L,
+                "lifecycle telemetry counts each accepted start and stop transition exactly once");
         check(((Long) stoppedRuntime.get("verifiedStops")) == 1L
                         && ((Long) stoppedRuntime.get("stopTimeouts")) == 0L,
                 "only a completed native stop plus fresh state evidence increments verified stop telemetry");
