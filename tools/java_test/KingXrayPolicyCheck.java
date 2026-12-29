@@ -831,6 +831,19 @@ public final class KingXrayPolicyCheck {
                 "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"minClientVer\\":\\"1.8\\"}}}]}").contains("minClientVer must be a three-part numeric version"),
                 "Reality rejects malformed client version bounds");
         
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"serverNames\\":[\\"example.org\\",\\"www.example.org\\"],\\"shortIds\\":[\\"0123\\",\\"abcd1234\\"]}}}]}").isEmpty(),
+                "Reality accepts distinct server names and short IDs");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"serverNames\\":[\\"example.org\\",\\"EXAMPLE.ORG\\"]}}}]}").contains("serverNames contains duplicate value"),
+                "Reality rejects duplicate server names case-insensitively");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"shortIds\\":[\\"0123\\",\\"01-3\\"]}}}]}").contains("shortIds[1] must be an even-length hexadecimal value"),
+                "Reality rejects malformed server short IDs");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"shortIds\\":[\\"0123\\",\\"0123\\"]}}}]}").contains("shortIds contains duplicate value"),
+                "Reality rejects duplicate server short IDs");
+        
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

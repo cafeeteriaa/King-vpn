@@ -1281,6 +1281,34 @@ public final class KingXrayConfigPreflight {
             }
         }
         if ("realitySettings".equals(name)) {
+            Object serverNamesValue = option.get("serverNames");
+            if (serverNamesValue instanceof List) {
+                Set<String> seenNames = new java.util.HashSet<>();
+                List<?> serverNames = (List<?>) serverNamesValue;
+                for (int item = 0; item < serverNames.size(); item++) {
+                    String serverName = ((String) serverNames.get(item)).trim()
+                            .toLowerCase(Locale.ROOT);
+                    if (!seenNames.add(serverName)) {
+                        return prefix + "serverNames contains duplicate value at index " + item;
+                    }
+                }
+            }
+            Object shortIdsValue = option.get("shortIds");
+            if (shortIdsValue instanceof List) {
+                Set<String> seenIds = new java.util.HashSet<>();
+                List<?> shortIds = (List<?>) shortIdsValue;
+                for (int item = 0; item < shortIds.size(); item++) {
+                    String shortId = (String) shortIds.get(item);
+                    if (!isRealityShortId(shortId)) {
+                        return prefix + "shortIds[" + item + "] must be an even-length hexadecimal value of at most 16 characters";
+                    }
+                    if (!seenIds.add(shortId.toLowerCase(Locale.ROOT))) {
+                        return prefix + "shortIds contains duplicate value at index " + item;
+                    }
+                }
+            }
+        }
+        if ("realitySettings".equals(name)) {
             if (option.containsKey("spiderX")
                     && !isRealitySpiderPath(option.get("spiderX"))) {
                 return prefix + "spiderX must be an absolute path without control characters";
