@@ -821,6 +821,16 @@ public final class KingXrayPolicyCheck {
                 "{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"serverName\\":\\"example.org\\",\\"fingerprint\\":\\"chrome\\",\\"publicKey\\":\\"client-public-key\\",\\"spiderX\\":\\"/assets\\nprobe\\",\\"shortId\\":\\"0123456789abcdef\\"}}}]}").contains("spiderX must be an absolute path"),
                 "Reality rejects control characters in spiderX");
         
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"minClientVer\\":\\"1.8.0\\",\\"maxClientVer\\":\\"1.9.2\\"}}}]}").isEmpty(),
+                "Reality accepts ordered three-part client version bounds");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"minClientVer\\":\\"1.10.0\\",\\"maxClientVer\\":\\"1.9.9\\"}}}]}").contains("minClientVer must not exceed maxClientVer"),
+                "Reality compares client versions numerically rather than lexicographically");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"minClientVer\\":\\"1.8\\"}}}]}").contains("minClientVer must be a three-part numeric version"),
+                "Reality rejects malformed client version bounds");
+        
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

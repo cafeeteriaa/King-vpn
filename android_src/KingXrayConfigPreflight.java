@@ -1133,6 +1133,34 @@ public final class KingXrayConfigPreflight {
         return true;
     }
 
+    private static int[] parseRealityVersion(Object value) {
+        if (!(value instanceof String)) return null;
+        String version = (String) value;
+        String[] parts = version.split("\\.", -1);
+        if (parts.length != 3) return null;
+        int[] parsed = new int[3];
+        for (int i = 0; i < parts.length; i++) {
+            if (parts[i].isEmpty()) return null;
+            long component = 0L;
+            for (int j = 0; j < parts[i].length(); j++) {
+                char digit = parts[i].charAt(j);
+                if (digit < '0' || digit > '9') return null;
+                component = component * 10L + (digit - '0');
+                if (component > Integer.MAX_VALUE) return null;
+            }
+            parsed[i] = (int) component;
+        }
+        return parsed;
+    }
+
+    private static int compareRealityVersions(int[] left, int[] right) {
+        for (int i = 0; i < 3; i++) {
+            int compared = Integer.compare(left[i], right[i]);
+            if (compared != 0) return compared;
+        }
+        return 0;
+    }
+
     private static String validateStreamOption(Map<?, ?> option, String section,
                                                int entry, String name) {
         String prefix = "Xray " + section + "[" + entry + "].streamSettings." + name + ".";
@@ -1256,6 +1284,26 @@ public final class KingXrayConfigPreflight {
             if (option.containsKey("spiderX")
                     && !isRealitySpiderPath(option.get("spiderX"))) {
                 return prefix + "spiderX must be an absolute path without control characters";
+            }
+        }
+        if ("realitySettings".equals(name)) {
+            int[] minimumClient = null;
+            int[] maximumClient = null;
+            if (option.containsKey("minClientVer")) {
+                minimumClient = parseRealityVersion(option.get("minClientVer"));
+                if (minimumClient == null) {
+                    return prefix + "minClientVer must be a three-part numeric version";
+                }
+            }
+            if (option.containsKey("maxClientVer")) {
+                maximumClient = parseRealityVersion(option.get("maxClientVer"));
+                if (maximumClient == null) {
+                    return prefix + "maxClientVer must be a three-part numeric version";
+                }
+            }
+            if (minimumClient != null && maximumClient != null
+                    && compareRealityVersions(minimumClient, maximumClient) > 0) {
+                return prefix + "minClientVer must not exceed maxClientVer";
             }
         }
         if ("realitySettings".equals(name)) {
