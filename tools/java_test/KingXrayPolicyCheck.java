@@ -830,6 +830,12 @@ public final class KingXrayPolicyCheck {
         check(KingXrayConfigPreflight.validate(
                 "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"minClientVer\\":\\"1.8\\"}}}]}").contains("minClientVer must be a three-part numeric version"),
                 "Reality rejects malformed client version bounds");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"minClientVer\\":\\"999999999999999999999999999.0.0\\"}}}]}").contains("minClientVer must be a three-part numeric version"),
+                "Reality rejects version components that overflow long during parsing");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"maxClientVer\\":\\"1.999999999999999999999999999.0\\"}}}]}").contains("maxClientVer must be a three-part numeric version"),
+                "Reality rejects overflowing maximum client version components");
         
         check(KingXrayConfigPreflight.validate(
                 "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"serverNames\\":[\\"example.org\\",\\"www.example.org\\"],\\"shortIds\\":[\\"0123\\",\\"abcd1234\\"]}}}]}").isEmpty(),

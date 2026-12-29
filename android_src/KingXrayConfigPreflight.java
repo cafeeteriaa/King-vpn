@@ -1145,8 +1145,11 @@ public final class KingXrayConfigPreflight {
             for (int j = 0; j < parts[i].length(); j++) {
                 char digit = parts[i].charAt(j);
                 if (digit < '0' || digit > '9') return null;
-                component = component * 10L + (digit - '0');
-                if (component > Integer.MAX_VALUE) return null;
+                final int numericDigit = digit - '0';
+                // Check before multiplying: an arbitrarily long JSON string can overflow
+                // long and wrap back into the accepted range if validation happens after.
+                if (component > (Integer.MAX_VALUE - numericDigit) / 10L) return null;
+                component = component * 10L + numericDigit;
             }
             parsed[i] = (int) component;
         }
