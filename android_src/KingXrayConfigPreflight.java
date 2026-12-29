@@ -1252,6 +1252,20 @@ public final class KingXrayConfigPreflight {
             }
         }
         if ("tlsSettings".equals(name)) {
+            Object alpnValue = option.get("alpn");
+            if (alpnValue instanceof List) {
+                Set<String> seenAlpn = new java.util.HashSet<>();
+                List<?> protocols = (List<?>) alpnValue;
+                for (int item = 0; item < protocols.size(); item++) {
+                    String protocol = ((String) protocols.get(item)).trim();
+                    if (!isValidAlpnToken(protocol)) {
+                        return prefix + "alpn[" + item + "] must be a valid ALPN protocol token";
+                    }
+                    if (!seenAlpn.add(protocol)) {
+                        return prefix + "alpn contains duplicate value at index " + item;
+                    }
+                }
+            }
             String minVersion = (String) option.get("minVersion");
             String maxVersion = (String) option.get("maxVersion");
             if (option.containsKey("minVersion") && !isTlsVersion(minVersion)) {
@@ -1925,6 +1939,18 @@ public final class KingXrayConfigPreflight {
                 value = value * 10 + digit - '0';
             }
             if (value > 255) return false;
+        }
+        return true;
+    }
+
+    private static boolean isValidAlpnToken(String value) {
+        if (value == null || value.isEmpty() || value.length() > 255) return false;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            // ALPN protocol identifiers are opaque, non-empty octet strings.
+            // Reject whitespace and control bytes without restricting valid
+            // extension tokens to a hard-coded protocol-name registry.
+            if (Character.isWhitespace(ch) || Character.isISOControl(ch)) return false;
         }
         return true;
     }

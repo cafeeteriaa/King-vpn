@@ -346,6 +346,13 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects unsupported routing transport names");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"path\":\"/edge\",\"headers\":{\"Host\":\"edge.example\"}}}}]}")),
                 "Xray preflight accepts valid WebSocket transport headers");
+        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"serverName\\":\\"edge.example\\",\\"alpn\\":[\\"h2\\",\\"http/1.1\\"]}}}]}")),
+                "Xray TLS preflight accepts distinct ALPN protocol identifiers");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"serverName\\":\\"edge.example\\",\\"alpn\\":[\\"h2\\",\\"h2\\"]}}}]}").isEmpty(),
+                "Xray TLS preflight rejects duplicate ALPN identifiers");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"serverName\\":\\"edge.example\\",\\"alpn\\":[\\"bad protocol\\"]}}}]}").isEmpty(),
+                "Xray TLS preflight rejects whitespace in ALPN identifiers");
+
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),
                 "Xray preflight accepts a valid VLESS server-list container");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[null]}").isEmpty(),
