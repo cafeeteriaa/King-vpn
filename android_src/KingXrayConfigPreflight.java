@@ -1844,20 +1844,33 @@ public final class KingXrayConfigPreflight {
     private static boolean isValidIpv6Literal(String address) {
         if (address.isEmpty() || address.indexOf('.') >= 0) return false;
         int compression = address.indexOf("::");
-        if (compression >= 0 && compression != address.lastIndexOf("::")) return false;
-        String[] groups = address.split(":", -1);
-        int count = 0;
+        if (compression >= 0) {
+            if (compression != address.lastIndexOf("::")
+                    || address.indexOf(":::") >= 0) return false;
+            String left = address.substring(0, compression);
+            String right = address.substring(compression + 2);
+            int leftGroups = countIpv6Groups(left);
+            int rightGroups = countIpv6Groups(right);
+            // Compression must replace at least one 16-bit group.
+            return leftGroups >= 0 && rightGroups >= 0
+                    && leftGroups + rightGroups < 8;
+        }
+        return countIpv6Groups(address) == 8;
+    }
+
+    private static int countIpv6Groups(String side) {
+        if (side.isEmpty()) return 0;
+        if (side.charAt(0) == ':' || side.charAt(side.length() - 1) == ':') return -1;
+        String[] groups = side.split(":", -1);
         for (String group : groups) {
-            if (group.isEmpty()) continue;
-            if (group.length() > 4) return false;
+            if (group.isEmpty() || group.length() > 4) return -1;
             for (int i = 0; i < group.length(); i++) {
                 char ch = group.charAt(i);
                 if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')
-                        || (ch >= 'A' && ch <= 'F'))) return false;
+                        || (ch >= 'A' && ch <= 'F'))) return -1;
             }
-            count++;
         }
-        return compression >= 0 ? count < 8 : count == 8;
+        return groups.length;
     }
 
     private static boolean isValidPortExpression(String expression) {

@@ -978,6 +978,16 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects whitespace in peer endpoint hostnames");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[2001:db8::1]:51820\",\"allowedIPs\":[\"0.0.0.0/0\"]}]}}]}")),
                 "Xray preflight accepts a valid bracketed IPv6 peer endpoint");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[:::1]:51820\",\"allowedIPs\":[\"0.0.0.0/0\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects triple-colon IPv6 literals");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[:1:2:3:4:5:6:7]:51820\",\"allowedIPs\":[\"0.0.0.0/0\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects a single leading IPv6 colon");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[1:2:3:4:5:6:7:8:]:51820\",\"allowedIPs\":[\"0.0.0.0/0\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects a single trailing IPv6 colon");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[::]:51820\",\"allowedIPs\":[\"::/0\"]}]}}]}")),
+                "Xray preflight accepts the IPv6 unspecified address and default route");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[2001:db8:0:1:2:3:4:5]:51820\",\"allowedIPs\":[\"2001:db8::/32\"]}]}}]}")),
+                "Xray preflight accepts a full IPv6 address and compressed CIDR");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
