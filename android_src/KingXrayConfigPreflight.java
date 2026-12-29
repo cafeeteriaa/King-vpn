@@ -1367,6 +1367,17 @@ public final class KingXrayConfigPreflight {
             }
         }
 
+        if ("grpcSettings".equals(name) || "kcpSettings".equals(name)) {
+            // These transport options are consumed as Go integer fields. Reject
+            // fractions and out-of-range values before crossing the JSON/JNI boundary.
+            for (String field : numberFields) {
+                if (option.containsKey(field)
+                        && !isIntegerInRange(option.get(field), 0L, Integer.MAX_VALUE)) {
+                    return prefix + field + " must be a non-negative 32-bit integer";
+                }
+            }
+        }
+
         if ("sockopt".equals(name)) {
             // Linux SO_MARK is an unsigned 32-bit value. The generic JSON-number
             // check above is not sufficient: JNI/native conversion must not receive

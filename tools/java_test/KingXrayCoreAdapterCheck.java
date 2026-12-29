@@ -958,6 +958,18 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects blank WireGuard interface addresses");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"address\":[\"10.0.0.2/32\",\"fd00::2/128\"]}}]}")),
                 "Xray preflight accepts populated WireGuard interface addresses");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"grpc\",\"grpcSettings\":{\"serviceName\":\"edge\",\"idle_timeout\":1.5}}}]}").isEmpty(),
+                "Xray preflight rejects fractional gRPC idle timeout values");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"grpc\",\"grpcSettings\":{\"serviceName\":\"edge\",\"health_check_timeout\":-1}}}]}").isEmpty(),
+                "Xray preflight rejects negative gRPC health-check timeout values");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"grpc\",\"grpcSettings\":{\"serviceName\":\"edge\",\"idle_timeout\":0,\"health_check_timeout\":2147483647}}}]}")),
+                "Xray preflight accepts gRPC timeout integer boundaries");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"kcp\",\"kcpSettings\":{\"mtu\":1200.5}}}]}").isEmpty(),
+                "Xray preflight rejects fractional KCP MTU values");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"kcp\",\"kcpSettings\":{\"tti\":-1}}}]}").isEmpty(),
+                "Xray preflight rejects negative KCP TTI values");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"kcp\",\"kcpSettings\":{\"mtu\":1350,\"tti\":20,\"uplinkCapacity\":5,\"downlinkCapacity\":20,\"congestion\":1,\"readBufferSize\":2,\"writeBufferSize\":2}}}]}")),
+                "Xray preflight accepts populated integer KCP transport settings");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
