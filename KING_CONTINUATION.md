@@ -394,3 +394,15 @@ Run exact-head Plugin Import Regression, Native Android Build, and Android CI; i
 - Exact-parent failures: Plugin Regression [52146285198](https://github.com/cafeeteriaa/King-vpn/actions/runs/52146285198) failed Java compilation (456 compiler errors from over-escaped policy fixtures; CoreAdapter had 7 syntax errors); Android CI [52146285187](https://github.com/cafeeteriaa/King-vpn/actions/runs/52146285187) failed Source-repair guard on the same compilation errors; Native Build [52146285243](https://github.com/cafeeteriaa/King-vpn/actions/runs/52146285243) had JVM contract failure while native AAR job succeeded.
 - No local javac/Flutter run is claimed. Exact-head Actions must validate this correction; device/live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
 - First next action: run and inspect exact-head Plugin Regression, Native Android Build, and Android CI; then address any remaining compile/test failure before continuing Xray Package 4.
+
+
+## Session 062 — Correct remaining Java JSON fixture escaping (2026-12-29)
+
+- Branch: `dev/xray-completion-20261218`; verified parent HEAD: `10f0337e91250bc1a4b78eb6958a1890524b3d19`; no repository-wide in-progress Actions runs at the time of this commit preparation.
+- Exact-head runs on parent: Xray Plugin Import Regression [52430176153](https://github.com/cafeeteriaa/King-vpn/actions/runs/52430176153) FAILURE in existing Xray source contracts (36 tests, 3 failures; Java compile reported 435 errors). Xray Native Android Build [52430176106](https://github.com/cafeeteriaa/King-vpn/actions/runs/52430176106): native AAR job SUCCESS, JVM contract FAILURE (1 test; Java compile reported 523 errors).
+- Root cause from logs: the previous fixture correction left triple backslashes before JSON quotes in large REALITY test blocks in `KingXrayCoreAdapterCheck.java` and `KingXrayPolicyCheck.java`, producing illegal Java escapes. This patch reduces only those malformed triple-backslash quote sequences to valid Java escaped quotes; validation cases and production code remain unchanged.
+- Validation: pending exact-head CI for this patch; no local Java/Flutter test or APK result is claimed. Device/live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- Open: re-run JVM contract and plugin regression; then inspect Android CI source-repair guard. Xray Package 4 remains IN_PROGRESS; no later core started.
+
+### First next action
+Run exact-head Plugin Import Regression, Native Android Build and Android CI; inspect the Java compiler output for the two harnesses. If compilation clears, continue the next reproducible Package 4 production-path defect.
