@@ -811,6 +811,16 @@ public final class KingXrayPolicyCheck {
                 "{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{},\"streamSettings\":{\"network\":\"tcp\",\"tcpSettings\":{\"header\":{\"type\":\"http\",\"request\":{\"method\":\"GET\"}}}}}]}").isEmpty(),
                 "TCP header accepts HTTP request metadata");
 
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"serverName\\":\\"example.org\\",\\"fingerprint\\":\\"chrome\\",\\"publicKey\\":\\"client-public-key\\",\\"spiderX\\":\\"/assets\\",\\"shortId\\":\\"0123456789abcdef\\"}}}]}").isEmpty(),
+                "Reality accepts an absolute spiderX path");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"serverName\\":\\"example.org\\",\\"fingerprint\\":\\"chrome\\",\\"publicKey\\":\\"client-public-key\\",\\"spiderX\\":\\"assets\\",\\"shortId\\":\\"0123456789abcdef\\"}}}]}").contains("spiderX must be an absolute path"),
+                "Reality rejects a relative spiderX path");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"serverName\\":\\"example.org\\",\\"fingerprint\\":\\"chrome\\",\\"publicKey\\":\\"client-public-key\\",\\"spiderX\\":\\"/assets\\nprobe\\",\\"shortId\\":\\"0123456789abcdef\\"}}}]}").contains("spiderX must be an absolute path"),
+                "Reality rejects control characters in spiderX");
+        
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }

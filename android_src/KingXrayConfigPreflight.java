@@ -1121,6 +1121,18 @@ public final class KingXrayConfigPreflight {
         return true;
     }
 
+    private static boolean isRealitySpiderPath(Object value) {
+        if (!(value instanceof String)) return false;
+        String path = (String) value;
+        if (path.isEmpty()) return true;
+        if (path.charAt(0) != '/') return false;
+        for (int i = 0; i < path.length(); i++) {
+            char ch = path.charAt(i);
+            if (ch <= 0x1f || ch == 0x7f) return false;
+        }
+        return true;
+    }
+
     private static String validateStreamOption(Map<?, ?> option, String section,
                                                int entry, String name) {
         String prefix = "Xray " + section + "[" + entry + "].streamSettings." + name + ".";
@@ -1238,6 +1250,12 @@ public final class KingXrayConfigPreflight {
             if (option.containsKey("maxTimeDiff")
                     && !isIntegerInRange(option.get("maxTimeDiff"), 0L, Long.MAX_VALUE)) {
                 return prefix + "maxTimeDiff must be a non-negative integer";
+            }
+        }
+        if ("realitySettings".equals(name)) {
+            if (option.containsKey("spiderX")
+                    && !isRealitySpiderPath(option.get("spiderX"))) {
+                return prefix + "spiderX must be an absolute path without control characters";
             }
         }
         if ("realitySettings".equals(name)) {
