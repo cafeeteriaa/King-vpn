@@ -650,6 +650,11 @@ public final class KingXrayConfigPreflight {
                                 return "Xray routing.rules[" + i + "]." + field + " must be a string";
                             }
                         }
+                        if (rule.containsKey("network")
+                                && !isValidRoutingNetwork((String) rule.get("network"))) {
+                            return "Xray routing.rules[" + i
+                                    + "].network must be a comma-separated list of tcp and/or udp";
+                        }
                         if (rule.containsKey("outboundTag") && rule.containsKey("balancerTag")) {
                             return "Xray routing.rules[" + i
                                     + "] must select either outboundTag or balancerTag, not both";
@@ -1922,6 +1927,25 @@ public final class KingXrayConfigPreflight {
             if (value > 255) return false;
         }
         return true;
+    }
+
+    private static boolean isValidRoutingNetwork(String expression) {
+        if (expression == null || expression.trim().isEmpty()) return false;
+        boolean tcp = false;
+        boolean udp = false;
+        for (String transport : expression.split(",", -1)) {
+            String token = transport.trim();
+            if ("tcp".equals(token)) {
+                if (tcp) return false;
+                tcp = true;
+            } else if ("udp".equals(token)) {
+                if (udp) return false;
+                udp = true;
+            } else {
+                return false;
+            }
+        }
+        return tcp || udp;
     }
 
     private static boolean isValidPortExpression(String expression) {

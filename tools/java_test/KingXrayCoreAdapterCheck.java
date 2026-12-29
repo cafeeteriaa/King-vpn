@@ -333,6 +333,17 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts valid routing source and user selectors");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"\"}]}}").isEmpty(),
                 "Xray preflight rejects an empty routing outbound target");
+
+        check("".equals(KingXrayConfigPreflight.validate("{\\"routing\\":{\\"rules\\":[{\\"network\\":\\"tcp,udp\\"}]}}")),
+                "Xray preflight accepts both supported routing transports");
+        check("".equals(KingXrayConfigPreflight.validate("{\\"routing\\":{\\"rules\\":[{\\"network\\":\\"udp\\"}]}}")),
+                "Xray preflight accepts a single supported routing transport");
+        check(!KingXrayConfigPreflight.validate("{\\"routing\\":{\\"rules\\":[{\\"network\\":\\"tcp,,udp\\"}]}}").isEmpty(),
+                "Xray preflight rejects empty routing transport tokens");
+        check(!KingXrayConfigPreflight.validate("{\\"routing\\":{\\"rules\\":[{\\"network\\":\\"tcp,tcp\\"}]}}").isEmpty(),
+                "Xray preflight rejects duplicate routing transports");
+        check(!KingXrayConfigPreflight.validate("{\\"routing\\":{\\"rules\\":[{\\"network\\":\\"icmp\\"}]}}").isEmpty(),
+                "Xray preflight rejects unsupported routing transport names");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"path\":\"/edge\",\"headers\":{\"Host\":\"edge.example\"}}}}]}")),
                 "Xray preflight accepts valid WebSocket transport headers");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),
