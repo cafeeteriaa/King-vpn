@@ -1024,6 +1024,17 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects IPv4-mapped IPv6 CIDR prefixes above 128");
         check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[::ffff:192.0.2.1]:51820\\",\\"allowedIPs\\":[\\"::ffff:192.0.2.1/-1\\"]}]}}]}").isEmpty(),
                 "Xray preflight rejects negative IPv4-mapped IPv6 CIDR prefixes");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"edge.example:443\",\"allowedIPs\":[\"10.0.0.0/8\",\"2001:db8::/32\"]}]}}]}").isEmpty(),
+                "WireGuard allowedIPs accepts valid IPv4 and IPv6 CIDRs");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"edge.example:443\",\"allowedIPs\":[\"10.0.0.0/33\"]}]}}]}").contains(
+                        "allowedIPs[0] must be a valid IPv4 or IPv6 CIDR"),
+                "WireGuard allowedIPs rejects IPv4 prefixes above 32");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"edge.example:443\",\"allowedIPs\":[\"2001:db8::gg/64\"]}]}}]}").contains(
+                        "allowedIPs[0] must be a valid IPv4 or IPv6 CIDR"),
+                "WireGuard allowedIPs rejects malformed IPv6 literals");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

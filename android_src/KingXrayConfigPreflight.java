@@ -1608,9 +1608,14 @@ public final class KingXrayConfigPreflight {
             }
             List<?> ranges = (List<?>) allowedIPs;
             for (int range = 0; range < ranges.size(); range++) {
-                if (((String) ranges.get(range)).trim().isEmpty()) {
+                String cidr = ((String) ranges.get(range)).trim();
+                if (cidr.isEmpty()) {
                     return "Xray " + section + "[" + entry + "].settings." + field
                             + "[" + item + "].allowedIPs[" + range + "] must not be empty";
+                }
+                if (!isValidIpCidr(cidr)) {
+                    return "Xray " + section + "[" + entry + "].settings." + field
+                            + "[" + item + "].allowedIPs[" + range + "] must be a valid IPv4 or IPv6 CIDR";
                 }
             }
         }
