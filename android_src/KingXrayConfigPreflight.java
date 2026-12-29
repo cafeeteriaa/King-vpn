@@ -1812,6 +1812,9 @@ public final class KingXrayConfigPreflight {
         String address = slash < 0 ? value : value.substring(0, slash);
         if (slash >= 0) {
             if (slash != value.lastIndexOf('/') || slash == 0 || slash == value.length() - 1) return false;
+            // IPv4-mapped and IPv4-compatible IPv6 CIDRs still use a
+            // 128-bit address family; the embedded dotted quad is validated
+            // by the IPv6 literal parser below.
             String prefixText = value.substring(slash + 1);
             for (int i = 0; i < prefixText.length(); i++) {
                 char ch = prefixText.charAt(i);
@@ -1819,7 +1822,8 @@ public final class KingXrayConfigPreflight {
             }
             try {
                 int prefix = Integer.parseInt(prefixText);
-                if (address.indexOf(':') >= 0 ? prefix > 128 : prefix > 32) return false;
+                int maximumPrefix = address.indexOf(':') >= 0 ? 128 : 32;
+                if (prefix < 0 || prefix > maximumPrefix) return false;
             } catch (NumberFormatException invalid) {
                 return false;
             }

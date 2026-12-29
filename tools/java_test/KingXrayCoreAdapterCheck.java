@@ -1020,6 +1020,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects incomplete numeric IPv4 endpoint literals");
         check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"192.0.2.1\\",\\"port\\":1080}]}}]}")),
                 "Xray preflight accepts a valid numeric IPv4 endpoint literal");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[::ffff:192.0.2.1]:51820\\",\\"allowedIPs\\":[\\"::ffff:192.0.2.1/129\\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects IPv4-mapped IPv6 CIDR prefixes above 128");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[::ffff:192.0.2.1]:51820\\",\\"allowedIPs\\":[\\"::ffff:192.0.2.1/-1\\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects negative IPv4-mapped IPv6 CIDR prefixes");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
