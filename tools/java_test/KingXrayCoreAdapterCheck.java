@@ -970,6 +970,14 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects negative KCP TTI values");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"kcp\",\"kcpSettings\":{\"mtu\":1350,\"tti\":20,\"uplinkCapacity\":5,\"downlinkCapacity\":20,\"congestion\":1,\"readBufferSize\":2,\"writeBufferSize\":2}}}]}")),
                 "Xray preflight accepts populated integer KCP transport settings");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[not-ipv6]:51820\",\"allowedIPs\":[\"0.0.0.0/0\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects malformed bracketed IPv6 peer endpoints");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[2001:db8:::1]:51820\",\"allowedIPs\":[\"0.0.0.0/0\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects malformed compressed IPv6 peer endpoints");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"peer host:51820\",\"allowedIPs\":[\"0.0.0.0/0\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects whitespace in peer endpoint hostnames");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[2001:db8::1]:51820\",\"allowedIPs\":[\"0.0.0.0/0\"]}]}}]}")),
+                "Xray preflight accepts a valid bracketed IPv6 peer endpoint");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

@@ -1745,7 +1745,7 @@ public final class KingXrayConfigPreflight {
                     || value.charAt(close + 1) != ':') return false;
             host = value.substring(1, close);
             portText = value.substring(close + 2);
-            if (host.indexOf(':') < 0 || host.indexOf('%') >= 0) return false;
+            if (!isValidIpv6Literal(host) || host.indexOf('%') >= 0) return false;
         } else {
             int colon = value.lastIndexOf(':');
             if (colon <= 0 || colon != value.indexOf(':')) return false;
@@ -1753,6 +1753,12 @@ public final class KingXrayConfigPreflight {
             portText = value.substring(colon + 1);
         }
         if (host.isEmpty() || portText.isEmpty()) return false;
+        // Endpoint hostnames and IPv4 literals may contain no whitespace or
+        // control characters; bracketed IPv6 has already passed literal parsing.
+        for (int i = 0; i < host.length(); i++) {
+            char ch = host.charAt(i);
+            if (Character.isWhitespace(ch) || Character.isISOControl(ch)) return false;
+        }
         for (int i = 0; i < portText.length(); i++) {
             char digit = portText.charAt(i);
             if (digit < '0' || digit > '9') return false;
