@@ -1800,37 +1800,30 @@ public final class KingXrayConfigPreflight {
 
     private static boolean isValidIpCidr(String value) {
         if (value == null || value.isEmpty() || value.indexOf('%') >= 0) return false;
-        String address = value;
-        int prefix = -1;
         int slash = value.indexOf('/');
+        String address = slash < 0 ? value : value.substring(0, slash);
         if (slash >= 0) {
-            if (slash != value.lastIndexOf('/') || slash == 0 || slash == value.length() - 1) {
-                return false;
-            }
-            address = value.substring(0, slash);
+            if (slash != value.lastIndexOf('/') || slash == 0 || slash == value.length() - 1) return false;
             String prefixText = value.substring(slash + 1);
-            if (prefixText.isEmpty()) return false;
             for (int i = 0; i < prefixText.length(); i++) {
-                if (prefixText.charAt(i) < '0' || prefixText.charAt(i) > '9') return false;
+                char ch = prefixText.charAt(i);
+                if (ch < '0' || ch > '9') return false;
             }
             try {
-                prefix = Integer.parseInt(prefixText);
+                int prefix = Integer.parseInt(prefixText);
+                if (address.indexOf(':') >= 0 ? prefix > 128 : prefix > 32) return false;
             } catch (NumberFormatException invalid) {
                 return false;
             }
         }
-        boolean ipv6 = address.indexOf(':') >= 0;
-        if (ipv6) {
-            if (prefix > 128) return false;
-            return isValidIpv6Literal(address);
-        }
-        if (prefix > 32) return false;
+        if (address.indexOf(':') >= 0) return isValidIpv6Literal(address);
         String[] octets = address.split("\\.", -1);
         if (octets.length != 4) return false;
         for (String octet : octets) {
             if (octet.isEmpty() || octet.length() > 3) return false;
             for (int i = 0; i < octet.length(); i++) {
-                if (octet.charAt(i) < '0' || octet.charAt(i) > '9') return false;
+                char ch = octet.charAt(i);
+                if (ch < '0' || ch > '9') return false;
             }
             try {
                 if (Integer.parseInt(octet) > 255) return false;

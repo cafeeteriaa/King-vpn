@@ -988,6 +988,16 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts the IPv6 unspecified address and default route");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[2001:db8:0:1:2:3:4:5]:51820\",\"allowedIPs\":[\"2001:db8::/32\"]}]}}]}")),
                 "Xray preflight accepts a full IPv6 address and compressed CIDR");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"192.0.2.1/33\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects IPv4 CIDR prefixes above 32");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"2001:db8::/129\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects IPv6 CIDR prefixes above 128");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"192.0.2.1/999999999999999999999\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects overflowing CIDR prefix values");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"192.0.2.1/-1\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects signed CIDR prefix values");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"0.0.0.0/0\"]}]}}]}")),
+                "Xray preflight accepts the IPv4 default route");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
