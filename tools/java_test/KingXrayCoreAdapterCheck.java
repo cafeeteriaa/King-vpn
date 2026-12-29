@@ -1014,6 +1014,12 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects an out-of-range embedded IPv4 octet");
         check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[192.0.2.1::ffff]:51820\\",\\"allowedIPs\\":[\\"::/0\\"]}]}}]}").isEmpty(),
                 "Xray preflight rejects an IPv4 dotted-quad outside the final IPv6 position");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"999.0.0.1\\",\\"port\\":1080}]}}]}").isEmpty(),
+                "Xray preflight rejects numeric IPv4 endpoint octets above 255");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"192.0.2\\",\\"port\\":1080}]}}]}").isEmpty(),
+                "Xray preflight rejects incomplete numeric IPv4 endpoint literals");
+        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"192.0.2.1\\",\\"port\\":1080}]}}]}")),
+                "Xray preflight accepts a valid numeric IPv4 endpoint literal");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

@@ -1753,6 +1753,14 @@ public final class KingXrayConfigPreflight {
             portText = value.substring(colon + 1);
         }
         if (host.isEmpty() || portText.isEmpty()) return false;
+        // A dotted numeric host is an IPv4 literal, not a DNS name. Reject
+        // out-of-range octets instead of allowing malformed addresses through.
+        boolean numericDottedHost = host.indexOf('.') >= 0;
+        for (int i = 0; numericDottedHost && i < host.length(); i++) {
+            char ch = host.charAt(i);
+            numericDottedHost = (ch >= '0' && ch <= '9') || ch == '.';
+        }
+        if (numericDottedHost && !isValidIpv4Literal(host)) return false;
         // Endpoint hostnames and IPv4 literals may contain no whitespace or
         // control characters; bracketed IPv6 has already passed literal parsing.
         for (int i = 0; i < host.length(); i++) {
