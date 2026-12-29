@@ -522,6 +522,7 @@ public final class KingXrayCoreAdapterCheck {
         check("IDLE".equals(initialLifecycle.get("state"))
                         && ((Long) initialLifecycle.get("currentAttempt")) == 0L
                         && ((Long) initialLifecycle.get("lastIssuedAttempt")) == 0L
+                        && ((Long) initialLifecycle.get("transitionCount")) == 0L
                         && Boolean.TRUE.equals(initialLifecycle.get("canReleaseTun")),
                 "runtime snapshot contains coherent initial lifecycle ownership evidence");
         boolean lifecycleSnapshotImmutable = false;
@@ -563,6 +564,7 @@ public final class KingXrayCoreAdapterCheck {
         check(Boolean.TRUE.equals(runningRuntime.get("listenerBound"))
                         && "RUNNING".equals(runningRuntime.get("lifecycleState"))
                         && ((Long) runningRuntime.get("lifecycleStateRevision")) == 2L
+                        && ((Long) runningRuntime.get("lifecycleTransitionCount")) == 2L
                         && ((Integer) runningRuntime.get("workersStarted")) >= 1,
                 "runtime snapshot reflects bound listener, committed start and native worker evidence");
         check(((Long) runningRuntime.get("startRequests")) == 1L

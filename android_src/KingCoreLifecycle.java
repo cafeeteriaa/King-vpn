@@ -18,11 +18,19 @@ public final class KingCoreLifecycle {
     private long lastIssuedAttempt = 0L;
     /** Monotonic revision of accepted lifecycle state transitions (not rejected requests). */
     private long stateRevision = 0L;
+    /** Number of accepted state transitions; saturates rather than wrapping. */
+    private long transitionCount = 0L;
     private String lastReason = "";
 
     public synchronized State state() { return state; }
     public synchronized long currentAttempt() { return currentAttempt; }
     public synchronized String lastReason() { return lastReason; }
+    public synchronized long transitionCount() { return transitionCount; }
+
+    private void recordTransition() {
+        recordTransition();
+        if (transitionCount != Long.MAX_VALUE) transitionCount++;
+    }
 
     /** Starts a new attempt. Refused while running, starting, stopping, or uncertain. */
     public synchronized boolean beginStart() {
@@ -126,6 +134,7 @@ public final class KingCoreLifecycle {
         out.put("currentAttempt", currentAttempt);
         out.put("lastIssuedAttempt", lastIssuedAttempt);
         out.put("stateRevision", stateRevision);
+        out.put("transitionCount", transitionCount);
         out.put("lastReason", lastReason);
         out.put("canReleaseTun", canReleaseTun());
         out.put("hasActiveAttempt", state == State.STARTING || state == State.RUNNING
