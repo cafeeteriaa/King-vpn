@@ -645,6 +645,12 @@ public final class KingXrayCoreAdapterCheck {
         check("RUNNING".equals(failedLifecycle.get("state"))
                         && Boolean.FALSE.equals(failedLifecycle.get("canReleaseTun")),
                 "coherent lifecycle snapshot prevents TUN release while Xray is running");
+        check(Boolean.TRUE.equals(failedLifecycle.get("hasActiveAttempt"))
+                        && Boolean.FALSE.equals(failedLifecycle.get("isTransitioning"))
+                        && Boolean.FALSE.equals(failedLifecycle.get("isTerminal")),
+                "running lifecycle snapshot exposes active, stable, non-terminal state");
+        check(Boolean.TRUE.equals(failureRuntime.get("lifecycleAttemptId") != null),
+                "runtime snapshot exposes the active lifecycle attempt identifier");
         check(failureRuntime.get("lifecycleAttemptId").equals(failedLifecycle.get("currentAttempt"))
                         && failureRuntime.get("lifecycleLastReason").equals(failedLifecycle.get("lastReason"))
                         && failureRuntime.get("lifecycleCanReleaseTun").equals(failedLifecycle.get("canReleaseTun")),

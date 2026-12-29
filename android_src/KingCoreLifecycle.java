@@ -128,6 +128,10 @@ public final class KingCoreLifecycle {
         out.put("stateRevision", stateRevision);
         out.put("lastReason", lastReason);
         out.put("canReleaseTun", canReleaseTun());
+        out.put("hasActiveAttempt", state == State.STARTING || state == State.RUNNING
+                || state == State.STOPPING || state == State.UNCERTAIN);
+        out.put("isTransitioning", state == State.STARTING || state == State.STOPPING);
+        out.put("isTerminal", state == State.IDLE || state == State.STOPPED || state == State.FAILED);
         return java.util.Collections.unmodifiableMap(out);
     }
 }
