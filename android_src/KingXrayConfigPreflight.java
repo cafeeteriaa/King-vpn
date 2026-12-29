@@ -1252,6 +1252,21 @@ public final class KingXrayConfigPreflight {
             }
         }
         if ("tlsSettings".equals(name)) {
+            Object pinsValue = option.get("pinnedPeerCertSha256");
+            if (pinsValue instanceof List) {
+                Set<String> seenPins = new java.util.HashSet<>();
+                List<?> pins = (List<?>) pinsValue;
+                for (int item = 0; item < pins.size(); item++) {
+                    String pin = ((String) pins.get(item)).trim();
+                    if (!isValidSha256Pin(pin)) {
+                        return prefix + "pinnedPeerCertSha256[" + item
+                                + "] must be a SHA-256 pin in hexadecimal or base64 form";
+                    }
+                    if (!seenPins.add(pin)) {
+                        return prefix + "pinnedPeerCertSha256 contains duplicate value at index " + item;
+                    }
+                }
+            }
             Object alpnValue = option.get("alpn");
             if (alpnValue instanceof List) {
                 Set<String> seenAlpn = new java.util.HashSet<>();
@@ -1941,6 +1956,20 @@ public final class KingXrayConfigPreflight {
             if (value > 255) return false;
         }
         return true;
+    }
+
+    private static boolean isValidSha256Pin(String value) {
+        if (value == null || value.isEmpty()) return false;
+        if (value.matches("(?i)[0-9a-f]{64}")) return true;
+        // SHA-256 in standard or URL-safe Base64, with optional padding.
+        String normalized = value.replace('-', '+').replace('_', '/');
+        if (!normalized.matches("[A-Za-z0-9+/]{43}=?")) return false;
+        try {
+            byte[] decoded = java.util.Base64.getDecoder().decode(normalized);
+            return decoded.length == 32;
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 
     private static boolean isValidAlpnToken(String value) {

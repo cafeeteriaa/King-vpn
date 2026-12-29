@@ -352,6 +352,11 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray TLS preflight rejects duplicate ALPN identifiers");
         check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"serverName\\":\\"edge.example\\",\\"alpn\\":[\\"bad protocol\\"]}}}]}").isEmpty(),
                 "Xray TLS preflight rejects whitespace in ALPN identifiers");
+        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"serverName\\":\\"edge.example\\",\\"pinnedPeerCertSha256\\":[\\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\\"]}}}]}")),
+                "Xray TLS preflight accepts a 32-byte hexadecimal certificate pin");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"serverName\\":\\"edge.example\\",\\"pinnedPeerCertSha256\\":[\\"not-a-certificate-pin\\"]}}}]}").isEmpty(),
+                "Xray TLS preflight rejects malformed certificate pins");
+
 
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),
                 "Xray preflight accepts a valid VLESS server-list container");
