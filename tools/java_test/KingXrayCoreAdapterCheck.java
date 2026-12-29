@@ -645,6 +645,17 @@ public final class KingXrayCoreAdapterCheck {
         check("RUNNING".equals(failedLifecycle.get("state"))
                         && Boolean.FALSE.equals(failedLifecycle.get("canReleaseTun")),
                 "coherent lifecycle snapshot prevents TUN release while Xray is running");
+        check(failureRuntime.get("lifecycleAttemptId").equals(failedLifecycle.get("currentAttempt"))
+                        && failureRuntime.get("lifecycleLastReason").equals(failedLifecycle.get("lastReason"))
+                        && failureRuntime.get("lifecycleCanReleaseTun").equals(failedLifecycle.get("canReleaseTun")),
+                "flat lifecycle telemetry is consistent with the authoritative nested snapshot");
+        boolean runtimeSnapshotImmutable = false;
+        try {
+            failureRuntime.put("lifecycleState", "STOPPED");
+        } catch (UnsupportedOperationException expected) {
+            runtimeSnapshotImmutable = true;
+        }
+        check(runtimeSnapshotImmutable, "runtime diagnostics snapshot is immutable");
         check(((Long) failureRuntime.get("nativeStartFailures")) >= 1L
                         && ((Long) failureRuntime.get("nativeStopFailures")) >= 1L,
                 "native start and stop failures are independently observable");
