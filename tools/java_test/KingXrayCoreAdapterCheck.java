@@ -998,6 +998,14 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects signed CIDR prefix values");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"0.0.0.0/0\"]}]}}]}")),
                 "Xray preflight accepts the IPv4 default route");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"192.0.2.1/\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects empty CIDR prefix");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"192.0.2.1/32/1\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects multiple CIDR separators");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"2001:db8::/129\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects IPv6 CIDR prefixes above 128");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"::/0\"]}]}}]}")),
+                "Xray preflight accepts the IPv6 default route");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

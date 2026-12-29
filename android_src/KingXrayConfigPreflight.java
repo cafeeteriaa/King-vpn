@@ -1819,6 +1819,7 @@ public final class KingXrayConfigPreflight {
         if (address.indexOf(':') >= 0) return isValidIpv6Literal(address);
         String[] octets = address.split("\\.", -1);
         if (octets.length != 4) return false;
+        if (address.indexOf(':') < 0 && address.indexOf('.') < 0) return false;
         for (String octet : octets) {
             if (octet.isEmpty() || octet.length() > 3) return false;
             for (int i = 0; i < octet.length(); i++) {
