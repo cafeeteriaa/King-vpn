@@ -1035,6 +1035,17 @@ public final class KingXrayCoreAdapterCheck {
                 "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"edge.example:443\",\"allowedIPs\":[\"2001:db8::gg/64\"]}]}}]}").contains(
                         "allowedIPs[0] must be a valid IPv4 or IPv6 CIDR"),
                 "WireGuard allowedIPs rejects malformed IPv6 literals");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"user-id\"}]}]}}]}").isEmpty(),
+                "VMess endpoint accepts a normal DNS hostname");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"edge host.example\",\"port\":443,\"users\":[{\"id\":\"user-id\"}]}]}}]}").contains(
+                        "address must not contain whitespace or control characters"),
+                "VMess endpoint rejects embedded whitespace in hostname");
+        check(KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"trojan\",\"settings\":{\"servers\":[{\"address\":\"edge.example\\nattacker\",\"port\":443,\"password\":\"secret\"}]}}]}").contains(
+                        "address must not contain whitespace or control characters"),
+                "Trojan endpoint rejects control characters in hostname");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }

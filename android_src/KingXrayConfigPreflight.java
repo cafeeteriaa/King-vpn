@@ -1592,6 +1592,10 @@ public final class KingXrayConfigPreflight {
             return "Xray " + section + "[" + entry + "].settings." + field
                     + "[" + item + "].address must be a non-empty string";
         }
+        if (address instanceof String && hasWhitespaceOrControl((String) address)) {
+            return "Xray " + section + "[" + entry + "].settings." + field
+                    + "[" + item + "].address must not contain whitespace or control characters";
+        }
         for (String name : new String[] {"publicKey", "endpoint"}) {
             Object text = endpoint.get(name);
             if (endpoint.containsKey(name)
@@ -1809,6 +1813,14 @@ public final class KingXrayConfigPreflight {
 
     private static boolean isJsonNumber(Object value) {
         return value instanceof Number && Double.isFinite(((Number) value).doubleValue());
+    }
+
+    private static boolean hasWhitespaceOrControl(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (Character.isWhitespace(ch) || Character.isISOControl(ch)) return true;
+        }
+        return false;
     }
 
     private static boolean isValidIpCidr(String value) {
