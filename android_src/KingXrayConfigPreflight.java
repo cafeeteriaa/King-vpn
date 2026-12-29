@@ -1836,7 +1836,10 @@ public final class KingXrayConfigPreflight {
     }
 
     private static boolean isValidIpv6Literal(String address) {
-        if (address.isEmpty() || address.indexOf('.') >= 0) return false;
+        if (address.isEmpty()) return false;
+        // An embedded IPv4 dotted-quad is legal only as the final 32 bits.
+        int dot = address.lastIndexOf('.');
+        if (dot >= 0 && dot < address.lastIndexOf(':')) return false;
         int compression = address.indexOf("::");
         if (compression >= 0) {
             if (compression != address.lastIndexOf("::")
@@ -1856,15 +1859,40 @@ public final class KingXrayConfigPreflight {
         if (side.isEmpty()) return 0;
         if (side.charAt(0) == ':' || side.charAt(side.length() - 1) == ':') return -1;
         String[] groups = side.split(":", -1);
-        for (String group : groups) {
-            if (group.isEmpty() || group.length() > 4) return -1;
+        int count = 0;
+        for (int index = 0; index < groups.length; index++) {
+            String group = groups[index];
+            if (group.isEmpty()) return -1;
+            if (group.indexOf('.') >= 0) {
+                if (index != groups.length - 1 || !isValidIpv4Literal(group)) return -1;
+                count += 2;
+                continue;
+            }
+            if (group.length() > 4) return -1;
             for (int i = 0; i < group.length(); i++) {
                 char ch = group.charAt(i);
                 if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')
                         || (ch >= 'A' && ch <= 'F'))) return -1;
             }
+            count++;
         }
-        return groups.length;
+        return count;
+    }
+
+    private static boolean isValidIpv4Literal(String address) {
+        String[] octets = address.split("\\\\.", -1);
+        if (octets.length != 4) return false;
+        for (String octet : octets) {
+            if (octet.isEmpty() || octet.length() > 3) return false;
+            int value = 0;
+            for (int i = 0; i < octet.length(); i++) {
+                char digit = octet.charAt(i);
+                if (digit < '0' || digit > '9') return false;
+                value = value * 10 + digit - '0';
+            }
+            if (value > 255) return false;
+        }
+        return true;
     }
 
     private static boolean isValidPortExpression(String expression) {

@@ -1006,6 +1006,14 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects IPv6 CIDR prefixes above 128");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"::/0\"]}]}}]}")),
                 "Xray preflight accepts the IPv6 default route");
+        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[::ffff:192.0.2.1]:51820\\",\\"allowedIPs\\":[\\"::ffff:192.0.2.1/128\\"]}]}}]}")),
+                "Xray preflight accepts an IPv4-mapped IPv6 endpoint and CIDR");
+        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[2001:db8::192.0.2.1]:51820\\",\\"allowedIPs\\":[\\"2001:db8::192.0.2.1/128\\"]}]}}]}")),
+                "Xray preflight accepts an IPv4-embedded IPv6 endpoint and CIDR");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[::ffff:192.0.2.999]:51820\\",\\"allowedIPs\\":[\\"::/0\\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects an out-of-range embedded IPv4 octet");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[192.0.2.1::ffff]:51820\\",\\"allowedIPs\\":[\\"::/0\\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects an IPv4 dotted-quad outside the final IPv6 position");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
