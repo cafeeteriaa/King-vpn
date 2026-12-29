@@ -15,14 +15,17 @@ public final class KingCoreLifecycleCheck {
         expect(lc.canReleaseTun(), "idle may release (nothing held)");
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 0L,
                 "initial lifecycle revision is zero");
+        expect(lc.transitionCount() == 0L, "initial accepted transition count is zero");
         expect(lc.beginStart(), "start from idle");
         long a1 = lc.currentAttempt();
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 1L,
                 "beginStart advances lifecycle revision");
+        expect(lc.transitionCount() == 1L, "beginStart increments accepted transition count");
         expect(!lc.canReleaseTun(), "TUN held while starting");
         expect(!lc.beginStart(), "second start refused while starting");
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 1L,
                 "rejected transition does not advance lifecycle revision");
+        expect(lc.transitionCount() == 1L, "rejected transition does not advance accepted transition count");
         expect(lc.startSucceeded(a1), "start succeeds for current attempt");
         expect(lc.lastReason().isEmpty(), "successful start clears lifecycle diagnostics");
         expect(lc.state() == KingCoreLifecycle.State.RUNNING, "running state");
@@ -34,6 +37,7 @@ public final class KingCoreLifecycleCheck {
         expect(lc.lastReason().isEmpty(), "successful stop clears stale lifecycle diagnostics");
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 4L,
                 "request and confirmation each advance lifecycle revision");
+        expect(lc.transitionCount() == 4L, "all four accepted lifecycle transitions are counted");
         expect(lc.canReleaseTun(), "TUN releasable after confirmed stop");
 
         // Restart after confirmed stop yields a fresh, larger attempt id.
@@ -123,10 +127,15 @@ public final class KingCoreLifecycleCheck {
         java.lang.reflect.Field revisionField = KingCoreLifecycle.class.getDeclaredField("stateRevision");
         revisionField.setAccessible(true);
         revisionField.setLong(revisionSaturated, Long.MAX_VALUE);
+        java.lang.reflect.Field transitionCountField = KingCoreLifecycle.class.getDeclaredField("transitionCount");
+        transitionCountField.setAccessible(true);
+        transitionCountField.setLong(revisionSaturated, Long.MAX_VALUE);
         expect(revisionSaturated.beginStart(), "state transition remains available at revision saturation");
         expect(((Number) revisionSaturated.diagnosticsSnapshot().get("stateRevision")).longValue()
                         == Long.MAX_VALUE,
                 "lifecycle revision saturates instead of wrapping negative");
+        expect(revisionSaturated.transitionCount() == Long.MAX_VALUE,
+                "accepted transition counter saturates instead of wrapping negative");
 
         KingStartBackoff saturatedBackoff = new KingStartBackoff();
         java.lang.reflect.Field failuresField = KingStartBackoff.class.getDeclaredField("consecutiveFailures");

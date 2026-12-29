@@ -53,6 +53,7 @@ public final class KingLifecycleRaceCheck {
             int stopWinners = raceWinners(lc::requestStop);
             check(stopWinners == 1, "exactly one requestStop wins (round " + round + ", got " + stopWinners + ")");
             check(lc.state() == KingCoreLifecycle.State.STOPPING, "state is STOPPING after the race");
+            check(lc.transitionCount() == 3L, "start, start commit, and one stop are counted");
         }
 
         // Exactly one concurrent beginStart from IDLE wins; no two attempts ever run together.

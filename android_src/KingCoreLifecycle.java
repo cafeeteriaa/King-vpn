@@ -28,7 +28,7 @@ public final class KingCoreLifecycle {
     public synchronized long transitionCount() { return transitionCount; }
 
     private void recordTransition() {
-        recordTransition();
+        if (stateRevision != Long.MAX_VALUE) stateRevision++;
         if (transitionCount != Long.MAX_VALUE) transitionCount++;
     }
 
@@ -47,7 +47,7 @@ public final class KingCoreLifecycle {
         lastIssuedAttempt++;
         currentAttempt = lastIssuedAttempt;
         state = State.STARTING;
-        if (stateRevision != Long.MAX_VALUE) stateRevision++;
+        recordTransition();
         lastReason = "";
         return true;
     }
@@ -56,7 +56,7 @@ public final class KingCoreLifecycle {
     public synchronized boolean startSucceeded(long attempt) {
         if (state != State.STARTING || attempt != currentAttempt) return false;
         state = State.RUNNING;
-        if (stateRevision != Long.MAX_VALUE) stateRevision++;
+        recordTransition();
         // A committed start is a clean lifecycle outcome; do not expose an earlier
         // transient diagnostic as if it still described the running runtime.
         lastReason = "";
@@ -71,7 +71,7 @@ public final class KingCoreLifecycle {
         if (state != State.STARTING || attempt != currentAttempt) return false;
         lastReason = reason == null ? "" : reason;
         state = nativeConfirmedStopped ? State.FAILED : State.UNCERTAIN;
-        if (stateRevision != Long.MAX_VALUE) stateRevision++;
+        recordTransition();
         return true;
     }
 
@@ -83,7 +83,7 @@ public final class KingCoreLifecycle {
         if (state == State.UNCERTAIN) return false; // recovery is driven by confirmNativeStopped()
         currentAttempt = 0L; // any late result from the superseded attempt is now stale
         state = State.STOPPING;
-        if (stateRevision != Long.MAX_VALUE) stateRevision++;
+        recordTransition();
         return true;
     }
 
@@ -91,7 +91,7 @@ public final class KingCoreLifecycle {
     public synchronized boolean stopConfirmed() {
         if (state != State.STOPPING) return false;
         state = State.STOPPED;
-        if (stateRevision != Long.MAX_VALUE) stateRevision++;
+        recordTransition();
         lastReason = "";
         return true;
     }
@@ -101,7 +101,7 @@ public final class KingCoreLifecycle {
         if (state != State.STOPPING) return false;
         lastReason = reason == null ? "" : reason;
         state = State.UNCERTAIN;
-        if (stateRevision != Long.MAX_VALUE) stateRevision++;
+        recordTransition();
         return true;
     }
 
@@ -117,7 +117,7 @@ public final class KingCoreLifecycle {
             return false;
         }
         state = State.STOPPED;
-        if (stateRevision != Long.MAX_VALUE) stateRevision++;
+        recordTransition();
         lastReason = "";
         return true;
     }
