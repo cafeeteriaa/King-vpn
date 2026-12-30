@@ -812,42 +812,42 @@ public final class KingXrayPolicyCheck {
                 "TCP header accepts HTTP request metadata");
 
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"serverName\\":\\"example.org\\",\\"fingerprint\\":\\"chrome\\",\\"publicKey\\":\\"client-public-key\\",\\"spiderX\\":\\"/assets\\",\\"shortId\\":\\"0123456789abcdef\\"}}}]}").isEmpty(),
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"example.org\",\"fingerprint\":\"chrome\",\"publicKey\":\"client-public-key\",\"spiderX\":\"/assets\",\"shortId\":\"0123456789abcdef\"}}}]}").isEmpty(),
                 "Reality accepts an absolute spiderX path");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"serverName\\":\\"example.org\\",\\"fingerprint\\":\\"chrome\\",\\"publicKey\\":\\"client-public-key\\",\\"spiderX\\":\\"assets\\",\\"shortId\\":\\"0123456789abcdef\\"}}}]}").contains("spiderX must be an absolute path"),
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"example.org\",\"fingerprint\":\"chrome\",\"publicKey\":\"client-public-key\",\"spiderX\":\"assets\",\"shortId\":\"0123456789abcdef\"}}}]}").contains("spiderX must be an absolute path"),
                 "Reality rejects a relative spiderX path");
         check(KingXrayConfigPreflight.validate(
-                "{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"serverName\\":\\"example.org\\",\\"fingerprint\\":\\"chrome\\",\\"publicKey\\":\\"client-public-key\\",\\"spiderX\\":\\"/assets\\nprobe\\",\\"shortId\\":\\"0123456789abcdef\\"}}}]}").contains("spiderX must be an absolute path"),
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"example.org\",\"fingerprint\":\"chrome\",\"publicKey\":\"client-public-key\",\"spiderX\":\"/assets\\nprobe\",\"shortId\":\"0123456789abcdef\"}}}]}").contains("spiderX must be an absolute path"),
                 "Reality rejects control characters in spiderX");
         
         check(KingXrayConfigPreflight.validate(
-                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"minClientVer\\":\\"1.8.0\\",\\"maxClientVer\\":\\"1.9.2\\"}}}]}").isEmpty(),
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"minClientVer\":\"1.8.0\",\"maxClientVer\":\"1.9.2\"}}}]}").isEmpty(),
                 "Reality accepts ordered three-part client version bounds");
         check(KingXrayConfigPreflight.validate(
-                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"minClientVer\\":\\"1.10.0\\",\\"maxClientVer\\":\\"1.9.9\\"}}}]}").contains("minClientVer must not exceed maxClientVer"),
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"minClientVer\":\"1.10.0\",\"maxClientVer\":\"1.9.9\"}}}]}").contains("minClientVer must not exceed maxClientVer"),
                 "Reality compares client versions numerically rather than lexicographically");
         check(KingXrayConfigPreflight.validate(
-                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"minClientVer\\":\\"1.8\\"}}}]}").contains("minClientVer must be a three-part numeric version"),
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"minClientVer\":\"1.8\"}}}]}").contains("minClientVer must be a three-part numeric version"),
                 "Reality rejects malformed client version bounds");
         check(KingXrayConfigPreflight.validate(
-                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"minClientVer\\":\\"999999999999999999999999999.0.0\\"}}}]}").contains("minClientVer must be a three-part numeric version"),
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"minClientVer\":\"999999999999999999999999999.0.0\"}}}]}").contains("minClientVer must be a three-part numeric version"),
                 "Reality rejects version components that overflow long during parsing");
         check(KingXrayConfigPreflight.validate(
-                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"maxClientVer\\":\\"1.999999999999999999999999999.0\\"}}}]}").contains("maxClientVer must be a three-part numeric version"),
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"maxClientVer\":\"1.999999999999999999999999999.0\"}}}]}").contains("maxClientVer must be a three-part numeric version"),
                 "Reality rejects overflowing maximum client version components");
         
         check(KingXrayConfigPreflight.validate(
-                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"serverNames\\":[\\"example.org\\",\\"www.example.org\\"],\\"shortIds\\":[\\"0123\\",\\"abcd1234\\"]}}}]}").isEmpty(),
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"serverNames\":[\"example.org\",\"www.example.org\"],\"shortIds\":[\"0123\",\"abcd1234\"]}}}]}").isEmpty(),
                 "Reality accepts distinct server names and short IDs");
         check(KingXrayConfigPreflight.validate(
-                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"serverNames\\":[\\"example.org\\",\\"EXAMPLE.ORG\\"]}}}]}").contains("serverNames contains duplicate value"),
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"serverNames\":[\"example.org\",\"EXAMPLE.ORG\"]}}}]}").contains("serverNames contains duplicate value"),
                 "Reality rejects duplicate server names case-insensitively");
         check(KingXrayConfigPreflight.validate(
-                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"shortIds\\":[\\"0123\\",\\"01-3\\"]}}}]}").contains("shortIds[1] must be an even-length hexadecimal value"),
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"shortIds\":[\"0123\",\"01-3\"]}}}]}").contains("shortIds[1] must be an even-length hexadecimal value"),
                 "Reality rejects malformed server short IDs");
         check(KingXrayConfigPreflight.validate(
-                "{\\"inbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"reality\\",\\"realitySettings\\":{\\"dest\\":\\"example.org:443\\",\\"privateKey\\":\\"server-private-key\\",\\"shortIds\\":[\\"0123\\",\\"0123\\"]}}}]}").contains("shortIds contains duplicate value"),
+                "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"shortIds\":[\"0123\",\"0123\"]}}}]}").contains("shortIds contains duplicate value"),
                 "Reality rejects duplicate server short IDs");
         
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");

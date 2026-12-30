@@ -334,27 +334,27 @@ public final class KingXrayCoreAdapterCheck {
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"\"}]}}").isEmpty(),
                 "Xray preflight rejects an empty routing outbound target");
 
-        check("".equals(KingXrayConfigPreflight.validate("{\\"routing\\":{\\"rules\\":[{\\"network\\":\\"tcp,udp\\"}]}}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"network\":\"tcp,udp\"}]}}")),
                 "Xray preflight accepts both supported routing transports");
-        check("".equals(KingXrayConfigPreflight.validate("{\\"routing\\":{\\"rules\\":[{\\"network\\":\\"udp\\"}]}}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"network\":\"udp\"}]}}")),
                 "Xray preflight accepts a single supported routing transport");
-        check(!KingXrayConfigPreflight.validate("{\\"routing\\":{\\"rules\\":[{\\"network\\":\\"tcp,,udp\\"}]}}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"network\":\"tcp,,udp\"}]}}").isEmpty(),
                 "Xray preflight rejects empty routing transport tokens");
-        check(!KingXrayConfigPreflight.validate("{\\"routing\\":{\\"rules\\":[{\\"network\\":\\"tcp,tcp\\"}]}}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"network\":\"tcp,tcp\"}]}}").isEmpty(),
                 "Xray preflight rejects duplicate routing transports");
-        check(!KingXrayConfigPreflight.validate("{\\"routing\\":{\\"rules\\":[{\\"network\\":\\"icmp\\"}]}}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"network\":\"icmp\"}]}}").isEmpty(),
                 "Xray preflight rejects unsupported routing transport names");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"path\":\"/edge\",\"headers\":{\"Host\":\"edge.example\"}}}}]}")),
                 "Xray preflight accepts valid WebSocket transport headers");
-        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"serverName\\":\\"edge.example\\",\\"alpn\\":[\\"h2\\",\\"http/1.1\\"]}}}]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"edge.example\",\"alpn\":[\"h2\",\"http/1.1\"]}}}]}")),
                 "Xray TLS preflight accepts distinct ALPN protocol identifiers");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"serverName\\":\\"edge.example\\",\\"alpn\\":[\\"h2\\",\\"h2\\"]}}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"edge.example\",\"alpn\":[\"h2\",\"h2\"]}}}]}").isEmpty(),
                 "Xray TLS preflight rejects duplicate ALPN identifiers");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"serverName\\":\\"edge.example\\",\\"alpn\\":[\\"bad protocol\\"]}}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"edge.example\",\"alpn\":[\"bad protocol\"]}}}]}").isEmpty(),
                 "Xray TLS preflight rejects whitespace in ALPN identifiers");
-        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"serverName\\":\\"edge.example\\",\\"pinnedPeerCertSha256\\":[\\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\\"]}}}]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"edge.example\",\"pinnedPeerCertSha256\":[\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"]}}}]}")),
                 "Xray TLS preflight accepts a 32-byte hexadecimal certificate pin");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"serverName\\":\\"edge.example\\",\\"pinnedPeerCertSha256\\":[\\"not-a-certificate-pin\\"]}}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"edge.example\",\"pinnedPeerCertSha256\":[\"not-a-certificate-pin\"]}}}]}").isEmpty(),
                 "Xray TLS preflight rejects malformed certificate pins");
 
 
@@ -1029,23 +1029,23 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects IPv6 CIDR prefixes above 128");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.1:51820\",\"allowedIPs\":[\"::/0\"]}]}}]}")),
                 "Xray preflight accepts the IPv6 default route");
-        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[::ffff:192.0.2.1]:51820\\",\\"allowedIPs\\":[\\"::ffff:192.0.2.1/128\\"]}]}}]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[::ffff:192.0.2.1]:51820\",\"allowedIPs\":[\"::ffff:192.0.2.1/128\"]}]}}]}")),
                 "Xray preflight accepts an IPv4-mapped IPv6 endpoint and CIDR");
-        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[2001:db8::192.0.2.1]:51820\\",\\"allowedIPs\\":[\\"2001:db8::192.0.2.1/128\\"]}]}}]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[2001:db8::192.0.2.1]:51820\",\"allowedIPs\":[\"2001:db8::192.0.2.1/128\"]}]}}]}")),
                 "Xray preflight accepts an IPv4-embedded IPv6 endpoint and CIDR");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[::ffff:192.0.2.999]:51820\\",\\"allowedIPs\\":[\\"::/0\\"]}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[::ffff:192.0.2.999]:51820\",\"allowedIPs\":[\"::/0\"]}]}}]}").isEmpty(),
                 "Xray preflight rejects an out-of-range embedded IPv4 octet");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[192.0.2.1::ffff]:51820\\",\\"allowedIPs\\":[\\"::/0\\"]}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[192.0.2.1::ffff]:51820\",\"allowedIPs\":[\"::/0\"]}]}}]}").isEmpty(),
                 "Xray preflight rejects an IPv4 dotted-quad outside the final IPv6 position");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"999.0.0.1\\",\\"port\\":1080}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"999.0.0.1\",\"port\":1080}]}}]}").isEmpty(),
                 "Xray preflight rejects numeric IPv4 endpoint octets above 255");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"192.0.2\\",\\"port\\":1080}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"192.0.2\",\"port\":1080}]}}]}").isEmpty(),
                 "Xray preflight rejects incomplete numeric IPv4 endpoint literals");
-        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"socks\\",\\"settings\\":{\\"servers\\":[{\\"address\\":\\"192.0.2.1\\",\\"port\\":1080}]}}]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"192.0.2.1\",\"port\":1080}]}}]}")),
                 "Xray preflight accepts a valid numeric IPv4 endpoint literal");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[::ffff:192.0.2.1]:51820\\",\\"allowedIPs\\":[\\"::ffff:192.0.2.1/129\\"]}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[::ffff:192.0.2.1]:51820\",\"allowedIPs\":[\"::ffff:192.0.2.1/129\"]}]}}]}").isEmpty(),
                 "Xray preflight rejects IPv4-mapped IPv6 CIDR prefixes above 128");
-        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"[::ffff:192.0.2.1]:51820\\",\\"allowedIPs\\":[\\"::ffff:192.0.2.1/-1\\"]}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"[::ffff:192.0.2.1]:51820\",\"allowedIPs\":[\"::ffff:192.0.2.1/-1\"]}]}}]}").isEmpty(),
                 "Xray preflight rejects negative IPv4-mapped IPv6 CIDR prefixes");
         check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"edge.example:443\",\"allowedIPs\":[\"10.0.0.0/8\",\"2001:db8::/32\"]}]}}]}").isEmpty(),

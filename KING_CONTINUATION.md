@@ -406,3 +406,16 @@ Run exact-head Plugin Import Regression, Native Android Build, and Android CI; i
 
 ### First next action
 Run exact-head Plugin Import Regression, Native Android Build and Android CI; inspect the Java compiler output for the two harnesses. If compilation clears, continue the next reproducible Package 4 production-path defect.
+
+
+## Session 063 — Repair remaining Java JSON fixture escapes (2026-12-30)
+
+- Branch: `dev/xray-completion-20261218`; parent HEAD verified from GitHub immediately before commit: `a3c03b081acfef620ebf7838f4ff0f26754a1b3f`.
+- Exact-head CI on parent: Plugin Import Regression [52476074139](https://github.com/cafeeteriaa/King-vpn/actions/runs/52476074139) FAILED in 36 Xray source-contract tests; compiler reported 435 errors. Native Android Build [52476074187](https://github.com/cafeeteriaa/King-vpn/actions/runs/52476074187): native AAR job SUCCESS, JVM contract FAILURE. Android CI [52476074107](https://github.com/cafeeteriaa/King-vpn/actions/runs/52476074107) FAILED at source-repair guard; later Flutter/build steps were skipped.
+- Log root cause: both `tools/java_test/KingXrayCoreAdapterCheck.java` and `tools/java_test/KingXrayPolicyCheck.java` still contained doubled backslashes immediately before JSON quote delimiters, causing illegal Java escape/parse errors. Corrected only those doubled quote escapes to the single Java escape required to embed JSON quotes; validation cases and production code are unchanged.
+- No workflow was cancelled. Repository-wide Actions query returned zero queued/in-progress/waiting/requested/pending runs before this commit.
+- Validation: exact-head CI pending for this correction; no local Java/Flutter test, analyze, APK, device, or live-network result is claimed. Device/network remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+- Xray Package 4 remains IN_PROGRESS; Packages 5–7 and CORE AUDIT remain open. No later core started.
+
+### First next action
+Run and inspect exact-head Plugin Import Regression, Native Android Build, and Android CI. If Java compilation clears, continue the next reproducible Xray Package 4 production-path defect.
