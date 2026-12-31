@@ -331,6 +331,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         long measuredNativeDurationMs = nativeCallDurationTotalMs.get();
         out.put("nativeCallCount", measuredNativeCalls);
         out.put("nativeCallDurationTotalMs", measuredNativeDurationMs);
+        // Distinguish an aggregate pinned at the saturation ceiling for telemetry consumers.
+        out.put("nativeCallDurationTotalAtLimit", measuredNativeDurationMs == Long.MAX_VALUE);
         out.put("nativeCallDurationMaxMs", nativeCallDurationMaxMs.get());
         out.put("nativeCallDurationAverageMs", measuredNativeCalls == 0L
                 ? 0L : measuredNativeDurationMs / measuredNativeCalls);

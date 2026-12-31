@@ -617,3 +617,10 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Extract the native-call duration accumulator arithmetic into a pure non-negative saturating-add helper.
 - Keep the existing aggregate behavior while making overflow and invalid negative inputs explicit and regression-testable.
 - Add JVM assertions for zero, ordinary addition, overflow saturation and negative-value rejection.
+
+
+## Session 085 — Expose Xray duration aggregate saturation state
+
+- Add the diagnostic-only `nativeCallDurationTotalAtLimit` snapshot field, derived from the already captured total duration value.
+- Add a JVM assertion that the saturation signal exactly matches whether the published aggregate equals `Long.MAX_VALUE`.
+- No counter, lifecycle, native-call, scheduling, retry, or TUN ownership behavior is changed.

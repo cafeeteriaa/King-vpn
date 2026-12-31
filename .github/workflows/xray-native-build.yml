@@ -18,6 +18,7 @@ on:
       - feat/xray-recovery-observability-20261231
       - feat/xray-native-activity-contract-20261231
       - feat/xray-native-operation-telemetry-20261231
+      - feat/xray-duration-saturation-signal-20261231
     paths:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"

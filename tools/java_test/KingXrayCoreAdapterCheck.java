@@ -521,6 +521,9 @@ public final class KingXrayCoreAdapterCheck {
         java.util.Map<String, Object> durationSnapshot = adapter.runtimeSnapshot();
         long durationCalls = ((Number) durationSnapshot.get("nativeCallCount")).longValue();
         long durationTotal = ((Number) durationSnapshot.get("nativeCallDurationTotalMs")).longValue();
+        check(Boolean.valueOf(durationTotal == Long.MAX_VALUE).equals(
+                        durationSnapshot.get("nativeCallDurationTotalAtLimit")),
+                "runtime snapshot explicitly signals when the duration aggregate is at its saturation limit");
         long durationAverage = ((Number) durationSnapshot.get("nativeCallDurationAverageMs")).longValue();
         check(durationAverage == (durationCalls == 0L ? 0L : durationTotal / durationCalls),
                 "runtime snapshot average is derived from its exposed aggregate values");
