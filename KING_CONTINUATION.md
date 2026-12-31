@@ -446,3 +446,17 @@ Run exact-head Plugin Regression, Native Android Build, and Android CI. If JVM c
 
 ### First next action
 Run and inspect exact-head Xray Plugin Import Regression, Xray Native Android Build, and King VPN Android CI for this branch; inspect the selection-owner Java compile result first.
+
+
+## Session 066 — Restore exact JSON numeric semantics and Xray preflight packaging (2026-12-31)
+
+- Branch: `fix/xray-selection-owner-java-20261231`; parent HEAD: `a37af9eefa90bb4033e71cea5e8993eaac81ac96`.
+- Production: make `KingJsonNumber` a real `Number` while retaining its original lexeme and exact decimal conversion. This lets unsigned 32-bit Xray sockopt marks and other numeric policy fields pass through the existing exact-range validator instead of being rejected as non-numbers.
+- Production: keep TLS `serverName` optional in preflight; Xray TLS settings may derive it from the destination, and structured certificate/key entries remain validated. Add `KingXrayConfigPreflight.java` to the Android source-copy closure so the adapter's preflight dependency is present in generated builds.
+- Regression: correct the selection-owner source guard to assert actual Java line boundaries rather than an escaped backslash-n sequence. Existing production code and selection behavior are unchanged.
+- Exact-head CI on parent: Plugin Import Regression `52935442670` failed with 3 test failures; Native Android Build `52935442680` failed the JVM adapter contract while its native AAR job succeeded; Android CI `52935442679` failed source-repair guard. Logs identified the TLS preflight and unsigned mark failures, missing Android copy dependency, and the incorrect selection-owner newline assertion.
+- Validation for this commit: pending exact-head CI. No device or live-network result is claimed.
+- Preserve existing scanners, ranges, ports, and all current runtime capabilities; no later core before Xray Packages 1–7 and core audit are complete.
+
+### First next action
+Run exact-head Xray Plugin Import Regression, Native Android Build, and Android CI. Continue with the next reproducible Xray runtime/recovery defect after the numeric, TLS and packaging regressions clear.

@@ -1228,9 +1228,7 @@ public final class KingXrayConfigPreflight {
             }
         }
         String[] requiredTextFields = new String[0];
-        if ("tlsSettings".equals(name)) {
-            requiredTextFields = new String[] {"serverName"};
-        } else if ("realitySettings".equals(name)) {
+        if ("realitySettings".equals(name)) {
             if ("inbounds".equals(section)) {
                 requiredTextFields = new String[] {"dest", "privateKey"};
             } else {
