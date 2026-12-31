@@ -146,11 +146,13 @@ public final class KingEvidenceEvaluator {
         if (repo == null || candidates == null || runId == null || runId.trim().isEmpty()) {
             throw new IllegalArgumentException("repository, candidates and runId are required");
         }
+        Map<String, List<KingTransportMeasurement>> snapshot =
+                repo.snapshotForRun(candidates, runId, nowMs);
         Map<String, KingCapabilityRanking.Entry> out = new HashMap<>();
         for (KingFailoverPlanner.Candidate candidate : candidates) {
             List<KingTransportMeasurement> window =
-                    repo.windowForRun(candidate.config, candidate.coreId, runId, nowMs);
-            if (!window.isEmpty()) {
+                    snapshot.get(KingEvidenceRepository.keyOf(candidate.config, candidate.coreId));
+            if (window != null && !window.isEmpty()) {
                 Result result = evaluate(candidate.config, candidate.coreId, window);
                 out.put(KingFailoverSelection.keyOf(candidate),
                         new KingCapabilityRanking.Entry(result.sample, result.state));
