@@ -149,14 +149,18 @@ public final class KingEvidenceEvaluator {
         Map<String, List<KingTransportMeasurement>> snapshot =
                 repo.snapshotForRun(candidates, runId, nowMs);
         Map<String, KingCapabilityRanking.Entry> out = new HashMap<>();
+        Map<String, KingCapabilityRanking.Entry> evaluatedPairs = new HashMap<>();
         for (KingFailoverPlanner.Candidate candidate : candidates) {
-            List<KingTransportMeasurement> window =
-                    snapshot.get(KingEvidenceRepository.keyOf(candidate.config, candidate.coreId));
-            if (window != null && !window.isEmpty()) {
+            String pairKey = KingEvidenceRepository.keyOf(candidate.config, candidate.coreId);
+            List<KingTransportMeasurement> window = snapshot.get(pairKey);
+            if (window == null || window.isEmpty()) continue;
+            KingCapabilityRanking.Entry entry = evaluatedPairs.get(pairKey);
+            if (entry == null) {
                 Result result = evaluate(candidate.config, candidate.coreId, window);
-                out.put(KingFailoverSelection.keyOf(candidate),
-                        new KingCapabilityRanking.Entry(result.sample, result.state));
+                entry = new KingCapabilityRanking.Entry(result.sample, result.state);
+                evaluatedPairs.put(pairKey, entry);
             }
+            out.put(KingFailoverSelection.keyOf(candidate), entry);
         }
         return out;
     }
