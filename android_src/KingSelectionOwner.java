@@ -85,6 +85,11 @@ public final class KingSelectionOwner {
         evidence.record(measurement);
     }
 
+    /** Records a prevalidated batch atomically through the single evidence owner. */
+    public void recordMeasurements(List<KingTransportMeasurement> measurements) {
+        evidence.recordAll(measurements);
+    }
+
     /** Returns a detached, fresh evidence snapshot for one config/core/run tuple. */
     public List<KingTransportMeasurement> evidenceForRun(
             String config, String core, String runId, long nowMs) {
