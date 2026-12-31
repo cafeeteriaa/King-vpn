@@ -389,7 +389,7 @@ public final class KingXrayPolicyCheck {
                 "outbound with explicit VLESS decryption mode is accepted");
         check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"protocol\":\"freedom\",\"settings\":{\"domainStrategy\":\"\"}}]}").contains(
-                        "settings.domainStrategy must not be empty"),
+                        "settings.domainStrategy must be a non-empty string"),
                 "freedom outbound with blank domain strategy is rejected");
 
         check(KingXrayConfigPreflight.validate(

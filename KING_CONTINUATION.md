@@ -1,3 +1,11 @@
+## Session 092 — Repair Xray preflight JVM regression assertions
+
+- Branch: `feat/xray-routing-source-cidr-tests-20261231`; parent HEAD: `22fff2794c8a47867737f689fb01f2c83565f9ed`.
+- Correct the structured TCP HTTP request/response acceptance assertion to require an empty preflight error, matching the test's stated positive case.
+- Align the freedom outbound blank-domainStrategy assertion with the preflight's existing non-empty-string diagnostic; production validation remains strict.
+- No production code, protocol behavior, routing selectors, scanner ranges, native lifecycle, or TUN ownership is changed.
+- Exact-head CI is required to validate these regression-harness corrections; no passing result is assumed.
+
 # KING VPN — Continuation Point
 
 - Repository: `cafeeteriaa/King-vpn`
