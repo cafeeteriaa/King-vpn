@@ -194,6 +194,22 @@ public final class KingVerificationPathCheck {
         check("VERIFIED".equals(stateOf(oy, idY)),
                 "fresh run evidence restores VERIFIED state");
 
+        // A cancelled run must roll back its temporary invalidation and preserve
+        // the last selectable evidence state; cancellation is not a failed probe.
+        KingResourceVerifier.Outcome cancelledFreshRun =
+                oy.verify(idY, "xray", "fresh-run-cancelled", NOW, () -> true, null);
+        check(cancelledFreshRun.status == KingResourceVerifier.Status.CANCELLED,
+                "cancelled run-bound verification reports CANCELLED");
+        check("VERIFIED".equals(stateOf(oy, idY)),
+                "cancelled run-bound verification restores the prior VERIFIED state");
+        KingResourceVerifier.Outcome unfundedFreshRun =
+                oy.verify(idY, "xray", "fresh-run-unfunded", NOW, null,
+                        new KingStageBudget(5_000, 2_000, 0, 50));
+        check(unfundedFreshRun.status == KingResourceVerifier.Status.BUDGET_EXHAUSTED,
+                "unfunded run-bound verification reports BUDGET_EXHAUSTED");
+        check("VERIFIED".equals(stateOf(oy, idY)),
+                "unfunded run-bound verification restores the prior VERIFIED state");
+
         // 7. Already VERIFIED costs no budget and returns VERIFIED.
         KingStageBudget none0 = new KingStageBudget(5_000, 2_000, 1, 50);
         KingResourceVerifier.Outcome again = oy.verify(idY, "xray", NOW, null, none0);
