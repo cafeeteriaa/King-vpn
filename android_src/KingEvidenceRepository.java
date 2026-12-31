@@ -90,7 +90,7 @@ public final class KingEvidenceRepository {
     public synchronized List<KingTransportMeasurement> windowForRun(
             String configKey, String coreId, String runId, long nowMs) {
         if (configKey == null || configKey.isEmpty() || coreId == null || coreId.trim().isEmpty()
-                || runId == null || runId.isEmpty()) {
+                || runId == null || runId.trim().isEmpty()) {
             throw new IllegalArgumentException("config, core and runId are required");
         }
         List<KingTransportMeasurement> out = new ArrayList<>();
