@@ -76,6 +76,11 @@ public final class KingTunReleaseRetryCheck {
         check(((Long) staleSnapshot.get("nextDelayMs"))
                         .equals((Long) monotonicSnapshot.get("nextDelayMs")),
                 "stale diagnostic timestamp cannot increase the next retry delay");
+        check(r.delayUntilNextMs(Math.max(0L, now - 10_000L))
+                        == r.delayUntilNextMs(now),
+                "stale direct delay query cannot increase the next retry delay");
+        check(r.delayUntilNextMs(-1L) == r.delayUntilNextMs(now),
+                "negative direct delay query is clamped to monotonic cycle time");
 
         // Backoff doubles: 1 s, 2 s, 4 s from the attempt count.
         check(KingTunReleaseRetry.delayFor(1) == 1_000L, "backoff level 1 is 1 s");
