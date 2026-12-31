@@ -11,6 +11,7 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,6 +104,38 @@ public final class KingEvidenceRepository {
             }
         }
         return out;
+    }
+
+    /**
+     * Takes one atomic, detached evidence snapshot for all candidates in a selection batch.
+     * Every candidate is evaluated against the same repository state; concurrent records are
+     * visible either to the whole snapshot or to the next one, never to only part of this batch.
+     */
+    public synchronized Map<String, List<KingTransportMeasurement>> snapshotForRun(
+            List<KingFailoverPlanner.Candidate> candidates, String runId, long nowMs) {
+        if (candidates == null || runId == null || runId.trim().isEmpty()) {
+            throw new IllegalArgumentException("candidates and runId are required");
+        }
+        Map<String, List<KingTransportMeasurement>> snapshot = new LinkedHashMap<>();
+        for (KingFailoverPlanner.Candidate candidate : candidates) {
+            if (candidate == null || candidate.config == null || candidate.coreId == null) {
+                throw new IllegalArgumentException("candidate is required");
+            }
+            String key = keyOf(candidate.config, candidate.coreId);
+            if (snapshot.containsKey(key)) continue;
+            ArrayDeque<KingTransportMeasurement> queue = runs.get(key);
+            List<KingTransportMeasurement> selected = new ArrayList<>();
+            if (queue != null) {
+                for (KingTransportMeasurement measurement : queue) {
+                    if (runId.equals(measurement.runId)
+                            && KingEvidencePolicy.isFresh(measurement.observedAtMs, nowMs)) {
+                        selected.add(measurement);
+                    }
+                }
+            }
+            snapshot.put(key, Collections.unmodifiableList(selected));
+        }
+        return Collections.unmodifiableMap(snapshot);
     }
 
     public synchronized int keyCount() {
