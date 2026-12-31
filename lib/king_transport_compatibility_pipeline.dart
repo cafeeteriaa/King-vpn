@@ -130,6 +130,43 @@ class KingTransportCompatibilityPipeline {
     }
   }
 
+  /// Validates common Xray DNS policy fields and preserves unknown extensions.
+  static bool _validDnsProfile(Map dns) {
+    final servers = dns['servers'];
+    if (servers is! List || servers.isEmpty ||
+        servers.any((server) => !_validDnsServer(server))) return false;
+    final strategy = dns['queryStrategy'];
+    if (strategy != null &&
+        !const {'UseIP', 'UseIPv4', 'UseIPv6'}.contains(strategy)) return false;
+    for (final key in const [
+      'disableCache', 'disableFallback', 'disableFallbackIfMatch',
+    ]) {
+      if (dns[key] != null && dns[key] is! bool) return false;
+    }
+    final clientIp = dns['clientIp'];
+    if (clientIp != null &&
+        (clientIp is! String || InternetAddress.tryParse(clientIp) == null)) {
+      return false;
+    }
+    final tag = dns['tag'];
+    if (tag != null && (tag is! String || tag.isEmpty || tag.length > 256 ||
+        tag.runes.any((r) => r < 32 || r == 127))) return false;
+    final hosts = dns['hosts'];
+    if (hosts != null) {
+      if (hosts is! Map) return false;
+      for (final entry in hosts.entries) {
+        if (entry.key is! String || (entry.key as String).isEmpty ||
+            (entry.key as String).length > 253 ||
+            (entry.value is! String && entry.value is! List)) return false;
+        final values = entry.value is List ? entry.value as List : [entry.value];
+        if (values.isEmpty || values.any((value) =>
+            value is! String || value.isEmpty || value.length > 253 ||
+            value.runes.any((r) => r < 32 || r == 127))) return false;
+      }
+    }
+    return true;
+  }
+
   /// Checks common Xray routing fields while retaining forward-compatible
   /// extension keys and rule payloads unknown to this bridge.
   static bool _validRouting(Map routing) {
@@ -524,10 +561,8 @@ class KingTransportCompatibilityPipeline {
 
     final dns = safeProfile['dns'];
     if (dns != null) {
-      if (dns is! Map || dns['servers'] is! List ||
-          (dns['servers'] as List).isEmpty ||
-          (dns['servers'] as List).any((server) => !_validDnsServer(server))) {
-        return fail('dns', invalid, 'DNS servers must be valid IP, hostname, or HTTPS resolver entries');
+      if (dns is! Map || !_validDnsProfile(dns)) {
+        return fail('dns', invalid, 'DNS policy contains invalid servers or malformed typed fields');
       }
       candidate['dns'] = _deepMerge(
           candidate['dns'] is Map ? candidate['dns'] as Map : <String, dynamic>{},
