@@ -1090,6 +1090,12 @@ public final class KingXrayCoreAdapterCheck {
         check(!KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"__________________________________________8\",\"__________________________________________8=\"]}}}]}").isEmpty(),
                 "Xray preflight detects duplicate TLS pins across padded and unpadded URL-safe Base64 forms");
+        check(!KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"+__________________________________________8=\"]}}}]}").isEmpty(),
+                "Xray preflight rejects mixed standard and URL-safe Base64 alphabets in TLS pins");
+        check(!KingXrayConfigPreflight.validate(
+                "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"__________________________________________8==\"]}}}]}").isEmpty(),
+                "Xray preflight rejects excess Base64 padding in TLS pins");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
