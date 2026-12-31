@@ -498,3 +498,11 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Fix positive and negative VLESS vnext port-boundary fixtures by supplying the required valid user object, so each assertion reaches port validation rather than failing earlier on the mandatory users list.
 - Production preflight behavior is unchanged; mathematically integral decimal ports remain accepted, fractional/out-of-range values remain rejected.
 - Trigger existing Android, Xray native and plugin regression workflows for this branch and relevant Java contract changes.
+
+
+## Session 071 — Add monotonic Xray runtime diagnostic snapshot sequencing (2026-12-31)
+
+- Branch: `fix/xray-lifecycle-diagnostic-snapshot-20261231`; parent HEAD: `8ae6e3bf7bd825f64c3e2e55ca26926c6dc829e1`.
+- Add an adapter-local saturating monotonic sequence to each runtime diagnostic snapshot. This lets telemetry consumers distinguish successive snapshots even when the injected monotonic clock has coarse resolution.
+- Add JVM regression assertions for positive initial sequence and monotonic progression across snapshots.
+- Existing runtime state, native admission, deadlines, lifecycle ownership, protocol and routing behavior remain unchanged.

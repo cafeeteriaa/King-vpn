@@ -89,6 +89,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final java.util.concurrent.atomic.AtomicLong stateQueryRequests = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeCallCount = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeCallDurationTotalMs = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong diagnosticSnapshotSequence = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeCallDurationMaxMs = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeCallTrueResults = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeCallFalseResults = new java.util.concurrent.atomic.AtomicLong();
@@ -245,6 +246,11 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         java.util.Map<String, Object> lifecycleSnapshot = lifecycle.diagnosticsSnapshot();
         java.util.Map<String, Object> backoffSnapshot = backoff.snapshot(capturedAtMs);
         java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        // A monotonic sequence lets telemetry consumers distinguish successive snapshots
+        // even when the injected monotonic clock has coarse resolution.
+        long snapshotSequence = diagnosticSnapshotSequence.updateAndGet(
+                value -> value == Long.MAX_VALUE ? value : value + 1L);
+        out.put("snapshotSequence", snapshotSequence);
         out.put("snapshotSchemaVersion", 1);
         // clock.nowMs() is the injected monotonic clock, not wall-clock epoch time.
         out.put("snapshotCapturedAtMonotonicMs", capturedAtMs);

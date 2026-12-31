@@ -8,6 +8,7 @@ on:
       - fix/xray-selection-owner-java-20261231
       - fix/xray-json-number-contract-20261231
       - fix/xray-preflight-numeric-boundaries-20261231
+      - fix/xray-lifecycle-diagnostic-snapshot-20261231
     paths:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"

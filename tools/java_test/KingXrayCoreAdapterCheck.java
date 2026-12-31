@@ -482,6 +482,13 @@ public final class KingXrayCoreAdapterCheck {
                 "native false return is classified separately from thrown native errors");
         check("FALSE".equals(adapter.runtimeSnapshot().get("lastNativeCallOutcome")),
                 "runtime snapshot retains the most recent native false outcome");
+        java.util.Map<String, Object> firstDiagnosticSnapshot = adapter.runtimeSnapshot();
+        java.util.Map<String, Object> secondDiagnosticSnapshot = adapter.runtimeSnapshot();
+        check(((Number) secondDiagnosticSnapshot.get("snapshotSequence")).longValue()
+                        > ((Number) firstDiagnosticSnapshot.get("snapshotSequence")).longValue(),
+                "successive runtime diagnostic snapshots expose a monotonic sequence");
+        check(((Number) firstDiagnosticSnapshot.get("snapshotSequence")).longValue() > 0L,
+                "runtime diagnostic snapshot sequence starts above zero");
         check(((Long) adapter.runtimeSnapshot().get("lastNativeCallDurationMs")) >= 0L,
                 "runtime snapshot retains the most recent native call duration");
 
