@@ -138,6 +138,17 @@ public final class KingEvidenceRepository {
         return Collections.unmodifiableMap(snapshot);
     }
 
+    /**
+     * Immutable, detached snapshot for one config/core/run tuple.
+     * The batch overload remains the atomic selection path; this overload serves
+     * diagnostics and owner callers that need one resource's evidence.
+     */
+    public synchronized List<KingTransportMeasurement> snapshotForRun(
+            String configKey, String coreId, String runId, long nowMs) {
+        return java.util.Collections.unmodifiableList(
+                new ArrayList<>(windowForRun(configKey, coreId, runId, nowMs)));
+    }
+
     public synchronized int keyCount() {
         return runs.size();
     }

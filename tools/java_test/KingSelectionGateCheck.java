@@ -280,6 +280,14 @@ public final class KingSelectionGateCheck {
             immutableOwnerSnapshot = true;
         }
         check(immutableOwnerSnapshot, "selection owner evidence snapshots are immutable");
+        owner.recordMeasurement(new KingTransportMeasurement(
+                uri("owner"), "xray", "owner-run", NOW + 31,
+                KingTransportMeasurement.Failure.NONE, 19.0, 1_048_576L, 1_000_000_000L, 3, 0,
+                true, true, true, true, Boolean.TRUE, Boolean.TRUE));
+        check(ownerSnapshot.size() == 1,
+                "previous owner snapshot stays detached after later evidence is recorded");
+        check(owner.evidenceForRun(uri("owner"), "xray", "owner-run", NOW + 31).size() == 2,
+                "fresh owner snapshot includes newly recorded current-run evidence");
 
         System.out.println("OK KingSelectionGateCheck " + checks + " checks");
     }

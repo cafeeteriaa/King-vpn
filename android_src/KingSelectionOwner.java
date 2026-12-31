@@ -88,8 +88,7 @@ public final class KingSelectionOwner {
     /** Returns a detached, fresh evidence snapshot for one config/core/run tuple. */
     public List<KingTransportMeasurement> evidenceForRun(
             String config, String core, String runId, long nowMs) {
-        return java.util.Collections.unmodifiableList(
-                evidence.windowForRun(config, core, runId, nowMs));
+        return evidence.snapshotForRun(config, core, runId, nowMs);
     }
 
     /**
