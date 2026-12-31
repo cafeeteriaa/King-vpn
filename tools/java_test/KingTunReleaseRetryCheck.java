@@ -68,6 +68,14 @@ public final class KingTunReleaseRetryCheck {
         check(r.attempts() == 3, "three native attempts counted (got " + r.attempts() + ")");
         check("RETRY_AFTER".equals(r.snapshot(now).get("lastAction")),
                 "retry snapshot retains the latest retry decision");
+        java.util.Map<String, Object> monotonicSnapshot = r.snapshot(now);
+        java.util.Map<String, Object> staleSnapshot = r.snapshot(Math.max(0L, now - 10_000L));
+        check(((Long) staleSnapshot.get("remainingWindowMs"))
+                        .equals((Long) monotonicSnapshot.get("remainingWindowMs")),
+                "stale diagnostic timestamp cannot increase the remaining release window");
+        check(((Long) staleSnapshot.get("nextDelayMs"))
+                        .equals((Long) monotonicSnapshot.get("nextDelayMs")),
+                "stale diagnostic timestamp cannot increase the next retry delay");
 
         // Backoff doubles: 1 s, 2 s, 4 s from the attempt count.
         check(KingTunReleaseRetry.delayFor(1) == 1_000L, "backoff level 1 is 1 s");
