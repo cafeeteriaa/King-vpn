@@ -184,6 +184,19 @@ public final class KingSelectionGateCheck {
         }
         check(immutableGateStats, "gate diagnostics snapshot is immutable");
 
+        // 12. Repository run-scoped snapshots isolate the requested run and retain stored history.
+        List<KingTransportMeasurement> scoped =
+                ev.windowForRun(uri("v1"), "xray", "current-run", NOW + 20);
+        check(scoped.size() == 3, "run-scoped repository snapshot returns only current-run measurements");
+        for (KingTransportMeasurement measurement : scoped) {
+            check("current-run".equals(measurement.runId),
+                    "run-scoped repository snapshot never exposes another run");
+        }
+        List<KingTransportMeasurement> absentRun =
+                ev.windowForRun(uri("v1"), "xray", "not-recorded", NOW + 20);
+        check(absentRun.isEmpty(), "unknown run returns an empty scoped snapshot");
+        check(ev.runCount() >= 15, "run-scoped reads do not delete measurement history");
+
         // 12. Run-bound selection cannot reuse a passing measurement from an earlier execution.
         KingSelectionGate boundGate = new KingSelectionGate(p, ev, true);
         KingSelectionGate.Decision oldRunOnly =
