@@ -197,6 +197,57 @@ class KingTransportCompatibilityPipeline {
     return true;
   }
 
+  /// Validates the typed fields of a selected Xray transport section.
+  /// Unknown extension fields are deliberately preserved for forward compatibility.
+  static bool _validTransportSection(String network, Map section) {
+    bool validText(Object? value, {int maxLength = 2048, bool allowEmpty = true}) {
+      if (value is! String || value.length > maxLength ||
+          (!allowEmpty && value.isEmpty)) return false;
+      return !value.runes.any((r) => r < 32 || r == 127);
+    }
+
+    switch (network) {
+      case 'ws':
+      case 'httpupgrade':
+      case 'xhttp':
+      case 'splithttp':
+        for (final key in const ['path', 'host']) {
+          final value = section[key];
+          if (value != null && !validText(value,
+              maxLength: key == 'path' ? 4096 : 253)) return false;
+        }
+        final headers = section['headers'];
+        if (headers != null) {
+          if (headers is! Map) return false;
+          for (final entry in headers.entries) {
+            if (!validText(entry.key, maxLength: 256, allowEmpty: false) ||
+                !validText(entry.value, maxLength: 8192)) return false;
+          }
+        }
+        if (network == 'xhttp' || network == 'splithttp') {
+          final mode = section['mode'];
+          if (mode != null && !validText(mode, maxLength: 64, allowEmpty: false)) {
+            return false;
+          }
+        }
+        return true;
+      case 'grpc':
+        final serviceName = section['serviceName'];
+        final multiMode = section['multiMode'];
+        return (serviceName == null ||
+                validText(serviceName, maxLength: 256)) &&
+            (multiMode == null || multiMode is bool);
+      case 'tcp':
+        final header = section['header'];
+        if (header == null) return true;
+        if (header is! Map) return false;
+        final type = header['type'];
+        return type == null || type == 'none' || type == 'http';
+      default:
+        return false;
+    }
+  }
+
   static Map<String, dynamic> run(
     Map source,
     Map<String, dynamic> profile, {
@@ -312,6 +363,10 @@ class KingTransportCompatibilityPipeline {
       final section = transport[sectionName];
       if (section != null && section is! Map) {
         return fail('transport', invalid, '$sectionName must be an object');
+      }
+      if (section is Map && !_validTransportSection(network, section)) {
+        return fail('transport', invalid,
+            '$sectionName contains malformed typed fields or control characters');
       }
       stream['network'] = network;
       if (section is Map) stream[sectionName] = _deepMerge(
