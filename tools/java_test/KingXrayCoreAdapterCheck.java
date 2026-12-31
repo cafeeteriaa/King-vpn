@@ -1079,6 +1079,15 @@ public final class KingXrayCoreAdapterCheck {
                 "{\"outbounds\":[{\"protocol\":\"trojan\",\"settings\":{\"servers\":[{\"address\":\"edge.example\\nattacker\",\"port\":443,\"password\":\"secret\"}]}}]}").contains(
                         "address must not contain whitespace or control characters"),
                 "Trojan endpoint rejects control characters in hostname");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"tlsSettings\\":{\\"pinnedPeerCertSha256\\":[\\"_____________________________w==\\"]}}}]}").isEmpty(),
+                "Xray preflight accepts canonical URL-safe Base64 TLS SHA-256 pins");
+        check(!KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"tlsSettings\\":{\\"pinnedPeerCertSha256\\":[\\"/////////////////////////////w==\\",\\"_____________________________w==\\"]}}}]}").isEmpty(),
+                "Xray preflight detects duplicate TLS pins across standard and URL-safe Base64 forms");
+        check(!KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"vless\\",\\"streamSettings\\":{\\"tlsSettings\\":{\\"pinnedPeerCertSha256\\":[\\"_____________________________w\\",\\"_____________________________w==\\"]}}}]}").isEmpty(),
+                "Xray preflight detects duplicate TLS pins across padded and unpadded URL-safe Base64 forms");
         System.out.println("KingXrayCoreAdapterCheck: " + checks + " assertions passed");
     }
 }
