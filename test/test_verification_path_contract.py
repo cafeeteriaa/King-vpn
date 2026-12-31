@@ -88,6 +88,9 @@ class VerificationPathStaticGuards(unittest.TestCase):
         self.assertIn("beginRunVerification(String id, String runId)", registry)
         self.assertIn('e.cap.markDegraded("run-bound verification required: " + runId)', registry)
         self.assertIn("registry.beginRunVerification(resourceId, runId)", verifier)
+        self.assertIn("registry.cancelRunVerification(resourceId, invalidatedSelectableState)", verifier)
+        self.assertIn("restoreSelectableState(State previousState)", capability)
+        self.assertIn("cancelRunVerification(String id, KingCapabilityState.State previousState)", registry)
         self.assertIn("KingEvidenceEvaluator.evaluateBound", verifier)
 
     def test_evaluator_keeps_the_evidence_requirements(self):
