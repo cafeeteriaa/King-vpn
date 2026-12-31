@@ -6,6 +6,7 @@ on:
       - fix/xray-plugin-import-relocation
       - dev/xray-completion-20261218
       - fix/xray-selection-owner-java-20261231
+      - fix/xray-json-number-contract-20261231
     paths:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
@@ -58,6 +59,8 @@ on:
       - "test/test_gomobile_xray_package.py"
       - "test/test_verify_xray_aar.py"
       - "android_src/KingCoreLifecycle.java"
+      - "tools/java_test/KingCoreLifecycleCheck.java"
+      - "test/test_core_lifecycle_contract.py"
       - "android_src/KingStartBackoff.java"
       - "android_src/KingDeadlineMath.java"
       - "tools/java_test/KingXray*Check.java"

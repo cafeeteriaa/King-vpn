@@ -26,6 +26,8 @@ public final class KingCoreLifecycle {
     public synchronized long currentAttempt() { return currentAttempt; }
     public synchronized String lastReason() { return lastReason; }
     public synchronized long transitionCount() { return transitionCount; }
+    /** Monotonic revision of accepted state transitions, saturated at Long.MAX_VALUE. */
+    public synchronized long stateRevision() { return stateRevision; }
 
     private void recordTransition() {
         if (stateRevision != Long.MAX_VALUE) stateRevision++;

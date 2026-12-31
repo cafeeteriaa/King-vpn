@@ -472,3 +472,12 @@ Run exact-head Xray Plugin Import Regression, Native Android Build, and Android 
 
 ### First next action
 Run the three existing Xray/Android workflows for this branch and continue fixing reproducible Xray package defects without changing existing feature coverage.
+
+
+## Session 068 — Expose lifecycle revision and strengthen Xray lifecycle diagnostics contracts (2026-12-31)
+
+- Branch: `fix/xray-json-number-contract-20261231`; parent HEAD: `b85fa93349e8b46aa5cf4fd4ecfbfee068a56256`.
+- Additive production API: expose the monotonic lifecycle state revision through a synchronized accessor; existing state transitions and ownership behavior are unchanged.
+- Add JVM assertions for IDLE/STARTING/RUNNING/STOPPED diagnostic semantics, revision progression, and immutable stable snapshots.
+- Wire the branch and lifecycle contract sources into the existing Android, Xray native, and Xray plugin regression workflows; no workflow is cancelled.
+- Device and live-network behavior remain outside source-level verification.

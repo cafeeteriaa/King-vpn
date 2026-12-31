@@ -16,11 +16,23 @@ public final class KingCoreLifecycleCheck {
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 0L,
                 "initial lifecycle revision is zero");
         expect(lc.transitionCount() == 0L, "initial accepted transition count is zero");
+        expect(lc.stateRevision() == 0L, "initial lifecycle revision accessor is zero");
+        expect("IDLE".equals(lc.diagnosticsSnapshot().get("state"))
+                        && Boolean.TRUE.equals(lc.diagnosticsSnapshot().get("canReleaseTun"))
+                        && Boolean.FALSE.equals(lc.diagnosticsSnapshot().get("hasActiveAttempt")),
+                "idle diagnostic snapshot reports a releasable inactive runtime");
         expect(lc.beginStart(), "start from idle");
         long a1 = lc.currentAttempt();
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 1L,
                 "beginStart advances lifecycle revision");
         expect(lc.transitionCount() == 1L, "beginStart increments accepted transition count");
+        expect(lc.stateRevision() == 1L, "state revision accessor follows accepted transitions");
+        java.util.Map<String, Object> startingSnapshot = lc.diagnosticsSnapshot();
+        expect("STARTING".equals(startingSnapshot.get("state"))
+                        && Boolean.TRUE.equals(startingSnapshot.get("isTransitioning"))
+                        && Boolean.TRUE.equals(startingSnapshot.get("hasActiveAttempt"))
+                        && Boolean.FALSE.equals(startingSnapshot.get("canReleaseTun")),
+                "starting diagnostic snapshot reports active transition and retained TUN");
         expect(!lc.canReleaseTun(), "TUN held while starting");
         expect(!lc.beginStart(), "second start refused while starting");
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 1L,
@@ -29,6 +41,10 @@ public final class KingCoreLifecycleCheck {
         expect(lc.startSucceeded(a1), "start succeeds for current attempt");
         expect(lc.lastReason().isEmpty(), "successful start clears lifecycle diagnostics");
         expect(lc.state() == KingCoreLifecycle.State.RUNNING, "running state");
+        expect(lc.stateRevision() == 2L, "running state revision accessor advances");
+        expect(Boolean.TRUE.equals(lc.diagnosticsSnapshot().get("hasActiveAttempt"))
+                        && Boolean.FALSE.equals(lc.diagnosticsSnapshot().get("isTransitioning")),
+                "running diagnostic snapshot reports active non-transitioning runtime");
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 2L,
                 "start success advances lifecycle revision");
         expect(lc.requestStop(), "stop from running");
@@ -39,6 +55,15 @@ public final class KingCoreLifecycleCheck {
                 "request and confirmation each advance lifecycle revision");
         expect(lc.transitionCount() == 4L, "all four accepted lifecycle transitions are counted");
         expect(lc.canReleaseTun(), "TUN releasable after confirmed stop");
+        expect(lc.stateRevision() == 4L, "confirmed stop exposes the final transition revision");
+        expect(Boolean.TRUE.equals(lc.diagnosticsSnapshot().get("isTerminal"))
+                        && Boolean.FALSE.equals(lc.diagnosticsSnapshot().get("hasActiveAttempt")),
+                "stopped diagnostic snapshot reports terminal inactive runtime");
+        boolean immutableSnapshot = false;
+        try { startingSnapshot.put("state", "CORRUPTED"); }
+        catch (UnsupportedOperationException expected) { immutableSnapshot = true; }
+        expect(immutableSnapshot && "STARTING".equals(startingSnapshot.get("state")),
+                "published diagnostic snapshots are immutable and stable");
 
         // Restart after confirmed stop yields a fresh, larger attempt id.
         expect(lc.beginStart(), "restart after stopped");

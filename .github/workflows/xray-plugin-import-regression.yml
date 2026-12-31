@@ -6,6 +6,7 @@ on:
       - fix/xray-plugin-import-relocation
       - dev/xray-completion-20261218
       - fix/xray-selection-owner-java-20261231
+      - fix/xray-json-number-contract-20261231
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"
@@ -35,6 +36,9 @@ on:
       - ".github/workflows/xray-plugin-import-regression.yml"
       - "test/test_xray_deadline_contract.py"
       - "test/test_session19_contract.py"
+      - "android_src/KingCoreLifecycle.java"
+      - "tools/java_test/KingCoreLifecycleCheck.java"
+      - "test/test_core_lifecycle_contract.py"
       - "android_src/KingXrayCoreAdapter.java"
       - "android_src/KingAndroidProcReader.java"
       - "android_src/KingVpnService.java"
