@@ -1813,8 +1813,11 @@ public final class KingXrayConfigPreflight {
             numericDottedHost = (ch >= '0' && ch <= '9') || ch == '.';
         }
         if (numericDottedHost && !isValidIpv4Literal(host)) return false;
-        // Endpoint hostnames and IPv4 literals may contain no whitespace or
-        // control characters; bracketed IPv6 has already passed literal parsing.
+        // DNS labels are validated without resolving them: this catches malformed
+        // endpoint names early while retaining internationalized names (IDNA ASCII
+        // form), service labels, and future transport hostnames.
+        if (!numericDottedHost && host.indexOf(':') < 0 && !isValidDnsHost(host)) return false;
+        // Endpoint hosts may contain no whitespace or control characters.
         for (int i = 0; i < host.length(); i++) {
             char ch = host.charAt(i);
             if (Character.isWhitespace(ch) || Character.isISOControl(ch)) return false;
@@ -1829,6 +1832,25 @@ public final class KingXrayConfigPreflight {
         } catch (NumberFormatException invalidPort) {
             return false;
         }
+    }
+
+    private static boolean isValidDnsHost(String host) {
+        if (host == null || host.isEmpty() || host.length() > 253) return false;
+        String candidate = host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
+        if (candidate.isEmpty()) return false;
+        String[] labels = candidate.split("\\.", -1);
+        for (String label : labels) {
+            if (label.isEmpty() || label.length() > 63
+                    || label.charAt(0) == '-' || label.charAt(label.length() - 1) == '-') {
+                return false;
+            }
+            for (int i = 0; i < label.length(); i++) {
+                char ch = label.charAt(i);
+                if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+                        || (ch >= '0' && ch <= '9') || ch == '-')) return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isIntegerInRange(Object value, long minimum, long maximum) {
