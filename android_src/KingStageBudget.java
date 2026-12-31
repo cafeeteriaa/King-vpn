@@ -71,6 +71,55 @@ public final class KingStageBudget {
         return true;
     }
 
+    /**
+     * Atomically reserves units across several stages. The reservation is all-or-nothing: if any stage
+     * cannot accept its requested amount, no usage is changed and each exhausted stage records one refusal.
+     * Missing stages and negative amounts are rejected before accounting begins.
+     */
+    public synchronized boolean tryChargeAll(Map<Stage, Integer> requested) {
+        if (requested == null) throw new IllegalArgumentException("reservations are required");
+        for (Map.Entry<Stage, Integer> entry : requested.entrySet()) {
+            Stage stage = entry.getKey();
+            Integer amount = entry.getValue();
+            requireStage(stage);
+            if (amount == null || amount < 0) {
+                throw new IllegalArgumentException("reservation amounts must be non-negative");
+            }
+        }
+        boolean accepted = true;
+        for (Map.Entry<Stage, Integer> entry : requested.entrySet()) {
+            Stage stage = entry.getKey();
+            int amount = entry.getValue();
+            if ((long) used.get(stage) + amount > limits.get(stage)) {
+                refused.put(stage, saturatingIncrement(refused.get(stage)));
+                accepted = false;
+            }
+        }
+        if (!accepted) return false;
+        for (Map.Entry<Stage, Integer> entry : requested.entrySet()) {
+            Stage stage = entry.getKey();
+            used.put(stage, used.get(stage) + entry.getValue());
+        }
+        return true;
+    }
+
+    /** Rolls back a multi-stage reservation atomically, rejecting the whole refund if any amount is invalid. */
+    public synchronized void refundAll(Map<Stage, Integer> refunds) {
+        if (refunds == null) throw new IllegalArgumentException("refunds are required");
+        for (Map.Entry<Stage, Integer> entry : refunds.entrySet()) {
+            Stage stage = entry.getKey();
+            Integer amount = entry.getValue();
+            requireStage(stage);
+            if (amount == null || amount < 0 || amount > used.get(stage)) {
+                throw new IllegalArgumentException("refund exceeds charged amount or is negative");
+            }
+        }
+        for (Map.Entry<Stage, Integer> entry : refunds.entrySet()) {
+            Stage stage = entry.getKey();
+            used.put(stage, used.get(stage) - entry.getValue());
+        }
+    }
+
     /** Rolls back a charge when the operation could not actually start. */
     public synchronized void refund(Stage stage, int n) {
         if (stage == null || n < 0) throw new IllegalArgumentException("stage and non-negative amount are required");
