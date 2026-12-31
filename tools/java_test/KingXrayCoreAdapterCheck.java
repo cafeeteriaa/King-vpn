@@ -535,6 +535,11 @@ public final class KingXrayCoreAdapterCheck {
         KingXrayCoreAdapter fresh = newAdapter(service, listener);
         check(fresh.lifecycleState().equals("IDLE"), "fresh adapter is IDLE");
         java.util.Map<String, Object> initialRuntime = fresh.runtimeSnapshot();
+        check(((Long) initialRuntime.get("lifecycleRejectedStartRequests")) == 0L
+                        && ((Long) initialRuntime.get("lifecycleRejectedStopRequests")) == 0L
+                        && ((Long) initialRuntime.get("lifecycleStaleStartResults")) == 0L
+                        && ((Long) initialRuntime.get("lifecycleNativeStillRunningConfirmations")) == 0L,
+                "runtime snapshot exposes zeroed lifecycle rejection and stale-result counters");
         check(((Integer) initialRuntime.get("snapshotSchemaVersion")) == 1
                         && ((Long) initialRuntime.get("snapshotCapturedAtMonotonicMs")) > 0L,
                 "runtime snapshot publishes a versioned monotonic capture timestamp");
