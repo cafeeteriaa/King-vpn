@@ -581,3 +581,10 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Add derived snapshot fields for start admission, native-verification requirement and attempt-ID exhaustion.
 - Extend lifecycle JVM regression coverage for idle and uncertain states.
 - Diagnostic fields do not change lifecycle transitions, TUN release ownership or native execution behavior.
+
+
+## Session 080 — Surface lifecycle admission evidence in Xray adapter telemetry (2026-12-31)
+
+- Flatten lifecycle start-admission, native-verification and attempt-ID exhaustion fields into the immutable adapter runtime snapshot.
+- Add JVM regression assertions that compare flattened values against the authoritative nested lifecycle snapshot.
+- Values are sourced from the single captured lifecycle snapshot; no duplicate state reads or lifecycle behavior changes.

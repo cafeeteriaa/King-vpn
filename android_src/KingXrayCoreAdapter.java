@@ -264,6 +264,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("lifecycleAttemptId", lifecycleSnapshot.get("currentAttempt"));
         out.put("lifecycleLastReason", lifecycleSnapshot.get("lastReason"));
         out.put("lifecycleCanReleaseTun", lifecycleSnapshot.get("canReleaseTun"));
+        out.put("lifecycleCanStart", lifecycleSnapshot.get("canStart"));
+        out.put("lifecycleRequiresNativeVerification", lifecycleSnapshot.get("requiresNativeVerification"));
+        out.put("lifecycleAttemptIdExhausted", lifecycleSnapshot.get("attemptIdExhausted"));
         out.put("lifecycleHasActiveAttempt", lifecycleSnapshot.get("hasActiveAttempt"));
         out.put("lifecycleIsTransitioning", lifecycleSnapshot.get("isTransitioning"));
         out.put("lifecycleIsTerminal", lifecycleSnapshot.get("isTerminal"));

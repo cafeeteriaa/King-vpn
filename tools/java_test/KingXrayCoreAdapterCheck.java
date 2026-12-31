@@ -696,6 +696,12 @@ public final class KingXrayCoreAdapterCheck {
                         && failureRuntime.get("lifecycleLastReason").equals(failedLifecycle.get("lastReason"))
                         && failureRuntime.get("lifecycleCanReleaseTun").equals(failedLifecycle.get("canReleaseTun")),
                 "flat lifecycle telemetry is consistent with the authoritative nested snapshot");
+        check(failureRuntime.get("lifecycleCanStart").equals(failedLifecycle.get("canStart"))
+                        && failureRuntime.get("lifecycleRequiresNativeVerification")
+                                .equals(failedLifecycle.get("requiresNativeVerification"))
+                        && failureRuntime.get("lifecycleAttemptIdExhausted")
+                                .equals(failedLifecycle.get("attemptIdExhausted")),
+                "flat lifecycle admission telemetry matches the authoritative snapshot");
         boolean failureRuntimeSnapshotImmutable = false;
         try {
             failureRuntime.put("lifecycleState", "STOPPED");
