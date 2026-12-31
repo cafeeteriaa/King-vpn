@@ -1975,7 +1975,10 @@ public final class KingXrayConfigPreflight {
     private static String sha256PinIdentity(String value) {
         if (value == null || value.isEmpty()) return null;
         if (value.matches("(?i)[0-9a-f]{64}")) return value.toLowerCase(Locale.ROOT);
-        // Accept standard or URL-safe Base64, padded or unpadded, in canonical form.
+        // Accept either standard or URL-safe Base64, but never a mixed alphabet.
+        boolean standard = value.indexOf('+') >= 0 || value.indexOf('/') >= 0;
+        boolean urlSafe = value.indexOf('-') >= 0 || value.indexOf('_') >= 0;
+        if (standard && urlSafe) return null;
         String normalized = value.replace('-', '+').replace('_', '/');
         if (!normalized.matches("[A-Za-z0-9+/]{43}=?")) return null;
         try {
