@@ -603,3 +603,10 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Derive the immutable snapshot field `nativeActivity` from the already captured in-flight start, stop and query flags.
 - Report only IDLE, START, STOP, QUERY or MULTIPLE; the label is diagnostic and does not participate in operation admission or scheduling.
 - Extend the initial snapshot regression contract to require IDLE when no native operation is in flight.
+
+
+## Session 083 — Verify every Xray native activity label
+
+- Extract the native activity classification into a pure helper over the snapshot's captured in-flight flags.
+- Add JVM assertions for IDLE, START, STOP, QUERY and MULTIPLE combinations.
+- The adapter snapshot continues to use the same flags captured under the existing publication locks; no scheduling or admission behavior changes.

@@ -16,6 +16,7 @@ on:
       - fix/xray-native-diagnostics-snapshot-20261231
       - fix/xray-preflight-contracts-20261231
       - feat/xray-recovery-observability-20261231
+      - feat/xray-native-activity-contract-20261231
     paths:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"

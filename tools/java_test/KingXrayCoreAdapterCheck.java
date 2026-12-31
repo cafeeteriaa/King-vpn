@@ -20,6 +20,18 @@ public final class KingXrayCoreAdapterCheck {
     }
 
     public static void main(String[] args) {
+        check("IDLE".equals(KingXrayCoreAdapter.nativeActivity(false, false, false)),
+                "native activity label reports idle with no in-flight operation");
+        check("START".equals(KingXrayCoreAdapter.nativeActivity(true, false, false)),
+                "native activity label identifies an in-flight start");
+        check("STOP".equals(KingXrayCoreAdapter.nativeActivity(false, true, false)),
+                "native activity label identifies an in-flight stop");
+        check("QUERY".equals(KingXrayCoreAdapter.nativeActivity(false, false, true)),
+                "native activity label identifies an in-flight state query");
+        check("MULTIPLE".equals(KingXrayCoreAdapter.nativeActivity(true, true, false))
+                        && "MULTIPLE".equals(KingXrayCoreAdapter.nativeActivity(true, false, true))
+                        && "MULTIPLE".equals(KingXrayCoreAdapter.nativeActivity(false, true, true)),
+                "native activity label preserves an explicit multiple-operation diagnostic");
         java.util.concurrent.atomic.AtomicInteger pendingBoundary =
                 new java.util.concurrent.atomic.AtomicInteger(Integer.MAX_VALUE);
         check(!KingXrayCoreAdapter.acquirePendingSlot(pendingBoundary)

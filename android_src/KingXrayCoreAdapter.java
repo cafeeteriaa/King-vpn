@@ -215,6 +215,18 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     /** Whether this service instance currently owns the process-wide Xray listener binding. */
     boolean listenerBound() { return listenerBound; }
 
+    /** Stable label for the captured native-operation flags; never reads live state. */
+    static String nativeActivity(boolean startInFlight, boolean stopInFlight,
+                                 boolean queryInFlight) {
+        int active = (startInFlight ? 1 : 0) + (stopInFlight ? 1 : 0)
+                + (queryInFlight ? 1 : 0);
+        if (active == 0) return "IDLE";
+        if (active > 1) return "MULTIPLE";
+        if (startInFlight) return "START";
+        if (stopInFlight) return "STOP";
+        return "QUERY";
+    }
+
     private static void incrementSaturated(java.util.concurrent.atomic.AtomicLong counter) {
         counter.updateAndGet(value -> value == Long.MAX_VALUE ? value : value + 1L);
     }
@@ -281,11 +293,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("nativeOperationsInFlight", capturedNativeOperationsInFlight);
         // A compact, derived label makes native activity readable without inferring it
         // from counters that may include completed or rejected operations.
-        final String nativeActivity = capturedNativeOperationsInFlight == 0 ? "IDLE"
-                : startInFlight ? "START"
-                : stopInFlight ? "STOP"
-                : queryInFlight ? "QUERY" : "MULTIPLE";
-        out.put("nativeActivity", nativeActivity);
+        out.put("nativeActivity", nativeActivity(startInFlight, stopInFlight, queryInFlight));
         out.put("nativeStartInFlight", startInFlight);
         out.put("nativeStopInFlight", stopInFlight);
         out.put("nativeQueryInFlight", queryInFlight);

@@ -16,6 +16,7 @@ on:
       - fix/xray-native-diagnostics-snapshot-20261231
       - fix/xray-preflight-contracts-20261231
       - feat/xray-recovery-observability-20261231
+      - feat/xray-native-activity-contract-20261231
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"
