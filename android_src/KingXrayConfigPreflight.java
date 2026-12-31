@@ -1258,12 +1258,16 @@ public final class KingXrayConfigPreflight {
                 Set<String> seenPins = new java.util.HashSet<>();
                 List<?> pins = (List<?>) pinsValue;
                 for (int item = 0; item < pins.size(); item++) {
-                    String pin = ((String) pins.get(item)).trim();
-                    if (!isValidSha256Pin(pin)) {
+                    Object rawPin = pins.get(item);
+                    if (!(rawPin instanceof String)) {
+                        return prefix + "pinnedPeerCertSha256[" + item + "] must be a string";
+                    }
+                    String identity = sha256PinIdentity(((String) rawPin).trim());
+                    if (identity == null) {
                         return prefix + "pinnedPeerCertSha256[" + item
                                 + "] must be a SHA-256 pin in hexadecimal or base64 form";
                     }
-                    if (!seenPins.add(pin)) {
+                    if (!seenPins.add(identity)) {
                         return prefix + "pinnedPeerCertSha256 contains duplicate value at index " + item;
                     }
                 }
@@ -1273,7 +1277,11 @@ public final class KingXrayConfigPreflight {
                 Set<String> seenAlpn = new java.util.HashSet<>();
                 List<?> protocols = (List<?>) alpnValue;
                 for (int item = 0; item < protocols.size(); item++) {
-                    String protocol = ((String) protocols.get(item)).trim();
+                    Object rawProtocol = protocols.get(item);
+                    if (!(rawProtocol instanceof String)) {
+                        return prefix + "alpn[" + item + "] must be a string";
+                    }
+                    String protocol = ((String) rawProtocol).trim();
                     if (!isValidAlpnToken(protocol)) {
                         return prefix + "alpn[" + item + "] must be a valid ALPN protocol token";
                     }
@@ -1960,16 +1968,29 @@ public final class KingXrayConfigPreflight {
     }
 
     private static boolean isValidSha256Pin(String value) {
-        if (value == null || value.isEmpty()) return false;
-        if (value.matches("(?i)[0-9a-f]{64}")) return true;
-        // SHA-256 in standard or URL-safe Base64, with optional padding.
+        return sha256PinIdentity(value) != null;
+    }
+
+    /** Returns a canonical lowercase hexadecimal identity for a 32-byte SHA-256 pin. */
+    private static String sha256PinIdentity(String value) {
+        if (value == null || value.isEmpty()) return null;
+        if (value.matches("(?i)[0-9a-f]{64}")) return value.toLowerCase(Locale.ROOT);
+        // Accept standard or URL-safe Base64, padded or unpadded, in canonical form.
         String normalized = value.replace('-', '+').replace('_', '/');
-        if (!normalized.matches("[A-Za-z0-9+/]{43}=?")) return false;
+        if (!normalized.matches("[A-Za-z0-9+/]{43}=?")) return null;
         try {
             byte[] decoded = java.util.Base64.getDecoder().decode(normalized);
-            return decoded.length == 32;
+            if (decoded.length != 32) return null;
+            String canonical = java.util.Base64.getEncoder().withoutPadding().encodeToString(decoded);
+            if (!canonical.equals(normalized.replaceAll("=$", ""))) return null;
+            StringBuilder hex = new StringBuilder(64);
+            for (byte octet : decoded) {
+                hex.append(Character.forDigit((octet >>> 4) & 0x0f, 16));
+                hex.append(Character.forDigit(octet & 0x0f, 16));
+            }
+            return hex.toString();
         } catch (IllegalArgumentException invalid) {
-            return false;
+            return null;
         }
     }
 

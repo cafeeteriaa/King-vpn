@@ -925,10 +925,20 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects fractional Reality xver values");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"realitySettings\":{\"maxTimeDiff\":1250.5}}}]}")),
                 "Xray preflight accepts fractional non-negative Reality maxTimeDiff values");
-        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"0123456789abcdef\"]}}}]}")),
-                "Xray preflight accepts populated TLS pinned peer certificate fingerprints");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"]}}}]}")),
+                "Xray preflight accepts a full 32-byte TLS SHA-256 pin");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"]}}}]}")),
+                "Xray preflight accepts canonical unpadded Base64 TLS SHA-256 pins");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE\",\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=\"]}}}]}").isEmpty(),
+                "Xray preflight rejects duplicate TLS pins across padded and unpadded Base64 forms");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB\"]}}}]}").isEmpty(),
+                "Xray preflight rejects non-canonical Base64 pad bits in TLS pins");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[42]}}}]}").isEmpty(),
+                "Xray preflight rejects non-string TLS pins without throwing");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"  \"]}}}]}").isEmpty(),
                 "Xray preflight rejects blank TLS pinned peer certificate fingerprints");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"alpn\":[42]}}}]}").isEmpty(),
+                "Xray preflight rejects non-string ALPN values without throwing");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"request\":{\"headers\":\"not-an-object\"}}}}}]}").isEmpty(),
                 "Xray preflight rejects non-object TCP HTTP request headers");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tcpSettings\":{\"header\":{\"response\":{\"headers\":{\"Host\":7}}}}}}]}").isEmpty(),
