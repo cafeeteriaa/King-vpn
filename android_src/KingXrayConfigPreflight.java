@@ -473,8 +473,13 @@ public final class KingXrayConfigPreflight {
                                 return "Xray routing.balancers[" + i
                                         + "].selector must contain at least one outbound tag";
                             }
+                            Set<String> uniqueSelectorPrefixes = new HashSet<>();
                             for (int selector = 0; selector < selectors.size(); selector++) {
                                 String selectorPrefix = (String) selectors.get(selector);
+                                if (!uniqueSelectorPrefixes.add(selectorPrefix)) {
+                                    return "Xray routing.balancers[" + i + "].selector["
+                                            + selector + "] duplicates another selector";
+                                }
                                 if (selectorPrefix.trim().isEmpty()) {
                                     return "Xray routing.balancers[" + i + "].selector["
                                             + selector + "] must not be empty";
@@ -800,12 +805,17 @@ public final class KingXrayConfigPreflight {
                 }
             } else if ("log".equals(section)) {
                 Map<?, ?> log = (Map<?, ?>) value;
-                for (String field : new String[] {"access", "error", "loglevel"}) {
-                    if (log.containsKey(field)
-                            && (!(log.get(field) instanceof String)
-                                || ((String) log.get(field)).trim().isEmpty())) {
-                        return "Xray log." + field + " must be a non-empty string";
+                // Empty access/error paths are valid Xray settings: they disable the
+                // corresponding file sink. loglevel, unlike paths, must remain non-empty.
+                for (String field : new String[] {"access", "error"}) {
+                    if (log.containsKey(field) && !(log.get(field) instanceof String)) {
+                        return "Xray log." + field + " must be a string";
                     }
+                }
+                if (log.containsKey("loglevel")
+                        && (!(log.get("loglevel") instanceof String)
+                            || ((String) log.get("loglevel")).trim().isEmpty())) {
+                    return "Xray log.loglevel must be a non-empty string";
                 }
                 if (log.containsKey("loglevel")) {
                     Object level = log.get("loglevel");

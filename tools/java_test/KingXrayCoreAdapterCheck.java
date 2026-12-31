@@ -475,6 +475,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects non-boolean DNS log option");
         check("".equals(KingXrayConfigPreflight.validate("{\"log\":{\"access\":\"none\",\"error\":\"\",\"loglevel\":\"warning\",\"dnsLog\":false}}")),
                 "Xray preflight accepts valid logging options");
+        check("".equals(KingXrayConfigPreflight.validate("{\"log\":{\"access\":\"\",\"error\":\"\",\"loglevel\":\"none\"}}")),
+                "Xray preflight accepts empty access and error paths to disable file logging");
+        check(!KingXrayConfigPreflight.validate("{\"log\":{\"loglevel\":\"\"}}").isEmpty(),
+                "Xray preflight continues to reject an empty log level");
         check(!KingXrayConfigPreflight.validate("{\"api\":{\"tag\":null,\"services\":[\"StatsService\"]}}").isEmpty(),
                 "Xray preflight rejects explicitly null API tag");
         check(!KingXrayConfigPreflight.validate("{\"api\":{\"tag\":\"api\",\"services\":[42]}}").isEmpty(),
