@@ -35,6 +35,11 @@ public final class KingXrayEvidenceLedgerCheck {
                 "current evidence should be accepted");
         check(ledger.authorizesTunRelease(first), "fresh STOPPED evidence should authorize matching generation");
         check(ledger.authorizesTunRelease(first, 150L, 50L), "evidence at age limit should remain valid");
+        check(ledger.snapshot().isFresh(150L, 50L), "snapshot should expose bounded freshness");
+        check(ledger.snapshot().isVerifiedStopped(first, 150L, 50L),
+                "fresh matching STOPPED evidence should be classified as verified stopped");
+        check(!ledger.snapshot().isVerifiedRunning(first, 150L, 50L),
+                "STOPPED evidence must not be classified as running");
         check(!ledger.authorizesTunRelease(first, 151L, 50L), "expired evidence must not authorize release");
         check(!ledger.authorizesTunRelease(first, 99L, 50L), "regressing current time must fail closed");
         check(!ledger.authorizesTunRelease(first, 100L, -1L), "negative evidence age limit must fail closed");
@@ -46,6 +51,9 @@ public final class KingXrayEvidenceLedgerCheck {
         check(ledger.record(second, KingXrayEvidenceLedger.State.UNKNOWN, 102L, "query timeout"),
                 "UNKNOWN observation should be retained");
         check(!ledger.authorizesTunRelease(second), "UNKNOWN must never authorize release");
+        check(!ledger.snapshot().isVerifiedStopped(second, 102L, 0L),
+                "UNKNOWN must not be classified as verified stopped");
+        check(ledger.snapshot().belongsTo(second), "snapshot must identify its active generation");
         check(!ledger.record(second, KingXrayEvidenceLedger.State.STOPPED, 99L, "clock regression"),
                 "regressing monotonic timestamp must be rejected");
         check(!ledger.authorizesTunRelease(second), "rejected observation must not replace UNKNOWN");
@@ -62,7 +70,7 @@ public final class KingXrayEvidenceLedgerCheck {
                                   "com.kingvpn.king_vpn.KingXrayEvidenceLedgerCheck"],
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertIn("16 assertions passed", run.stdout)
+            self.assertIn("21 assertions passed", run.stdout)
 
 
 if __name__ == "__main__":

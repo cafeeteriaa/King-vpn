@@ -27,11 +27,31 @@ final class KingXrayEvidenceLedger {
             return generation == expectedGeneration && state == State.STOPPED;
         }
 
+        /** True when this observation belongs to the expected epoch. */
+        boolean belongsTo(long expectedGeneration) {
+            return generation == expectedGeneration;
+        }
+
         /** Requires a monotonic timestamp and a bounded evidence age. */
-        boolean authorizesTunRelease(long expectedGeneration, long nowNanos, long maxAgeNanos) {
+        boolean isFresh(long nowNanos, long maxAgeNanos) {
             if (maxAgeNanos < 0L || nowNanos < observedAtNanos) return false;
             long age = nowNanos - observedAtNanos;
-            return age >= 0L && age <= maxAgeNanos && authorizesTunRelease(expectedGeneration);
+            return age >= 0L && age <= maxAgeNanos;
+        }
+
+        boolean isVerifiedRunning(long expectedGeneration, long nowNanos, long maxAgeNanos) {
+            return belongsTo(expectedGeneration) && state == State.RUNNING
+                    && isFresh(nowNanos, maxAgeNanos);
+        }
+
+        boolean isVerifiedStopped(long expectedGeneration, long nowNanos, long maxAgeNanos) {
+            return belongsTo(expectedGeneration) && state == State.STOPPED
+                    && isFresh(nowNanos, maxAgeNanos);
+        }
+
+        /** Fresh STOPPED evidence for the matching generation is required for TUN release. */
+        boolean authorizesTunRelease(long expectedGeneration, long nowNanos, long maxAgeNanos) {
+            return isVerifiedStopped(expectedGeneration, nowNanos, maxAgeNanos);
         }
     }
 
