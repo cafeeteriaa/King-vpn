@@ -1405,7 +1405,7 @@ public final class KingXrayConfigPreflight {
             }
         }
         for (String field : numberFields) {
-            if (option.containsKey(field) && !(option.get(field) instanceof Number)) {
+            if (option.containsKey(field) && !isJsonNumber(option.get(field))) {
                 return prefix + field + " must be a number";
             }
         }
@@ -1844,18 +1844,24 @@ public final class KingXrayConfigPreflight {
     }
 
     private static BigDecimal decimalValue(Object value) {
+        if (value instanceof KingJsonNumber) {
+            try {
+                return new BigDecimal(((KingJsonNumber) value).lexeme);
+            } catch (NumberFormatException invalidNumber) {
+                return null;
+            }
+        }
         if (!(value instanceof Number)) return null;
         try {
-            return value instanceof KingJsonNumber
-                    ? new BigDecimal(((KingJsonNumber) value).lexeme)
-                    : new BigDecimal(value.toString());
+            return new BigDecimal(value.toString());
         } catch (NumberFormatException invalidNumber) {
             return null;
         }
     }
 
     private static boolean isJsonNumber(Object value) {
-        return value instanceof Number && Double.isFinite(((Number) value).doubleValue());
+        BigDecimal numeric = decimalValue(value);
+        return numeric != null && Double.isFinite(numeric.doubleValue());
     }
 
     private static boolean hasWhitespaceOrControl(String value) {
