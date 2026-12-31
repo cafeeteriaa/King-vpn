@@ -102,6 +102,14 @@ public final class KingRunBoundVerifyCheck {
             check(rejected, "ambiguous run identifier is rejected");
         }
 
+        boolean oversizedRejected = false;
+        try {
+            o.verify(id, "xray", "R".repeat(129), NOW, null, null);
+        } catch (IllegalArgumentException expected) {
+            oversizedRejected = true;
+        }
+        check(oversizedRejected, "oversized run identifier is rejected");
+
         // 5. The legacy path is unchanged: a stored VERIFIED state is still returned as VERIFIED.
         check(o.verify(id, "xray", NOW, null, null).status == KingResourceVerifier.Status.VERIFIED,
                 "legacy verify still reuses a fresh stored verdict");
