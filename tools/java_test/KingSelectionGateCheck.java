@@ -230,6 +230,26 @@ public final class KingSelectionGateCheck {
         }
         check(rejectedRunId, "run-bound selection requires a non-empty run id");
 
+        // 13. The selection owner is the single write/read boundary for run-scoped evidence.
+        KingSelectionOwner owner = new KingSelectionOwner(new KingResourceRegistry(),
+                new KingEvidenceRepository(), true);
+        KingTransportMeasurement ownerMeasurement = new KingTransportMeasurement(
+                uri("owner"), "xray", "owner-run", NOW + 30,
+                KingTransportMeasurement.Failure.NONE, 18.0, 1_048_576L, 1_000_000_000L, 3, 0,
+                true, true, true, true, Boolean.TRUE, Boolean.TRUE);
+        owner.recordMeasurement(ownerMeasurement);
+        List<KingTransportMeasurement> ownerSnapshot =
+                owner.evidenceForRun(uri("owner"), "xray", "owner-run", NOW + 30);
+        check(ownerSnapshot.size() == 1 && ownerSnapshot.get(0) == ownerMeasurement,
+                "selection owner records and exposes current-run evidence");
+        boolean immutableOwnerSnapshot = false;
+        try {
+            ownerSnapshot.clear();
+        } catch (UnsupportedOperationException expected) {
+            immutableOwnerSnapshot = true;
+        }
+        check(immutableOwnerSnapshot, "selection owner evidence snapshots are immutable");
+
         System.out.println("OK KingSelectionGateCheck " + checks + " checks");
     }
 
