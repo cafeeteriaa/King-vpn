@@ -588,3 +588,11 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Flatten lifecycle start-admission, native-verification and attempt-ID exhaustion fields into the immutable adapter runtime snapshot.
 - Add JVM regression assertions that compare flattened values against the authoritative nested lifecycle snapshot.
 - Values are sourced from the single captured lifecycle snapshot; no duplicate state reads or lifecycle behavior changes.
+
+
+## Session 081 — Add coherent native-work activity indicators (2026-12-31)
+
+- Capture pending native-operation count once in each Xray runtime diagnostic snapshot.
+- Publish derived `nativeWorkPending` and `nativeOperationsInFlight` fields alongside the exact captured pending count.
+- Extend the initial-state JVM contract to verify zero pending work and zero in-flight operations.
+- Diagnostic-only addition; worker admission, cancellation, deadlines and TUN ownership are unchanged.

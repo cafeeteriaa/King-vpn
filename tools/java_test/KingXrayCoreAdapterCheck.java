@@ -547,8 +547,10 @@ public final class KingXrayCoreAdapterCheck {
                         && "IDLE".equals(initialRuntime.get("lifecycleState"))
                         && ((Long) initialRuntime.get("lifecycleStateRevision")) == 0L
                         && Boolean.FALSE.equals(initialRuntime.get("listenerBound"))
-                        && ((Integer) initialRuntime.get("pendingNativeOps")) == 0,
-                "runtime snapshot reports truthful initial Xray ownership and lifecycle");
+                        && ((Integer) initialRuntime.get("pendingNativeOps")) == 0
+                        && Boolean.FALSE.equals(initialRuntime.get("nativeWorkPending"))
+                        && ((Integer) initialRuntime.get("nativeOperationsInFlight")) == 0,
+                "runtime snapshot reports truthful initial Xray ownership, lifecycle and native work");
         boolean runtimeSnapshotImmutable = false;
         try { initialRuntime.put("lifecycleState", "RUNNING"); }
         catch (UnsupportedOperationException expected) { runtimeSnapshotImmutable = true; }

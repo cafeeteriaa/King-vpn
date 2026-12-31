@@ -273,7 +273,12 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("lifecycle", lifecycleSnapshot);
         out.put("listenerBound", listenerBound);
         out.put("nativeControllerInitialized", nativeControllerInitialized);
-        out.put("pendingNativeOps", pendingNativeOps());
+        int capturedPendingNativeOps = pendingNativeOps();
+        int capturedNativeOperationsInFlight = (startInFlight ? 1 : 0)
+                + (stopInFlight ? 1 : 0) + (queryInFlight ? 1 : 0);
+        out.put("pendingNativeOps", capturedPendingNativeOps);
+        out.put("nativeWorkPending", capturedPendingNativeOps > 0);
+        out.put("nativeOperationsInFlight", capturedNativeOperationsInFlight);
         out.put("nativeStartInFlight", startInFlight);
         out.put("nativeStopInFlight", stopInFlight);
         out.put("nativeQueryInFlight", queryInFlight);
