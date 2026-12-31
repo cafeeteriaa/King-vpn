@@ -130,6 +130,44 @@ class KingTransportCompatibilityPipeline {
     }
   }
 
+  /// Validates Xray socket options without discarding unknown extension keys.
+  /// These options tune the existing outbound dialer; they do not claim that a
+  /// route is reachable or that a network filter has been bypassed.
+  static bool _validSockopt(Map sockopt) {
+    const boolFields = {
+      'tcpFastOpen', 'tcpNoDelay', 'tcpKeepAlive', 'tcpMptcp',
+      'acceptProxyProtocol', 'v6only',
+    };
+    for (final key in boolFields) {
+      if (sockopt[key] != null && sockopt[key] is! bool) return false;
+    }
+    const integerFields = {
+      'mark', 'tcpKeepAliveInterval', 'tcpKeepAliveIdle',
+      'tcpKeepAliveCount', 'tcpUserTimeout',
+    };
+    for (final key in integerFields) {
+      final value = sockopt[key];
+      if (value != null && (value is! int || value < 0 || value > 0x7fffffff)) {
+        return false;
+      }
+    }
+    for (final key in const ['interface', 'dialerProxy', 'domainStrategy', 'tproxy']) {
+      final value = sockopt[key];
+      if (value != null && (value is! String || value.length > 256 ||
+          value.runes.any((r) => r < 32 || r == 127))) return false;
+    }
+    final happyEyeballs = sockopt['happyEyeballs'];
+    if (happyEyeballs != null) {
+      if (happyEyeballs is! Map) return false;
+      for (final key in const ['tryDelayMs', 'prioritizeIPv6', 'interleave']) {
+        final value = happyEyeballs[key];
+        if (value != null && value is! int && value is! bool) return false;
+        if (value is int && (value < 0 || value > 60000)) return false;
+      }
+    }
+    return true;
+  }
+
   static bool _validReality(Map reality) {
     final serverName = reality['serverName'];
     if (serverName != null && (serverName is! String || !_validTlsHost(serverName))) return false;
@@ -319,7 +357,7 @@ class KingTransportCompatibilityPipeline {
 
     // This compatibility bridge has an explicit, narrow contract. Never
     // return APPLIED while silently ignoring a requested top-level capability.
-    const supportedProfileKeys = {'transport', 'tls', 'reality', 'dns', 'routing'};
+    const supportedProfileKeys = {'transport', 'tls', 'reality', 'sockopt', 'dns', 'routing'};
     final unsupportedKeys = profile.keys
         .where((key) => key is! String || !supportedProfileKeys.contains(key))
         .map((key) => key.toString())
@@ -427,6 +465,22 @@ class KingTransportCompatibilityPipeline {
       stream['realitySettings'] = mergedReality;
     }
     stages['tls_trust'] = applied;
+
+    final sockoptPatch = safeProfile['sockopt'];
+    if (sockoptPatch != null) {
+      if (sockoptPatch is! Map || !_validSockopt(sockoptPatch)) {
+        return fail('transport', invalid, 'Socket options failed strict type or range validation');
+      }
+      final currentSockopt = stream['sockopt'] is Map
+          ? stream['sockopt'] as Map
+          : <String, dynamic>{};
+      final mergedSockopt = _deepMerge(currentSockopt, sockoptPatch);
+      if (!_validSockopt(mergedSockopt)) {
+        return fail('transport', invalid, 'Merged socket options are invalid');
+      }
+      stream['sockopt'] = mergedSockopt;
+    }
+    stages['transport'] = applied;
 
     final dns = safeProfile['dns'];
     if (dns != null) {
