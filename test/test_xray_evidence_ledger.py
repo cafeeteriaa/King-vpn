@@ -62,7 +62,7 @@ public final class KingXrayEvidenceLedgerCheck {
                                   "com.kingvpn.king_vpn.KingXrayEvidenceLedgerCheck"],
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertIn("14 assertions passed", run.stdout)
+            self.assertIn("16 assertions passed", run.stdout)
 
 
 if __name__ == "__main__":
