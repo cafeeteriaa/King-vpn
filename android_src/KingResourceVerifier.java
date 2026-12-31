@@ -69,8 +69,13 @@ public final class KingResourceVerifier {
         return verifyInternal(resourceId, core, runId, nowMs, cancel, budget);
     }
 
-    private Outcome verifyInternal(String resourceId, String core, String runId, long nowMs, Cancellation cancel,
-                                   KingStageBudget budget) {
+    /**
+     * Serializes verification transactions for this owner. Registry operations are individually synchronized,
+     * but a verification spans state invalidation, evidence reads and final promotion; without this boundary,
+     * two concurrent runs could interleave those steps and let one run's state transition affect the other.
+     */
+    private synchronized Outcome verifyInternal(String resourceId, String core, String runId, long nowMs,
+                                                Cancellation cancel, KingStageBudget budget) {
         List<String> reasons = new ArrayList<>();
         KingResourceRegistry.View view = registry.view(resourceId);
         if (view == null) return out(Status.NOT_FOUND, resourceId, 0, 0, reasons);
