@@ -62,6 +62,14 @@ class VerificationPathStaticGuards(unittest.TestCase):
         self.assertEqual(offenders, [])
         self.assertIn("this.verifier = new KingResourceVerifier(registry, evidence);", read("KingSelectionOwner.java"))
 
+    def test_verification_transaction_is_serialized(self):
+        code = without_comments(read("KingResourceVerifier.java"))
+        self.assertRegex(
+            code,
+            r"private\\s+synchronized\\s+Outcome\\s+verifyInternal\\s*\\(",
+            "state invalidation, evidence reads and promotion must be one serialized verifier transaction",
+        )
+
     def test_verifier_has_no_thread_or_timer(self):
         code = without_comments(read("KingResourceVerifier.java"))
         for token in ("Thread", "Executor", "Timer", "Handler", "schedule"):
