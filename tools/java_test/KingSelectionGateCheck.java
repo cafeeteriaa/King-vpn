@@ -231,6 +231,15 @@ public final class KingSelectionGateCheck {
             rejectedNullCandidate = true;
         }
         check(rejectedNullCandidate, "atomic evidence snapshot rejects null candidates");
+        boolean rejectedBlankCandidateKey = false;
+        try {
+            ev.snapshotForRun(java.util.Arrays.asList(
+                    KingFailoverPlanner.Candidate.create("blank", "blank", "   ", "443", "xray")),
+                    "current-run", NOW + 20);
+        } catch (IllegalArgumentException expected) {
+            rejectedBlankCandidateKey = true;
+        }
+        check(rejectedBlankCandidateKey, "atomic evidence snapshot rejects blank candidate config keys");
         List<KingTransportMeasurement> absentRun =
                 ev.windowForRun(uri("v1"), "xray", "not-recorded", NOW + 20);
         check(absentRun.isEmpty(), "unknown run returns an empty scoped snapshot");
