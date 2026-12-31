@@ -71,7 +71,9 @@ final class KingTunReleaseRetry {
         long deadlineAtMs = state == State.IDLE ? 0L
                 : KingDeadlineMath.addSaturated(startedAtMs, windowMs);
         out.put("deadlineAtMs", deadlineAtMs);
-        long observedNowMs = Math.max(0L, nowMs);
+        // Diagnostic reads must obey the same monotonic-time rule as retry decisions.
+        // A stale caller timestamp may not make the remaining window or next delay grow.
+        long observedNowMs = Math.max(lastObservedAtMs, Math.max(0L, nowMs));
         out.put("remainingWindowMs", state == State.PENDING
                 ? KingDeadlineMath.nonNegativeDifference(deadlineAtMs, observedNowMs) : 0L);
         out.put("nextDelayMs", state == State.PENDING
