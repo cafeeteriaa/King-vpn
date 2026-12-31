@@ -1,5 +1,6 @@
 package com.kingvpn.king_vpn;
 
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -147,6 +148,21 @@ public final class KingStageBudget {
     public synchronized int refusals(Stage stage) {
         requireStage(stage);
         return refused.get(stage);
+    }
+
+    /** Immutable point-in-time view of current usage, safe to publish to diagnostics consumers. */
+    public synchronized Map<Stage, Integer> usageSnapshot() {
+        return Collections.unmodifiableMap(new EnumMap<>(used));
+    }
+
+    /** Immutable point-in-time view of configured limits. */
+    public synchronized Map<Stage, Integer> limitSnapshot() {
+        return Collections.unmodifiableMap(new EnumMap<>(limits));
+    }
+
+    /** Immutable point-in-time view of refusal telemetry. */
+    public synchronized Map<Stage, Integer> refusalSnapshot() {
+        return Collections.unmodifiableMap(new EnumMap<>(refused));
     }
 
     /** Clears usage for a new run; limits and refusal counts are kept as observed history. */
