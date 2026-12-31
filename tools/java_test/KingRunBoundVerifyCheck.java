@@ -91,6 +91,17 @@ public final class KingRunBoundVerifyCheck {
         }
         check(threw, "empty runId is rejected");
 
+        // Whitespace and control characters make run identifiers ambiguous in logs and evidence boundaries.
+        for (String invalidRunId : new String[] {" ", "\\t", " R1", "R1 ", "R1\\n"}) {
+            boolean rejected = false;
+            try {
+                o.verify(id, "xray", invalidRunId, NOW, null, null);
+            } catch (IllegalArgumentException expected) {
+                rejected = true;
+            }
+            check(rejected, "ambiguous run identifier is rejected");
+        }
+
         // 5. The legacy path is unchanged: a stored VERIFIED state is still returned as VERIFIED.
         check(o.verify(id, "xray", NOW, null, null).status == KingResourceVerifier.Status.VERIFIED,
                 "legacy verify still reuses a fresh stored verdict");
