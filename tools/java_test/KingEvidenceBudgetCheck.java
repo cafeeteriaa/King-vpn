@@ -145,6 +145,17 @@ public final class KingEvidenceBudgetCheck {
         check(transactional.refusals(KingStageBudget.Stage.SCAN) == 1,
                 "each exhausted stage records one atomic reservation refusal");
         transactional.refundAll(reservation);
+        check(transactional.usageSnapshot().get(KingStageBudget.Stage.SCAN) == 0
+                        && transactional.limitSnapshot().get(KingStageBudget.Stage.SCAN) == 2
+                        && transactional.refusalSnapshot().get(KingStageBudget.Stage.SCAN) == 1,
+                "immutable diagnostic snapshots expose usage, limits, and refusal history");
+        boolean snapshotImmutable = false;
+        try {
+            transactional.usageSnapshot().put(KingStageBudget.Stage.SCAN, 99);
+        } catch (UnsupportedOperationException expected) {
+            snapshotImmutable = true;
+        }
+        check(snapshotImmutable, "diagnostic snapshots cannot mutate live accounting");
         check(transactional.used(KingStageBudget.Stage.SCAN) == 0
                         && transactional.used(KingStageBudget.Stage.EVIDENCE) == 0,
                 "multi-stage refund rolls back all reserved stages");
