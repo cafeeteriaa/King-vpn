@@ -1078,6 +1078,14 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts populated WireGuard peer configuration");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"192.0.2.10:51820\",\"allowedIPs\":[\"192.0.2.0/24\"]}]}}]}")),
                 "Xray preflight accepts IPv4 WireGuard endpoints and CIDR ranges");
+        check(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"edge.example:443\",\"allowedIPs\":[\"0.0.0.0/0\",\"255.255.255.255/32\",\"::/0\",\"ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128\"]}]}}]}").isEmpty(),
+                "WireGuard allowedIPs accepts IPv4 and IPv6 prefix boundaries");
+        check(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"edge.example:443\",\"allowedIPs\":[\"::ffff:192.0.2.1/128\"]}]}}]}").isEmpty(),
+                "WireGuard allowedIPs accepts IPv4-mapped IPv6 CIDR");
+        check(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"edge.example:443\",\"allowedIPs\":[\"2001:db8:0:1:2:3:4:5/128\"]}]}}]}").isEmpty(),
+                "WireGuard allowedIPs accepts an uncompressed eight-group IPv6 CIDR");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"edge.example:443\",\"allowedIPs\":[\"2001:db8::1/129\"]}]}}]}").isEmpty(),
+                "WireGuard allowedIPs rejects IPv6 prefixes above 128");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"256.1.2.3:51820\",\"allowedIPs\":[\"256.1.2.0/24\"]}]}}]}").isEmpty(),
                 "Xray preflight rejects out-of-range IPv4 WireGuard endpoints and CIDR ranges");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"trojan\",\"settings\":{\"servers\":[{\"address\":\"vpn.example\",\"port\":443,\"password\":\"  \"}]}}]}").isEmpty(),

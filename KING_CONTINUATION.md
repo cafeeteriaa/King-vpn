@@ -1,3 +1,10 @@
+## Session 093 — Expand Xray WireGuard CIDR boundary coverage
+
+- Branch: `feat/xray-routing-source-cidr-tests-20261231`; parent HEAD: `4cdf2416d6e13092b4a0c13dd9fee0bb2e88e33b`.
+- Add JVM regression cases for IPv4 /0 and /32, IPv6 /0 and /128, IPv4-mapped IPv6, uncompressed IPv6, and an invalid IPv6 /129 prefix.
+- Preserve the existing endpoint and allowed-IP validation behavior; this change adds executable boundary coverage only.
+- No existing protocol, routing, native lifecycle, TUN ownership, or scanner capability is removed or disabled.
+
 ## Session 092 — Repair Xray preflight JVM regression assertions
 
 - Branch: `feat/xray-routing-source-cidr-tests-20261231`; parent HEAD: `22fff2794c8a47867737f689fb01f2c83565f9ed`.
