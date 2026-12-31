@@ -85,6 +85,7 @@ class VerificationPathStaticGuards(unittest.TestCase):
     def test_new_run_invalidates_historical_verified_state_before_measurement(self):
         registry = without_comments(read("KingResourceRegistry.java"))
         verifier = without_comments(read("KingResourceVerifier.java"))
+        capability = without_comments(read("KingCapabilityState.java"))
         self.assertIn("beginRunVerification(String id, String runId)", registry)
         self.assertIn('e.cap.markDegraded("run-bound verification required: " + runId)', registry)
         self.assertIn("registry.beginRunVerification(resourceId, runId)", verifier)
