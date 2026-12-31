@@ -137,6 +137,10 @@ public final class KingTunReleaseRetryCheck {
         }
         check(outcome == Action.BLOCKED, "window ends in BLOCKED");
         check(w.state() == State.BLOCKED, "state BLOCKED");
+        check(Boolean.TRUE.equals(w.snapshot(t).get("windowExpired")),
+                "blocked retry retains evidence that its hard window expired");
+        check(Boolean.FALSE.equals(w.snapshot(t).get("nextAttemptDue")),
+                "blocked retry does not advertise a runnable attempt");
         check(t >= window, "blocked at or after the window (t=" + t + ")");
         check(t <= window, "blocked exactly at the window, not later (t=" + t + ")");
         check(w.attempts() > 0, "native attempts were made before blocking");
