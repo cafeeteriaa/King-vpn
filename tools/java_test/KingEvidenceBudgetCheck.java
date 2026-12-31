@@ -112,6 +112,18 @@ public final class KingEvidenceBudgetCheck {
         check(!afterReplacement.fromCache,
                 "same-count evidence replacement invalidates cached selection");
 
+        // Invalid stage queries fail with the same documented argument error as charge/refund.
+        boolean nullRemainingRejected = false;
+        boolean nullLimitRejected = false;
+        boolean nullUsedRejected = false;
+        boolean nullRefusalsRejected = false;
+        try { shared.remaining(null); } catch (IllegalArgumentException expected) { nullRemainingRejected = true; }
+        try { shared.limit(null); } catch (IllegalArgumentException expected) { nullLimitRejected = true; }
+        try { shared.used(null); } catch (IllegalArgumentException expected) { nullUsedRejected = true; }
+        try { shared.refusals(null); } catch (IllegalArgumentException expected) { nullRefusalsRejected = true; }
+        check(nullRemainingRejected && nullLimitRejected && nullUsedRejected && nullRefusalsRejected,
+                "all stage budget queries reject null stages consistently");
+
         // Concurrent callers share one budget: no stage can be overspent or lose refusal accounting.
         final KingStageBudget shared = new KingStageBudget(100, 100, 100, 100);
         final AtomicInteger accepted = new AtomicInteger();
