@@ -141,7 +141,8 @@ public final class KingSelectionPipeline {
     /**
      * Same as run, with a per-stage work budget. A refused SCAN or CANDIDATE charge stops the run with
      * BUDGET_EXHAUSTED, which is never cached. A cached result consumes no budget. A null budget means no budget,
-     * exactly the legacy behaviour. The budget is not thread-safe, so it must not be shared across runs.
+     * exactly the legacy behaviour. KingStageBudget serializes accounting, so a shared budget remains safe when
+     * independent pipeline instances execute concurrently.
      */
     public synchronized Result run(String core, int batchSize, long nowMs, Cancellation cancel,
                                    KingStageBudget budget) {
