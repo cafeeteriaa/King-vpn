@@ -481,3 +481,12 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Add JVM assertions for IDLE/STARTING/RUNNING/STOPPED diagnostic semantics, revision progression, and immutable stable snapshots.
 - Wire the branch and lifecycle contract sources into the existing Android, Xray native, and Xray plugin regression workflows; no workflow is cancelled.
 - Device and live-network behavior remain outside source-level verification.
+
+
+## Session 069 — Align Xray protocol regression fixtures with required credentials and pin encoding (2026-12-31)
+
+- Branch: `fix/xray-json-number-contract-20261231`; parent HEAD: `bd195d8ee8fdb2756b35a87fb02c017248d98a93`.
+- Correct the TLS peer-pin fixture to use a valid SHA-256 hexadecimal pin; the production validator continues to reject malformed pins.
+- Correct the VMess vnext acceptance fixture to include the required non-empty users array and a valid user ID; production endpoint/user validation remains strict.
+- Preserve all runtime, protocol, routing, and transport capabilities; no production validation was relaxed.
+- Re-run existing source, JVM, native and plugin regression workflows on the new exact head.

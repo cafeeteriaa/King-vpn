@@ -245,7 +245,7 @@ public final class KingXrayPolicyCheck {
 
         // Endpoint identity is required for server-based outbound protocols and WireGuard peers.
         check(KingXrayConfigPreflight.validate(
-                "{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443}]}}]}").isEmpty(),
+                "{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-4000-8000-000000000001\"}]}]}}]}").isEmpty(),
                 "VMess vnext with address is accepted");
         check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{}]}}]}").contains(

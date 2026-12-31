@@ -161,7 +161,7 @@ public final class KingXrayCoreAdapterCheck {
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"network\":\"xhttp\",\"xhttpSettings\":{\"noSSEHeader\":\"true\"}}}]}").isEmpty(),
                 "Xray preflight rejects malformed XHTTP option types");
 
-        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"alpn\":[\"h2\",\"http/1.1\"],\"pinnedPeerCertSha256\":[\"abc\"],\"disableSystemRoot\":true,\"echForceQuery\":false,\"echConfigList\":\"encoded\"}}}]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"alpn\":[\"h2\",\"http/1.1\"],\"pinnedPeerCertSha256\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"disableSystemRoot\":true,\"echForceQuery\":false,\"echConfigList\":\"encoded\"}}}]}")),
                 "Xray preflight accepts extended TLS certificate pinning and ECH option types");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"disableSystemRoot\":\"true\"}}}]}").isEmpty(),
                 "Xray preflight rejects malformed TLS system-root option type");
