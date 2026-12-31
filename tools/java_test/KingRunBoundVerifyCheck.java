@@ -92,7 +92,7 @@ public final class KingRunBoundVerifyCheck {
         check(threw, "empty runId is rejected");
 
         // Whitespace and control characters make run identifiers ambiguous in logs and evidence boundaries.
-        for (String invalidRunId : new String[] {" ", "\t", " R1", "R1 ", "R1\n"}) {
+        for (String invalidRunId : new String[] {" ", "\t", " R1", "R1 ", "R1\n", "R\u00a0 1"}) {
             boolean rejected = false;
             try {
                 o.verify(id, "xray", invalidRunId, NOW, null, null);
