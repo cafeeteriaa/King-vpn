@@ -26,6 +26,13 @@ final class KingXrayEvidenceLedger {
         boolean authorizesTunRelease(long expectedGeneration) {
             return generation == expectedGeneration && state == State.STOPPED;
         }
+
+        /** Requires a monotonic timestamp and a bounded evidence age. */
+        boolean authorizesTunRelease(long expectedGeneration, long nowNanos, long maxAgeNanos) {
+            if (maxAgeNanos < 0L || nowNanos < observedAtNanos) return false;
+            long age = nowNanos - observedAtNanos;
+            return age >= 0L && age <= maxAgeNanos && authorizesTunRelease(expectedGeneration);
+        }
     }
 
     private long generation;
@@ -63,6 +70,11 @@ final class KingXrayEvidenceLedger {
 
     synchronized boolean authorizesTunRelease(long expectedGeneration) {
         return latest.authorizesTunRelease(expectedGeneration);
+    }
+
+    synchronized boolean authorizesTunRelease(long expectedGeneration,
+                                              long nowNanos, long maxAgeNanos) {
+        return latest.authorizesTunRelease(expectedGeneration, nowNanos, maxAgeNanos);
     }
 
     synchronized long generation() { return generation; }

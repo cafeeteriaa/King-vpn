@@ -34,6 +34,10 @@ public final class KingXrayEvidenceLedgerCheck {
         check(ledger.record(first, KingXrayEvidenceLedger.State.STOPPED, 100L, "confirmed"),
                 "current evidence should be accepted");
         check(ledger.authorizesTunRelease(first), "fresh STOPPED evidence should authorize matching generation");
+        check(ledger.authorizesTunRelease(first, 150L, 50L), "evidence at age limit should remain valid");
+        check(!ledger.authorizesTunRelease(first, 151L, 50L), "expired evidence must not authorize release");
+        check(!ledger.authorizesTunRelease(first, 99L, 50L), "regressing current time must fail closed");
+        check(!ledger.authorizesTunRelease(first, 100L, -1L), "negative evidence age limit must fail closed");
         long second = ledger.beginGeneration();
         check(!ledger.authorizesTunRelease(second), "new generation must invalidate old STOPPED evidence");
         check(!ledger.record(first, KingXrayEvidenceLedger.State.STOPPED, 101L, "stale"),
@@ -58,7 +62,7 @@ public final class KingXrayEvidenceLedgerCheck {
                                   "com.kingvpn.king_vpn.KingXrayEvidenceLedgerCheck"],
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertIn("10 assertions passed", run.stdout)
+            self.assertIn("14 assertions passed", run.stdout)
 
 
 if __name__ == "__main__":
