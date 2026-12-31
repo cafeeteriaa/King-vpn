@@ -83,6 +83,28 @@ public final class KingEvidenceRepository {
         return out;
     }
 
+    /**
+     * Fresh measurements for one pair and one execution run, oldest first.
+     * The returned snapshot is detached from the repository queue and cannot mutate stored history.
+     */
+    public synchronized List<KingTransportMeasurement> windowForRun(
+            String configKey, String coreId, String runId, long nowMs) {
+        if (configKey == null || configKey.isEmpty() || coreId == null || coreId.trim().isEmpty()
+                || runId == null || runId.isEmpty()) {
+            throw new IllegalArgumentException("config, core and runId are required");
+        }
+        List<KingTransportMeasurement> out = new ArrayList<>();
+        ArrayDeque<KingTransportMeasurement> queue = runs.get(keyOf(configKey, coreId));
+        if (queue == null) return out;
+        for (KingTransportMeasurement measurement : queue) {
+            if (runId.equals(measurement.runId)
+                    && KingEvidencePolicy.isFresh(measurement.observedAtMs, nowMs)) {
+                out.add(measurement);
+            }
+        }
+        return out;
+    }
+
     public synchronized int keyCount() {
         return runs.size();
     }
