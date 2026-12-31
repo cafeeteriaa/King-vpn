@@ -149,9 +149,9 @@ public final class KingEvidenceEvaluator {
         Map<String, KingCapabilityRanking.Entry> out = new HashMap<>();
         for (KingFailoverPlanner.Candidate candidate : candidates) {
             List<KingTransportMeasurement> window =
-                    repo.window(candidate.config, candidate.coreId, nowMs);
-            Result result = evaluateBound(candidate.config, candidate.coreId, runId, window);
+                    repo.windowForRun(candidate.config, candidate.coreId, runId, nowMs);
             if (!window.isEmpty()) {
+                Result result = evaluate(candidate.config, candidate.coreId, window);
                 out.put(KingFailoverSelection.keyOf(candidate),
                         new KingCapabilityRanking.Entry(result.sample, result.state));
             }
