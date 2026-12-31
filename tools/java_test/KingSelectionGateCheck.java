@@ -229,6 +229,20 @@ public final class KingSelectionGateCheck {
             rejectedRunId = true;
         }
         check(rejectedRunId, "run-bound selection requires a non-empty run id");
+        boolean rejectedBlankRunId = false;
+        try {
+            boundGate.chooseRunBound("xray", 411, NOW + 20, null, legacyOrder, null, "   ");
+        } catch (IllegalArgumentException expected) {
+            rejectedBlankRunId = true;
+        }
+        check(rejectedBlankRunId, "run-bound selection rejects whitespace-only run ids");
+        boolean rejectedBlankRepositoryRunId = false;
+        try {
+            ev.windowForRun(uri("v1"), "xray", "   ", NOW + 20);
+        } catch (IllegalArgumentException expected) {
+            rejectedBlankRepositoryRunId = true;
+        }
+        check(rejectedBlankRepositoryRunId, "repository run snapshots reject whitespace-only run ids");
 
         // 13. The selection owner is the single write/read boundary for run-scoped evidence.
         KingSelectionOwner owner = new KingSelectionOwner(new KingResourceRegistry(),
