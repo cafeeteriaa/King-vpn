@@ -52,6 +52,11 @@ public final class KingCoreLifecycleCheck {
         expect(!lc.startFailed(a2, true, "late"), "late failure after cancel ignored");
         expect(lc.state() == KingCoreLifecycle.State.STOPPING, "still stopping");
         expect(lc.stopConfirmed(), "stop confirmed after cancel");
+        java.util.Map<String, Object> staleStats = lc.diagnosticsSnapshot();
+        expect(((Number) staleStats.get("staleStartResults")).longValue() == 3L,
+                "stale start success and failure callbacks are counted");
+        expect(((Number) staleStats.get("rejectedStartRequests")).longValue() == 1L,
+                "busy start request is counted without changing state");
 
         // Timeout while stopping: TUN retained, restart refused until verified.
         expect(lc.beginStart(), "start after stop");
@@ -63,6 +68,11 @@ public final class KingCoreLifecycleCheck {
         expect(!lc.canReleaseTun(), "TUN retained when uncertain");
         expect(!lc.beginStart(), "restart refused while uncertain");
         expect(!lc.confirmNativeStopped(true), "uncertain stays uncertain while native still runs");
+        java.util.Map<String, Object> uncertainStats = lc.diagnosticsSnapshot();
+        expect(((Number) uncertainStats.get("rejectedStartRequests")).longValue() == 2L,
+                "start attempts while uncertain are counted");
+        expect(((Number) uncertainStats.get("nativeStillRunningConfirmations")).longValue() == 1L,
+                "native-still-running recovery evidence is counted");
         expect(lc.state() == KingCoreLifecycle.State.UNCERTAIN, "state preserved while native runs");
         expect(!lc.canReleaseTun(), "TUN retained while native still runs");
         expect(lc.confirmNativeStopped(false), "recovery after native evidence shows stopped");
@@ -89,6 +99,8 @@ public final class KingCoreLifecycleCheck {
         expect(!fresh.stopConfirmed(), "confirm on idle is a no-op");
         expect(!fresh.confirmNativeStopped(false), "recover on idle is a no-op");
         expect(!fresh.confirmNativeStopped(true), "recover on idle ignores evidence");
+        expect(((Number) fresh.diagnosticsSnapshot().get("rejectedStopRequests")).longValue() == 1L,
+                "stop request against idle is counted");
         expect(fresh.beginStart(), "fresh start");
         expect(!fresh.stopTimedOut("x"), "timeout while starting is not a stop timeout");
         expect(!fresh.startSucceeded(999L), "unknown attempt ignored");
