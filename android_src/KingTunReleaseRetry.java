@@ -79,7 +79,7 @@ final class KingTunReleaseRetry {
         out.put("nextDelayMs", state == State.PENDING
                 ? delayUntilNextMs(observedNowMs) : 0L);
         out.put("nextAttemptDue", state == State.PENDING && observedNowMs >= nextAtMs);
-        out.put("windowExpired", state == State.PENDING && observedNowMs >= deadlineAtMs);
+        out.put("windowExpired", state != State.IDLE && observedNowMs >= deadlineAtMs);
         out.put("lastReason", lastReason);
         out.put("lastAction", lastAction.name());
         return java.util.Collections.unmodifiableMap(out);
