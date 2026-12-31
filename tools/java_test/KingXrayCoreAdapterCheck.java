@@ -20,6 +20,21 @@ public final class KingXrayCoreAdapterCheck {
     }
 
     public static void main(String[] args) {
+        check(KingXrayCoreAdapter.saturatedNonNegativeAdd(0L, 0L) == 0L,
+                "native duration aggregation preserves zero");
+        check(KingXrayCoreAdapter.saturatedNonNegativeAdd(12L, 30L) == 42L,
+                "native duration aggregation adds ordinary samples");
+        check(KingXrayCoreAdapter.saturatedNonNegativeAdd(Long.MAX_VALUE - 4L, 9L)
+                        == Long.MAX_VALUE,
+                "native duration aggregation saturates instead of overflowing");
+        boolean negativeDurationRejected = false;
+        try {
+            KingXrayCoreAdapter.saturatedNonNegativeAdd(1L, -1L);
+        } catch (IllegalArgumentException expected) {
+            negativeDurationRejected = true;
+        }
+        check(negativeDurationRejected,
+                "native duration aggregation rejects invalid negative samples");
         check("IDLE".equals(KingXrayCoreAdapter.nativeActivity(false, false, false)),
                 "native activity label reports idle with no in-flight operation");
         check("START".equals(KingXrayCoreAdapter.nativeActivity(true, false, false)),

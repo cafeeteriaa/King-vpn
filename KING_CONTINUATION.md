@@ -610,3 +610,10 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Extract the native activity classification into a pure helper over the snapshot's captured in-flight flags.
 - Add JVM assertions for IDLE, START, STOP, QUERY and MULTIPLE combinations.
 - The adapter snapshot continues to use the same flags captured under the existing publication locks; no scheduling or admission behavior changes.
+
+
+## Session 084 — Harden Xray native duration aggregation
+
+- Extract the native-call duration accumulator arithmetic into a pure non-negative saturating-add helper.
+- Keep the existing aggregate behavior while making overflow and invalid negative inputs explicit and regression-testable.
+- Add JVM assertions for zero, ordinary addition, overflow saturation and negative-value rejection.

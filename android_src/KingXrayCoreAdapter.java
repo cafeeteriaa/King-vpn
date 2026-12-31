@@ -227,6 +227,14 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         return "QUERY";
     }
 
+    /** Adds non-negative duration samples without allowing aggregate overflow. */
+    static long saturatedNonNegativeAdd(long current, long increment) {
+        if (current < 0L || increment < 0L) {
+            throw new IllegalArgumentException("duration values must be non-negative");
+        }
+        return Long.MAX_VALUE - current < increment ? Long.MAX_VALUE : current + increment;
+    }
+
     private static void incrementSaturated(java.util.concurrent.atomic.AtomicLong counter) {
         counter.updateAndGet(value -> value == Long.MAX_VALUE ? value : value + 1L);
     }
@@ -403,7 +411,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                     lastNativeCallDurationMs.set(elapsedMs);
                     incrementSaturated(nativeCallCount);
                     nativeCallDurationTotalMs.updateAndGet(value ->
-                            Long.MAX_VALUE - value < elapsedMs ? Long.MAX_VALUE : value + elapsedMs);
+                            saturatedNonNegativeAdd(value, elapsedMs));
                     nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max);
                     if (pendingReleased.compareAndSet(false, true)) releasePendingSlot(pendingNative);
                 }
