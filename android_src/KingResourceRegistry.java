@@ -375,6 +375,24 @@ public final class KingResourceRegistry {
     }
 
     /**
+     * Invalidates a prior VERIFIED/RECOVERED selection state before a new run-bound verification.
+     * Historical evidence remains in the repository for diagnostics, but cannot keep this resource
+     * selectable while the current run is being measured.
+     */
+    public synchronized boolean beginRunVerification(String id, String runId) {
+        if (id == null || id.isEmpty() || runId == null || runId.isEmpty()) return false;
+        Entry e = byId.get(id);
+        if (e == null) return false;
+        KingCapabilityState.State state = e.cap.state();
+        if (state != KingCapabilityState.State.VERIFIED
+                && state != KingCapabilityState.State.RECOVERED) return false;
+        if (!e.cap.markDegraded("run-bound verification required: " + runId)) return false;
+        e.event("run-verification-required");
+        bumpRevision();
+        return true;
+    }
+
+    /**
      * Records VERIFIED. Evidence is checked first: incomplete evidence changes nothing. Complete evidence on a
      * DISCOVERED resource starts verification first, so no path skips the evidence gate.
      */
