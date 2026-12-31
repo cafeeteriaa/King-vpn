@@ -1,5 +1,8 @@
 package com.kingvpn.king_vpn;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
+
 /**
  * EVIDENCE stage budget: accounting on the real evidence path, exhaustion behaviour, no caching of an exhausted run,
  * and cached results consuming no budget. Pure Java; the pipeline does not touch Android.
@@ -39,7 +42,7 @@ public final class KingEvidenceBudgetCheck {
                 0, 0, false, false, false, false, null, null);
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         check(KingStageBudget.saturatingIncrement(Integer.MAX_VALUE) == Integer.MAX_VALUE,
                 "refusal telemetry saturates instead of overflowing");
         check(KingStageBudget.saturatingIncrement(Integer.MAX_VALUE - 1) == Integer.MAX_VALUE,
@@ -108,6 +111,44 @@ public final class KingEvidenceBudgetCheck {
         KingSelectionPipeline.Result afterReplacement = p4.run("xray", 500, NOW + 102, null);
         check(!afterReplacement.fromCache,
                 "same-count evidence replacement invalidates cached selection");
+
+        // Concurrent callers share one budget: no stage can be overspent or lose refusal accounting.
+        final KingStageBudget shared = new KingStageBudget(100, 100, 100, 100);
+        final AtomicInteger accepted = new AtomicInteger();
+        final CountDownLatch ready = new CountDownLatch(16);
+        final CountDownLatch start = new CountDownLatch(1);
+        final CountDownLatch finished = new CountDownLatch(16);
+        for (int worker = 0; worker < 16; worker++) {
+            Thread thread = new Thread(() -> {
+                ready.countDown();
+                try {
+                    start.await();
+                    for (int i = 0; i < 20; i++) {
+                        if (shared.tryCharge(KingStageBudget.Stage.EVIDENCE, 1)) accepted.incrementAndGet();
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    finished.countDown();
+                }
+            }, "king-budget-check-" + worker);
+            thread.start();
+        }
+        ready.await();
+        start.countDown();
+        finished.await();
+        check(accepted.get() == 100 && shared.used(KingStageBudget.Stage.EVIDENCE) == 100,
+                "concurrent charges never overspend the stage ceiling");
+        check(shared.refusals(KingStageBudget.Stage.EVIDENCE) == 220,
+                "concurrent refused charges are all accounted exactly once");
+        shared.refund(KingStageBudget.Stage.EVIDENCE, 10);
+        check(shared.remaining(KingStageBudget.Stage.EVIDENCE) == 10
+                        && shared.used(KingStageBudget.Stage.EVIDENCE) == 90,
+                "concurrent-safe refund restores exact available capacity");
+        shared.resetUsage();
+        check(shared.used(KingStageBudget.Stage.EVIDENCE) == 0
+                        && shared.refusals(KingStageBudget.Stage.EVIDENCE) == 220,
+                "reset clears usage but retains refusal history");
 
         System.out.println("OK KingEvidenceBudgetCheck " + checks + " checks");
     }
