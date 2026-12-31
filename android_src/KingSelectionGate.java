@@ -93,7 +93,7 @@ public final class KingSelectionGate {
                                    KingSelectionPipeline.Cancellation cancel,
                                    List<KingFailoverPlanner.Candidate> legacyOrder,
                                    KingStageBudget budget, String runId) {
-        if (runId == null || runId.isEmpty()) throw new IllegalArgumentException("runId is required");
+        if (runId == null || runId.trim().isEmpty()) throw new IllegalArgumentException("runId is required");
         return chooseInternal(core, batchSize, nowMs, cancel, legacyOrder, budget, runId);
     }
 
