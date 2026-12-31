@@ -192,6 +192,23 @@ public final class KingSelectionGateCheck {
             check("current-run".equals(measurement.runId),
                     "run-scoped repository snapshot never exposes another run");
         }
+        java.util.Map<String, List<KingTransportMeasurement>> atomicSnapshot =
+                ev.snapshotForRun(java.util.Arrays.asList(
+                        legacy("snapshot-v1"),
+                        KingFailoverPlanner.Candidate.create("v1", "v1", uri("v1"), "443", "xray"),
+                        KingFailoverPlanner.Candidate.create("v2", "v2", uri("v2"), "443", "xray")),
+                        "current-run", NOW + 20);
+        check(atomicSnapshot.size() == 3, "atomic evidence snapshot includes each distinct candidate key");
+        check(atomicSnapshot.get(KingEvidenceRepository.keyOf(uri("v1"), "xray")).size() == 3
+                        && atomicSnapshot.get(KingEvidenceRepository.keyOf(uri("v2"), "xray")).size() == 3,
+                "atomic evidence snapshot groups measurements by config and core");
+        boolean immutableAtomicSnapshot = false;
+        try {
+            atomicSnapshot.clear();
+        } catch (UnsupportedOperationException expected) {
+            immutableAtomicSnapshot = true;
+        }
+        check(immutableAtomicSnapshot, "atomic evidence snapshot map is immutable");
         List<KingTransportMeasurement> absentRun =
                 ev.windowForRun(uri("v1"), "xray", "not-recorded", NOW + 20);
         check(absentRun.isEmpty(), "unknown run returns an empty scoped snapshot");
