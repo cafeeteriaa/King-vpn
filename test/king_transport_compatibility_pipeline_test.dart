@@ -482,6 +482,48 @@ void main() {
     }
   });
 
+  test('composes Xray DNS policy, hosts and resolver options', () {
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'dns': {
+        'servers': ['1.1.1.1', 'https://dns.example.net/dns-query'],
+        'queryStrategy': 'UseIPv4',
+        'disableCache': true,
+        'disableFallback': true,
+        'clientIp': '192.0.2.10',
+        'hosts': {
+          'service.example.com': '192.0.2.20',
+          'cdn.example.com': ['192.0.2.21', '192.0.2.22'],
+        },
+        'futureDnsExtension': {'keep': true},
+      },
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'APPLIED');
+    final dns = (result['config'] as Map)['dns'] as Map;
+    expect(dns['queryStrategy'], 'UseIPv4');
+    expect(dns['hosts']['cdn.example.com'], ['192.0.2.21', '192.0.2.22']);
+    expect(dns['futureDnsExtension'], {'keep': true});
+    expect(result['runtimeVerified'], false);
+  });
+
+  test('rejects malformed Xray DNS policy fields atomically', () {
+    final original = source();
+    for (final patch in [
+      {'servers': ['1.1.1.1'], 'queryStrategy': 'UseIPv5'},
+      {'servers': ['1.1.1.1'], 'disableCache': 'true'},
+      {'servers': ['1.1.1.1'], 'clientIp': '192.0.2.999'},
+      {'servers': ['1.1.1.1'], 'hosts': {'bad.example': [1]}},
+      {'servers': ['1.1.1.1'], 'tag': 'bad\\r\\nTag'},
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'dns': patch,
+        'routing': {'domainStrategy': 'IPIfNonMatch'},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: patch.toString());
+      expect(result['config'], original, reason: patch.toString());
+      expect(result['baselineSha256'], result['resultSha256']);
+    }
+  });
+
   test('validates common Xray routing rules and preserves extension fields', () {
     final result = KingTransportCompatibilityPipeline.run(source(), {
       'routing': {
