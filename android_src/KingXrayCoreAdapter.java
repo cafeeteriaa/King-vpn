@@ -252,6 +252,11 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("lifecycleState", lifecycleSnapshot.get("state"));
         out.put("lifecycleStateRevision", lifecycleSnapshot.get("stateRevision"));
         out.put("lifecycleTransitionCount", lifecycleSnapshot.get("transitionCount"));
+        out.put("lifecycleRejectedStartRequests", lifecycleSnapshot.get("rejectedStartRequests"));
+        out.put("lifecycleRejectedStopRequests", lifecycleSnapshot.get("rejectedStopRequests"));
+        out.put("lifecycleStaleStartResults", lifecycleSnapshot.get("staleStartResults"));
+        out.put("lifecycleNativeStillRunningConfirmations",
+                lifecycleSnapshot.get("nativeStillRunningConfirmations"));
         out.put("lifecycleLastIssuedAttempt", lifecycleSnapshot.get("lastIssuedAttempt"));
         // Flatten the most operationally useful lifecycle evidence for lightweight
         // telemetry consumers while retaining the complete nested snapshot contract.
