@@ -95,6 +95,7 @@ class KingTransportCompatibilityPipeline {
   }
 
   static bool _validEchConfigList(String value) {
+    if (value != value.trim()) return false;
     if (value.runes.any((r) => r < 32 || r == 127 || r == 92)) return false;
     final candidate = value.trim();
     if (candidate.isEmpty) return true;
