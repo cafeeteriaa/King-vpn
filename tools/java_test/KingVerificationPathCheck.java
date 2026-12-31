@@ -174,6 +174,26 @@ public final class KingVerificationPathCheck {
         check(pipe.source == KingSelectionGate.Source.PIPELINE, "verified resource selects the pipeline path");
         check(pipe.order.size() == yp.size(), "pipeline offers the verified outbounds");
 
+        // 6b. A previously VERIFIED resource is degraded for a new run and needs
+        // fresh measurements from that exact run before it becomes selectable again.
+        KingResourceVerifier.Outcome awaitingFreshRun =
+                oy.verify(idY, "xray", "fresh-run-1", NOW, null, null);
+        check(awaitingFreshRun.status == KingResourceVerifier.Status.PENDING_EVIDENCE,
+                "new run cannot reuse prior VERIFIED evidence");
+        check("DEGRADED".equals(stateOf(oy, idY)),
+                "prior VERIFIED state is degraded while new-run evidence is pending");
+        for (KingFailoverPlanner.Candidate p : yp) {
+            for (int i = 0; i < 3; i++) {
+                oy.evidence().record(good(p.config, "xray", "fresh-run-1", NOW - 50 + i));
+            }
+        }
+        KingResourceVerifier.Outcome freshRun =
+                oy.verify(idY, "xray", "fresh-run-1", NOW, null, null);
+        check(freshRun.status == KingResourceVerifier.Status.VERIFIED,
+                "fresh evidence from the active run re-verifies the resource");
+        check("VERIFIED".equals(stateOf(oy, idY)),
+                "fresh run evidence restores VERIFIED state");
+
         // 7. Already VERIFIED costs no budget and returns VERIFIED.
         KingStageBudget none0 = new KingStageBudget(5_000, 2_000, 1, 50);
         KingResourceVerifier.Outcome again = oy.verify(idY, "xray", NOW, null, none0);
