@@ -667,3 +667,11 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Correct the WireGuard missing-port fixture so the endpoint check is reached after the required private-key check.
 - Update runtime-diagnostics source contracts for coherent captured outcome/duration values and the pending-native high-water field.
 - Preserve unknown configuration fields and all existing protocol/lifecycle/TUN execution paths.
+
+
+## Session 091 — Cover Xray routing source CIDR semantics
+
+- Branch: `feat/xray-routing-source-cidr-tests-20261231`; parent HEAD: `f90477b047f64aa19eb02531905648fc397dcc6a`.
+- Align the dedicated policy harness with Xray source selectors: valid IPv4/IPv6 CIDRs are accepted; malformed CIDRs are rejected.
+- Add adapter preflight regressions for IPv6 source CIDRs and malformed IPv4 source CIDRs.
+- Assert that the runtime snapshot exposes the pending-native peak metric.

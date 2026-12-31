@@ -588,10 +588,13 @@ public final class KingXrayPolicyCheck {
                 "{\"routing\":{\"rules\":[{\"type\":\"field\",\"ip\":[\"2001:::1\"]}]}}")
                         .contains("valid IPv4 or IPv6"),
                 "routing rejects malformed IPv6 selectors");
+        check("".equals(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"source\":[\"192.0.2.1/24\",\"2001:db8::/32\"]}]}}")),
+                "routing accepts valid IPv4 and IPv6 CIDR source selectors");
         check(KingXrayConfigPreflight.validate(
-                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"source\":[\"192.0.2.1/24\"]}]}}")
-                        .contains("must not contain a CIDR prefix"),
-                "routing rejects CIDR notation in source selectors");
+                "{\"routing\":{\"rules\":[{\"type\":\"field\",\"source\":[\"192.0.2.999/24\"]}]}}")
+                        .contains("valid IPv4 or IPv6 address/CIDR"),
+                "routing rejects malformed IPv4 CIDR source selectors");
 
         check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"certificates\":[{\"certificateFile\":\"/cert.pem\"}]}}}]}")

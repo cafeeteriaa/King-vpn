@@ -368,6 +368,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts string and address-list DNS host mappings");
         check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"10.0.0.0/8\"],\"user\":[\"alice\"],\"sourcePort\":\"1000-2000\"}]}}")),
                 "Xray preflight accepts valid routing source and user selectors");
+        check("".equals(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"2001:db8::/32\"],\"user\":[\"alice@example.com\"]}]}}")),
+                "Xray preflight accepts IPv6 CIDR routing source selectors");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"10.0.0.999/24\"]}]}}").isEmpty(),
+                "Xray preflight rejects malformed routing source CIDR selectors");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"\"}]}}").isEmpty(),
                 "Xray preflight rejects an empty routing outbound target");
 
@@ -520,6 +524,8 @@ public final class KingXrayCoreAdapterCheck {
         check("FALSE".equals(adapter.runtimeSnapshot().get("lastNativeCallOutcome")),
                 "runtime snapshot retains the most recent native false outcome");
         java.util.Map<String, Object> firstDiagnosticSnapshot = adapter.runtimeSnapshot();
+        check(((Number) firstDiagnosticSnapshot.get("pendingNativePeak")).longValue() >= 0L,
+                "runtime snapshot publishes the pending-native high-water mark");
         java.util.Map<String, Object> secondDiagnosticSnapshot = adapter.runtimeSnapshot();
         check(((Number) secondDiagnosticSnapshot.get("snapshotSequence")).longValue()
                         > ((Number) firstDiagnosticSnapshot.get("snapshotSequence")).longValue(),
