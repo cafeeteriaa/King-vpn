@@ -362,6 +362,12 @@ public final class KingXrayCoreAdapterCheck {
 
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),
                 "Xray preflight accepts a valid VLESS server-list container");
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge-01.example.test.\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),
+                "Xray preflight accepts valid DNS labels and an absolute DNS name");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"-bad.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}").isEmpty(),
+                "Xray preflight rejects DNS labels beginning with a hyphen");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"bad_.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}").isEmpty(),
+                "Xray preflight rejects unsupported characters in DNS labels");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[null]}").isEmpty(),
                 "Xray preflight rejects a null outbound entry");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vmess\",\"settings\":[]}]}").isEmpty(),
