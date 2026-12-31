@@ -1,0 +1,65 @@
+"""Executable contract tests for generation-scoped Xray runtime evidence."""
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class XrayEvidenceLedgerTest(unittest.TestCase):
+    def test_stale_unknown_and_non_monotonic_evidence_cannot_authorize_release(self):
+        if not shutil.which("javac") or not shutil.which("java"):
+            self.skipTest("JDK unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root / "src/com/kingvpn/king_vpn"
+            package.mkdir(parents=True)
+            source = package / "KingXrayEvidenceLedger.java"
+            source.write_text((ROOT / "android_src/KingXrayEvidenceLedger.java").read_text(encoding="utf-8"),
+                              encoding="utf-8")
+            harness = package / "KingXrayEvidenceLedgerCheck.java"
+            harness.write_text(r'''package com.kingvpn.king_vpn;
+public final class KingXrayEvidenceLedgerCheck {
+    private static int assertions;
+    private static void check(boolean value, String message) {
+        assertions++;
+        if (!value) throw new AssertionError(message);
+    }
+    public static void main(String[] args) {
+        KingXrayEvidenceLedger ledger = new KingXrayEvidenceLedger();
+        long first = ledger.beginGeneration();
+        check(!ledger.authorizesTunRelease(first), "unknown initial state must fail closed");
+        check(ledger.record(first, KingXrayEvidenceLedger.State.STOPPED, 100L, "confirmed"),
+                "current evidence should be accepted");
+        check(ledger.authorizesTunRelease(first), "fresh STOPPED evidence should authorize matching generation");
+        long second = ledger.beginGeneration();
+        check(!ledger.authorizesTunRelease(second), "new generation must invalidate old STOPPED evidence");
+        check(!ledger.record(first, KingXrayEvidenceLedger.State.STOPPED, 101L, "stale"),
+                "stale generation must be rejected");
+        check(!ledger.authorizesTunRelease(second), "stale evidence must not authorize release");
+        check(ledger.record(second, KingXrayEvidenceLedger.State.UNKNOWN, 102L, "query timeout"),
+                "UNKNOWN observation should be retained");
+        check(!ledger.authorizesTunRelease(second), "UNKNOWN must never authorize release");
+        check(!ledger.record(second, KingXrayEvidenceLedger.State.STOPPED, 99L, "clock regression"),
+                "regressing monotonic timestamp must be rejected");
+        check(!ledger.authorizesTunRelease(second), "rejected observation must not replace UNKNOWN");
+        check(ledger.record(second, KingXrayEvidenceLedger.State.STOPPED, 103L, "fresh stop"),
+                "fresh STOPPED observation should be accepted");
+        check(ledger.authorizesTunRelease(second), "fresh matching STOPPED evidence should authorize release");
+        System.out.println("KingXrayEvidenceLedgerCheck: " + assertions + " assertions passed");
+    }
+}''', encoding="utf-8")
+            build = subprocess.run(["javac", "-d", str(root / "classes"), str(source), str(harness)],
+                                   capture_output=True, text=True, timeout=60)
+            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+            run = subprocess.run(["java", "-cp", str(root / "classes"),
+                                  "com.kingvpn.king_vpn.KingXrayEvidenceLedgerCheck"],
+                                 capture_output=True, text=True, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("10 assertions passed", run.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
