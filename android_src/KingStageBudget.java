@@ -49,6 +49,10 @@ public final class KingStageBudget {
         return value == Integer.MAX_VALUE ? Integer.MAX_VALUE : value + 1;
     }
 
+    private static void requireStage(Stage stage) {
+        if (stage == null) throw new IllegalArgumentException("stage is required");
+    }
+
     private void set(Stage s, int limit) {
         if (limit < 1 || limit > MAX_LIMIT) throw new IllegalArgumentException("stage limit 1.." + MAX_LIMIT);
         limits.put(s, limit);
@@ -56,7 +60,8 @@ public final class KingStageBudget {
 
     /** Charges {@code n} units to the stage. Returns false, and charges nothing, when the ceiling would be exceeded. */
     public synchronized boolean tryCharge(Stage stage, int n) {
-        if (stage == null || n < 0) throw new IllegalArgumentException("stage and non-negative amount are required");
+        requireStage(stage);
+        if (n < 0) throw new IllegalArgumentException("non-negative amount is required");
         int current = used.get(stage);
         if ((long) current + n > limits.get(stage)) {
             refused.put(stage, saturatingIncrement(refused.get(stage)));
@@ -75,19 +80,23 @@ public final class KingStageBudget {
     }
 
     public synchronized int remaining(Stage stage) {
+        requireStage(stage);
         return limits.get(stage) - used.get(stage);
     }
 
     public synchronized int limit(Stage stage) {
+        requireStage(stage);
         return limits.get(stage);
     }
 
     public synchronized int used(Stage stage) {
+        requireStage(stage);
         return used.get(stage);
     }
 
     /** Number of refused charges for the stage: how often the budget actually stopped work. */
     public synchronized int refusals(Stage stage) {
+        requireStage(stage);
         return refused.get(stage);
     }
 
