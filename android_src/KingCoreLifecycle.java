@@ -20,7 +20,16 @@ public final class KingCoreLifecycle {
     private long stateRevision = 0L;
     /** Number of accepted state transitions; saturates rather than wrapping. */
     private long transitionCount = 0L;
+    /** Rejected requests and stale native callbacks are counted without changing lifecycle state. */
+    private long rejectedStartRequests = 0L;
+    private long rejectedStopRequests = 0L;
+    private long staleStartResults = 0L;
+    private long nativeStillRunningConfirmations = 0L;
     private String lastReason = "";
+
+    private static long incrementSaturated(long value) {
+        return value == Long.MAX_VALUE ? value : value + 1L;
+    }
 
     public synchronized State state() { return state; }
     public synchronized long currentAttempt() { return currentAttempt; }
@@ -34,13 +43,19 @@ public final class KingCoreLifecycle {
 
     /** Starts a new attempt. Refused while running, starting, stopping, or uncertain. */
     public synchronized boolean beginStart() {
-        if (state == State.UNCERTAIN) { lastReason = "runtime state uncertain; start refused"; return false; }
+        if (state == State.UNCERTAIN) {
+            rejectedStartRequests = incrementSaturated(rejectedStartRequests);
+            lastReason = "runtime state uncertain; start refused";
+            return false;
+        }
         if (state == State.STARTING || state == State.RUNNING || state == State.STOPPING) {
+            rejectedStartRequests = incrementSaturated(rejectedStartRequests);
             lastReason = "runtime busy in state " + state;
             return false;
         }
         // Attempt IDs fence late native callbacks. Never wrap and reuse an ID.
         if (lastIssuedAttempt == Long.MAX_VALUE) {
+            rejectedStartRequests = incrementSaturated(rejectedStartRequests);
             lastReason = "attempt id space exhausted; start refused";
             return false;
         }
@@ -54,7 +69,10 @@ public final class KingCoreLifecycle {
 
     /** Native start returned and the tunnel was verified. Stale attempts are ignored. */
     public synchronized boolean startSucceeded(long attempt) {
-        if (state != State.STARTING || attempt != currentAttempt) return false;
+        if (state != State.STARTING || attempt != currentAttempt) {
+            staleStartResults = incrementSaturated(staleStartResults);
+            return false;
+        }
         state = State.RUNNING;
         recordTransition();
         // A committed start is a clean lifecycle outcome; do not expose an earlier
@@ -68,7 +86,10 @@ public final class KingCoreLifecycle {
      * when the runtime has verifiably stopped; otherwise the runtime is UNCERTAIN.
      */
     public synchronized boolean startFailed(long attempt, boolean nativeConfirmedStopped, String reason) {
-        if (state != State.STARTING || attempt != currentAttempt) return false;
+        if (state != State.STARTING || attempt != currentAttempt) {
+            staleStartResults = incrementSaturated(staleStartResults);
+            return false;
+        }
         lastReason = reason == null ? "" : reason;
         state = nativeConfirmedStopped ? State.FAILED : State.UNCERTAIN;
         recordTransition();
@@ -78,9 +99,11 @@ public final class KingCoreLifecycle {
     /** User or system requested stop. Supersedes any in-flight attempt. */
     public synchronized boolean requestStop() {
         // Idempotent: a repeated stop while already stopping is not a new transition.
-        if (state == State.IDLE || state == State.STOPPED || state == State.FAILED) return false;
-        if (state == State.STOPPING) return false;
-        if (state == State.UNCERTAIN) return false; // recovery is driven by confirmNativeStopped()
+        if (state == State.IDLE || state == State.STOPPED || state == State.FAILED
+                || state == State.STOPPING || state == State.UNCERTAIN) {
+            rejectedStopRequests = incrementSaturated(rejectedStopRequests);
+            return false;
+        }
         currentAttempt = 0L; // any late result from the superseded attempt is now stale
         state = State.STOPPING;
         recordTransition();
@@ -113,6 +136,7 @@ public final class KingCoreLifecycle {
     public synchronized boolean confirmNativeStopped(boolean nativeStillRunning) {
         if (state != State.UNCERTAIN) return false;
         if (nativeStillRunning) {
+            nativeStillRunningConfirmations = incrementSaturated(nativeStillRunningConfirmations);
             lastReason = "native runtime still running; remains uncertain";
             return false;
         }
@@ -135,6 +159,10 @@ public final class KingCoreLifecycle {
         out.put("lastIssuedAttempt", lastIssuedAttempt);
         out.put("stateRevision", stateRevision);
         out.put("transitionCount", transitionCount);
+        out.put("rejectedStartRequests", rejectedStartRequests);
+        out.put("rejectedStopRequests", rejectedStopRequests);
+        out.put("staleStartResults", staleStartResults);
+        out.put("nativeStillRunningConfirmations", nativeStillRunningConfirmations);
         out.put("lastReason", lastReason);
         out.put("canReleaseTun", canReleaseTun());
         out.put("hasActiveAttempt", state == State.STARTING || state == State.RUNNING
