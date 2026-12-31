@@ -482,6 +482,47 @@ void main() {
     }
   });
 
+  test('composes validated Xray socket options and preserves extensions', () {
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'sockopt': {
+        'tcpFastOpen': true,
+        'tcpNoDelay': true,
+        'tcpKeepAliveInterval': 30,
+        'mark': 42,
+        'interface': 'tun0',
+        'happyEyeballs': {'tryDelayMs': 250, 'prioritizeIPv6': true},
+        'futureSocketExtension': {'enabled': true},
+      },
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'APPLIED');
+    final stream = (((result['config'] as Map)['outbounds'] as List).single
+        as Map)['streamSettings'] as Map;
+    expect(stream['sockopt']['tcpFastOpen'], true);
+    expect(stream['sockopt']['tcpKeepAliveInterval'], 30);
+    expect(stream['sockopt']['happyEyeballs']['tryDelayMs'], 250);
+    expect(stream['sockopt']['futureSocketExtension'], {'enabled': true});
+    expect(result['runtimeVerified'], false);
+  });
+
+  test('rejects malformed Xray socket options atomically', () {
+    final original = source();
+    for (final patch in [
+      {'tcpFastOpen': 'yes'},
+      {'mark': -1},
+      {'tcpKeepAliveInterval': 2147483648},
+      {'interface': 'tun0\\r\\nInjected: yes'},
+      {'happyEyeballs': {'tryDelayMs': 60001}},
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'sockopt': patch,
+        'dns': {'servers': ['1.1.1.1']},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: patch.toString());
+      expect(result['config'], original, reason: patch.toString());
+      expect(result['baselineSha256'], result['resultSha256']);
+    }
+  });
+
   test('does not apply REALITY fields to a TLS outbound', () {
     final original = source();
     final result = KingTransportCompatibilityPipeline.run(original, {
