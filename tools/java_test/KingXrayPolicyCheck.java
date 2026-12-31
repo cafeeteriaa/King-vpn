@@ -861,6 +861,14 @@ public final class KingXrayPolicyCheck {
                 "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"alpn\\":[\\"\\"]}}}]}").contains("alpn[0] must be a valid ALPN protocol token"),
                 "TLS rejects empty ALPN identifiers");
 
+
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"alpn\\":[\\"€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€\\"]}}}]}").isEmpty(),
+                "TLS accepts an ALPN identifier at the 255-octet UTF-8 boundary");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"alpn\\":[\\"€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€\\"]}}}]}").contains("alpn[0] must be a valid ALPN protocol token"),
+                "TLS rejects ALPN identifiers exceeding 255 encoded octets");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
