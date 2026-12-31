@@ -524,6 +524,44 @@ void main() {
     }
   });
 
+  test('composes validated Xray outbound mux settings and preserves extensions', () {
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'mux': {
+        'enabled': true,
+        'concurrency': 8,
+        'xudpConcurrency': 16,
+        'xudpProxyUDP443': 'allow',
+        'futureMuxExtension': {'retained': true},
+      },
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'APPLIED');
+    final outbound = ((result['config'] as Map)['outbounds'] as List).single as Map;
+    expect(outbound['mux']['enabled'], true);
+    expect(outbound['mux']['concurrency'], 8);
+    expect(outbound['mux']['xudpProxyUDP443'], 'allow');
+    expect(outbound['mux']['futureMuxExtension'], {'retained': true});
+    expect(result['runtimeVerified'], false);
+  });
+
+  test('rejects malformed Xray mux settings atomically', () {
+    final original = source();
+    for (final patch in [
+      {'enabled': 'true'},
+      {'concurrency': 1025},
+      {'concurrency': -2},
+      {'xudpConcurrency': 1.5},
+      {'xudpProxyUDP443': 'sometimes'},
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'mux': patch,
+        'dns': {'servers': ['1.1.1.1']},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: patch.toString());
+      expect(result['config'], original, reason: patch.toString());
+      expect(result['baselineSha256'], result['resultSha256']);
+    }
+  });
+
   test('validates common Xray routing rules and preserves extension fields', () {
     final result = KingTransportCompatibilityPipeline.run(source(), {
       'routing': {
