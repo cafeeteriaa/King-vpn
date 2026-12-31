@@ -1161,13 +1161,21 @@ public final class KingResourceRegistry {
         KingResourceRegistry other = load(file, skipped);
         List<Entry> additions = new ArrayList<>();
         long requiredBytes = 0L;
+        boolean requiredBytesOverflow = false;
         for (Entry incoming : other.byId.values()) {
             if (byId.containsKey(incoming.id)) continue;
             additions.add(incoming);
-            requiredBytes += rawBytes(incoming);
+            long incomingBytes = rawBytes(incoming);
+            if (incomingBytes > Long.MAX_VALUE - requiredBytes) {
+                requiredBytesOverflow = true;
+                requiredBytes = Long.MAX_VALUE;
+            } else if (!requiredBytesOverflow) {
+                requiredBytes += incomingBytes;
+            }
         }
         if ((long) byId.size() + additions.size() > MAX_RESOURCES
-                || requiredBytes < 0L || totalRawBytes < 0L || totalRawBytes > MAX_RAW_BYTES
+                || requiredBytesOverflow || requiredBytes < 0L
+                || totalRawBytes < 0L || totalRawBytes > MAX_RAW_BYTES
                 || requiredBytes > MAX_RAW_BYTES - totalRawBytes) {
             throw new IOException("registry import exceeds available capacity; no records were imported");
         }
@@ -1181,8 +1189,14 @@ public final class KingResourceRegistry {
                 if (merged) existing.duplicates++;
                 merged |= existing.sources.addAll(incoming.sources);
                 merged |= existing.kinds.addAll(incoming.kinds);
-                for (String event : incoming.events) merged |= existing.events.add(event);
-                merged |= existing.events.add("import-merged");
+                for (String event : incoming.events) {
+                    if (!existing.events.contains(event)) {
+                        existing.event(event);
+                        merged = true;
+                    }
+                }
+                existing.event("import-merged");
+                merged = true;
                 changed |= merged;
             } else {
                 byId.put(incoming.id, incoming);
