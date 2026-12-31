@@ -320,6 +320,10 @@ public final class KingSelectionGateCheck {
             immutableOwnerSnapshot = true;
         }
         check(immutableOwnerSnapshot, "selection owner evidence snapshots are immutable");
+        long beforeInvalidBatchRevision = owner.evidence().revision();
+        owner.recordMeasurements(java.util.Collections.<KingTransportMeasurement>emptyList());
+        check(owner.evidence().revision() == beforeInvalidBatchRevision,
+                "empty evidence batch does not invalidate selection caches");
         int beforeInvalidBatch = owner.evidence().runCount();
         boolean rejectedPartialBatch = false;
         try {
@@ -333,6 +337,8 @@ public final class KingSelectionGateCheck {
         }
         check(rejectedPartialBatch && owner.evidence().runCount() == beforeInvalidBatch,
                 "invalid evidence batch is rejected before any mutation");
+        check(owner.evidence().revision() == beforeInvalidBatchRevision,
+                "invalid evidence batch leaves repository revision unchanged");
         owner.recordMeasurements(java.util.Arrays.asList(
                 new KingTransportMeasurement(uri("batch-a"), "xray", "batch-run", NOW + 32,
                         KingTransportMeasurement.Failure.NONE, 12.0, 0L, 0L, 1, 0,
