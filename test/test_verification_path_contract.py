@@ -66,7 +66,7 @@ class VerificationPathStaticGuards(unittest.TestCase):
         code = without_comments(read("KingResourceVerifier.java"))
         self.assertRegex(
             code,
-            r"private\\s+synchronized\\s+Outcome\\s+verifyInternal\\s*\\(",
+            r"private\s+synchronized\s+Outcome\s+verifyInternal\s*\(",
             "state invalidation, evidence reads and promotion must be one serialized verifier transaction",
         )
 
