@@ -294,11 +294,13 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("startRequests", startRequests.get());
         out.put("stopRequests", stopRequests.get());
         out.put("stateQueryRequests", stateQueryRequests.get());
-        out.put("nativeCallCount", nativeCallCount.get());
-        out.put("nativeCallDurationTotalMs", nativeCallDurationTotalMs.get());
-        out.put("nativeCallDurationMaxMs", nativeCallDurationMaxMs.get());
+        // Read the aggregate inputs once so the published average is derived from the
+        // exact same captured values exposed alongside it in this immutable snapshot.
         long measuredNativeCalls = nativeCallCount.get();
         long measuredNativeDurationMs = nativeCallDurationTotalMs.get();
+        out.put("nativeCallCount", measuredNativeCalls);
+        out.put("nativeCallDurationTotalMs", measuredNativeDurationMs);
+        out.put("nativeCallDurationMaxMs", nativeCallDurationMaxMs.get());
         out.put("nativeCallDurationAverageMs", measuredNativeCalls == 0L
                 ? 0L : measuredNativeDurationMs / measuredNativeCalls);
         out.put("nativeCallTrueResults", nativeCallTrueResults.get());

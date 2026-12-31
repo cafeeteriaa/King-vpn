@@ -557,3 +557,11 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Return zero before the first completed native call; no extra mutable counter or runtime scheduling path is introduced.
 - Add a JVM regression assertion for the non-negative average metric and wire this branch into the existing Android, native and plugin regression workflows.
 - This is additive telemetry only; it does not change native call deadlines, protocol admission, TUN ownership or lifecycle decisions.
+
+
+## Session 077 — Keep Xray duration aggregates internally aligned (2026-12-31)
+
+- Branch: `fix/xray-native-diagnostics-snapshot-20261231`; parent HEAD: `a5e8b78a3a2d00ddbe3ba8d419ba1d9933e05489`.
+- Capture native-call count and accumulated duration once per immutable runtime snapshot, then publish those same captured values and derive the average from them.
+- Strengthen JVM regression coverage to verify the average exactly matches the aggregate values exposed by that snapshot, including the zero-call case.
+- Additive diagnostics consistency improvement; native execution, protocol support, deadlines and recovery behavior remain unchanged.

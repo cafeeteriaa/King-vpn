@@ -491,8 +491,12 @@ public final class KingXrayCoreAdapterCheck {
                 "runtime diagnostic snapshot sequence starts above zero");
         check(((Long) adapter.runtimeSnapshot().get("lastNativeCallDurationMs")) >= 0L,
                 "runtime snapshot retains the most recent native call duration");
-        check(((Number) adapter.runtimeSnapshot().get("nativeCallDurationAverageMs")).longValue() >= 0L,
-                "runtime snapshot exposes a non-negative average native call duration");
+        java.util.Map<String, Object> durationSnapshot = adapter.runtimeSnapshot();
+        long durationCalls = ((Number) durationSnapshot.get("nativeCallCount")).longValue();
+        long durationTotal = ((Number) durationSnapshot.get("nativeCallDurationTotalMs")).longValue();
+        long durationAverage = ((Number) durationSnapshot.get("nativeCallDurationAverageMs")).longValue();
+        check(durationAverage == (durationCalls == 0L ? 0L : durationTotal / durationCalls),
+                "runtime snapshot average is derived from its exposed aggregate values");
 
         manager.runningThrows = true;
         int startsBeforeStateFail = manager.startCalls;
