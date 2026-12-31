@@ -426,8 +426,10 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                     }
                     throw failure;
                 } catch (Error failure) {
-                    incrementSaturated(nativeCallExceptions);
-                    lastNativeCallOutcome.set("EXCEPTION");
+                    synchronized (nativeMetricsLock) {
+                        incrementSaturated(nativeCallExceptions);
+                        lastNativeCallOutcome.set("EXCEPTION");
+                    }
                     throw failure;
                 } finally {
                     final long elapsedNanos = Math.max(0L, System.nanoTime() - startedAtNanos);

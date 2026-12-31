@@ -561,6 +561,13 @@ public final class KingXrayCoreAdapterCheck {
                 "native query exception increments operation exception telemetry");
         check("EXCEPTION".equals(adapter.runtimeSnapshot().get("lastNativeCallOutcome")),
                 "runtime snapshot distinguishes the most recent native exception outcome");
+        java.util.Map<String, Object> afterErrorSnapshot = adapter.runtimeSnapshot();
+        long afterErrorCalls = ((Number) afterErrorSnapshot.get("nativeCallCount")).longValue();
+        long afterErrorTrue = ((Number) afterErrorSnapshot.get("nativeCallTrueResults")).longValue();
+        long afterErrorFalse = ((Number) afterErrorSnapshot.get("nativeCallFalseResults")).longValue();
+        long afterErrorExceptions = ((Number) afterErrorSnapshot.get("nativeCallExceptions")).longValue();
+        check(afterErrorTrue + afterErrorFalse + afterErrorExceptions == afterErrorCalls,
+                "native Error outcomes remain included in the coherent outcome-counter total");
         manager.runningThrows = false;
         check(adapter.isRunning() == manager.running, "running state readable again after recovery");
 

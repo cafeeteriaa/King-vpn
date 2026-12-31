@@ -632,3 +632,11 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Capture all native-call telemetry fields under that same lock before constructing the immutable runtime snapshot.
 - Extend JVM contract checks for outcome-counter conservation and max-versus-total consistency.
 - The lock is confined to telemetry bookkeeping; native calls, worker waits, operation admission, retry policy and TUN ownership remain outside it.
+
+
+## Session 087 — Synchronize Xray fatal native-call outcome telemetry (2026-12-31)
+
+- Branch: `fix/xray-error-telemetry-lock-20261231`; parent HEAD: `fe853862c1b5968f78bfaeb31c254b1994511d0b`.
+- Bring the native `Error` outcome path under the same telemetry lock used by ordinary results, exceptions, duration aggregation and snapshot capture.
+- Extend the JVM adapter contract to verify fatal native-call outcomes are included in the published outcome-counter conservation equation.
+- Telemetry-only synchronization; native execution, deadlines, cancellation, lifecycle transitions, retry behavior and TUN ownership are unchanged.
