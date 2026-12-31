@@ -387,4 +387,51 @@ void main() {
     expect(result['reason'], contains('clientHelloRewrite'));
   });
 
+  test('rejects control characters in WebSocket and HTTPUpgrade paths atomically', () {
+    final original = source();
+    for (final network in ['ws', 'httpupgrade']) {
+      final section = network == 'ws' ? 'wsSettings' : 'httpupgradeSettings';
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'transport': {
+          'network': network,
+          section: {'path': '/safe\r\nInjected: yes'},
+        },
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: network);
+      expect(result['config'], original, reason: network);
+      expect(result['baselineSha256'], result['resultSha256']);
+    }
+  });
+
+  test('rejects malformed gRPC typed fields without applying any profile stage', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'transport': {
+        'network': 'grpc',
+        'grpcSettings': {'serviceName': <String>['not', 'a', 'string']},
+      },
+      'dns': {'servers': ['1.1.1.1']},
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'INVALID');
+    expect(result['config'], original);
+    expect(result['baselineSha256'], result['resultSha256']);
+  });
+
+  test('preserves unknown transport extension fields while validating known fields', () {
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'transport': {
+        'network': 'grpc',
+        'grpcSettings': {
+          'serviceName': 'king-edge',
+          'futureExtension': {'enabled': true, 'mode': 'opaque'},
+        },
+      },
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'APPLIED');
+    final stream = (((result['config'] as Map)['outbounds'] as List).single
+        as Map)['streamSettings'] as Map;
+    expect((stream['grpcSettings'] as Map)['futureExtension'],
+        {'enabled': true, 'mode': 'opaque'});
+  });
+
 }
