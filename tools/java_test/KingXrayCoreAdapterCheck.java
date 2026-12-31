@@ -106,10 +106,18 @@ public final class KingXrayCoreAdapterCheck {
         check(fresh.lifecycleState().equals("IDLE"), "fresh adapter is IDLE");
         check(fresh.start(session, 17), "fresh start succeeds");
         check(fresh.lifecycleState().equals("RUNNING"), "successful start is RUNNING");
+        check(fresh.nativeEvidenceSnapshot().state == KingXrayEvidenceLedger.State.RUNNING,
+                "adapter records native RUNNING evidence");
+        check(fresh.nativeEvidenceSnapshot().belongsTo(fresh.nativeEvidenceSnapshot().generation),
+                "adapter evidence is associated with its active generation");
         check(!fresh.start(session, 17), "start while RUNNING refused");
         check(fresh.lifecycleState().equals("RUNNING"), "refused start leaves RUNNING intact");
         fresh.stop();
         check(fresh.lifecycleState().equals("STOPPED"), "stop verified by fresh state query is STOPPED");
+        check(fresh.nativeEvidenceSnapshot().state == KingXrayEvidenceLedger.State.STOPPED,
+                "adapter records STOPPED only after native stop and state query");
+        check(fresh.hasFreshStoppedEvidence(1_000_000_000L),
+                "fresh generation-matched STOPPED evidence is available");
 
         check(fresh.start(session, 17), "restart after verified stop");
         m.stopThrows = true;
