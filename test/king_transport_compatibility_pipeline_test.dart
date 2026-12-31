@@ -304,6 +304,21 @@ void main() {
     }
   });
 
+  test('rejects padded ECH discovery values without changing the source', () {
+    final original = source();
+    for (final ech in [
+      ' https://dns.example/dns-query',
+      'https://dns.example/dns-query ',
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'tls': {'echConfigList': ech},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: ech);
+      expect(result['config'], original, reason: ech);
+      expect(result['baselineSha256'], result['resultSha256']);
+    }
+  });
+
   test('rejects ECH discovery control bytes instead of trimming them away', () {
     final original = source();
     final result = KingTransportCompatibilityPipeline.run(original, {
