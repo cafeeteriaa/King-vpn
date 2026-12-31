@@ -317,8 +317,8 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight preserves forward-compatible routing domain strategy values");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"direct\",\"balancerTag\":\"pool\"}]}}").isEmpty(),
                 "Xray preflight rejects mutually exclusive routing targets");
-        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"random\",\"outboundTag\":\"direct\"}]}}").isEmpty(),
-                "Xray preflight rejects unsupported routing rule types");
+        check(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"random\",\"outboundTag\":\"direct\"}]}}").isEmpty(),
+                "Xray preflight preserves forward-compatible routing rule types");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"domain\":[\"\"]}]}}").isEmpty(),
                 "Xray preflight rejects empty routing domain selectors");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":\"10.0.0.1\"}]}}").isEmpty(),

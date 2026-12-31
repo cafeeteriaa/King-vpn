@@ -565,3 +565,12 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Capture native-call count and accumulated duration once per immutable runtime snapshot, then publish those same captured values and derive the average from them.
 - Strengthen JVM regression coverage to verify the average exactly matches the aggregate values exposed by that snapshot, including the zero-call case.
 - Additive diagnostics consistency improvement; native execution, protocol support, deadlines and recovery behavior remain unchanged.
+
+
+## Session 078 — Align Xray preflight JVM fixtures with current protocol contracts (2026-12-31)
+
+- Branch: `fix/xray-preflight-contracts-20261231`; parent HEAD: `00285e5bb088a76a45ab1fe6e9f12c8cfb49c5a3`.
+- Keep forward-compatible routing rule types accepted by preflight and align the regression assertion with that compatibility contract.
+- Supply the required WireGuard interface secret key in endpoint-focused fixtures so tests reach the intended endpoint/port validation rather than failing at the earlier interface-key requirement.
+- Retain the explicit missing-private-key rejection fixture unchanged.
+- No production capability is removed, weakened or restricted.

@@ -331,17 +331,17 @@ public final class KingXrayPolicyCheck {
                 "Shadowsocks outbound server with method and password is accepted");
 
         check(KingXrayConfigPreflight.validate(
-                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example:51820\"}]}}]}").isEmpty(),
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example:51820\"}]}}]}").isEmpty(),
                 "WireGuard DNS endpoint with a valid port is accepted");
         check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example\"}]}}]}").contains(
                         "endpoint must be a host and port from 1 to 65535"),
                 "WireGuard endpoint without a port is rejected");
         check(KingXrayConfigPreflight.validate(
-                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"[2001:db8::1]:51820\"}]}}]}").isEmpty(),
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"[2001:db8::1]:51820\"}]}}]}").isEmpty(),
                 "WireGuard bracketed IPv6 endpoint is accepted");
         check(KingXrayConfigPreflight.validate(
-                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example:70000\"}]}}]}").contains(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example:70000\"}]}}]}").contains(
                         "endpoint must be a host and port from 1 to 65535"),
                 "WireGuard endpoint port above range is rejected");
 

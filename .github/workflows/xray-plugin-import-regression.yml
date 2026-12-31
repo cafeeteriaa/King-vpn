@@ -14,6 +14,7 @@ on:
       - fix/xray-wireguard-peer-validation-20261231
       - fix/xray-jvm-preflight-fixtures-20261231
       - fix/xray-native-diagnostics-snapshot-20261231
+      - fix/xray-preflight-contracts-20261231
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"
