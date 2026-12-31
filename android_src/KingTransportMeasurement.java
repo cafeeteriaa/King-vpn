@@ -34,7 +34,7 @@ public final class KingTransportMeasurement {
                                     int probesSent, int probesLost, boolean ipv4Resolved, boolean ipv6Resolved,
                                     boolean dnsOk, boolean runtimeObserved, Boolean dnsLeakPassed,
                                     Boolean ipLeakPassed) {
-        if (configKey == null || configKey.isEmpty()) {
+        if (configKey == null || configKey.trim().isEmpty()) {
             throw new IllegalArgumentException("configKey is required");
         }
         if (coreId == null || coreId.trim().isEmpty()) {
