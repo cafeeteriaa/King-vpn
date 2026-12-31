@@ -184,6 +184,38 @@ public final class KingSelectionGateCheck {
         }
         check(immutableGateStats, "gate diagnostics snapshot is immutable");
 
+        // 12. Run-bound selection cannot reuse a passing measurement from an earlier execution.
+        KingSelectionGate.Decision oldRunOnly =
+                on.chooseRunBound("xray", 408, NOW + 20, null, legacyOrder, null, "current-run");
+        check(oldRunOnly.source == KingSelectionGate.Source.LEGACY_FALLBACK
+                        && "NO_ELIGIBLE".equals(oldRunOnly.reason)
+                        && oldRunOnly.order == legacyOrder,
+                "previous-run measurements cannot authorize a new run");
+
+        // A measurement explicitly recorded for the active run becomes eligible without deleting history.
+        for (int i = 0; i < 3; i++) {
+            ev.record(new KingTransportMeasurement(uri("v1"), "xray", "current-run", NOW + 12 + i,
+                    KingTransportMeasurement.Failure.NONE, 25.0, 1_048_576L, 1_000_000_000L, 3, 0,
+                    true, true, true, true, Boolean.TRUE, Boolean.TRUE));
+            ev.record(new KingTransportMeasurement(uri("v2"), "xray", "current-run", NOW + 12 + i,
+                    KingTransportMeasurement.Failure.NONE, 24.0, 1_048_576L, 1_000_000_000L, 3, 0,
+                    true, true, true, true, Boolean.TRUE, Boolean.TRUE));
+        }
+        KingSelectionGate.Decision currentRun =
+                on.chooseRunBound("xray", 409, NOW + 20, null, legacyOrder, null, "current-run");
+        check(currentRun.source == KingSelectionGate.Source.PIPELINE,
+                "current-run evidence enables the run-bound pipeline");
+        check(contains(currentRun.order, uri("v1")) && contains(currentRun.order, uri("v2")),
+                "run-bound pipeline offers candidates measured in the current run");
+
+        boolean rejectedRunId = false;
+        try {
+            on.chooseRunBound("xray", 410, NOW + 20, null, legacyOrder, null, "");
+        } catch (IllegalArgumentException expected) {
+            rejectedRunId = true;
+        }
+        check(rejectedRunId, "run-bound selection requires a non-empty run id");
+
         System.out.println("OK KingSelectionGateCheck " + checks + " checks");
     }
 
