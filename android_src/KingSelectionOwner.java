@@ -265,6 +265,17 @@ public final class KingSelectionOwner {
     }
 
     /**
+     * Chooses using evidence tied to the current execution run. Previous-run evidence
+     * cannot authorize a candidate; all existing choose overloads retain their behavior.
+     */
+    public KingSelectionGate.Decision chooseRunBound(
+            String core, String runId, long nowMs, KingSelectionPipeline.Cancellation cancel,
+            List<KingFailoverPlanner.Candidate> legacyOrder, KingStageBudget budget) {
+        KingStageBudget run = budget != null ? budget : new KingStageBudget();
+        return gate.chooseRunBound(core, SCAN_BATCH, nowMs, cancel, legacyOrder, run, runId);
+    }
+
+    /**
      * Read-only snapshot of the one owned selection pipeline. This does not execute selection,
      * enable the gate, or change the legacy fallback path.
      */
