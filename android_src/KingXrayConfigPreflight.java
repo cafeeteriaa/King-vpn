@@ -2020,12 +2020,23 @@ public final class KingXrayConfigPreflight {
     }
 
     private static boolean isValidAlpnToken(String value) {
-        if (value == null || value.isEmpty() || value.length() > 255) return false;
+        if (value == null || value.isEmpty()) return false;
+        // RFC 7301 bounds each opaque protocol identifier to 1..255 octets,
+        // not Java UTF-16 code units. Measure the exact UTF-8 representation
+        // passed through the JSON/native boundary.
+        if (value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 255) return false;
         for (int i = 0; i < value.length(); i++) {
             char ch = value.charAt(i);
-            // ALPN protocol identifiers are opaque, non-empty octet strings.
-            // Reject whitespace and control bytes without restricting valid
-            // extension tokens to a hard-coded protocol-name registry.
+            // Do not let malformed UTF-16 be silently replaced during UTF-8
+            // encoding; preserve all valid opaque extension identifiers.
+            if (Character.isHighSurrogate(ch)) {
+                if (i + 1 >= value.length() || !Character.isLowSurrogate(value.charAt(i + 1))) {
+                    return false;
+                }
+                i++;
+                continue;
+            }
+            if (Character.isLowSurrogate(ch)) return false;
             if (Character.isWhitespace(ch) || Character.isISOControl(ch)) return false;
         }
         return true;
