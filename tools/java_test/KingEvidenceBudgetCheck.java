@@ -1,5 +1,6 @@
 package com.kingvpn.king_vpn;
 
+import java.util.EnumMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -112,6 +113,8 @@ public final class KingEvidenceBudgetCheck {
         check(!afterReplacement.fromCache,
                 "same-count evidence replacement invalidates cached selection");
 
+        final KingStageBudget shared = new KingStageBudget(100, 100, 100, 100);
+
         // Invalid stage queries fail with the same documented argument error as charge/refund.
         boolean nullRemainingRejected = false;
         boolean nullLimitRejected = false;
@@ -124,8 +127,29 @@ public final class KingEvidenceBudgetCheck {
         check(nullRemainingRejected && nullLimitRejected && nullUsedRejected && nullRefusalsRejected,
                 "all stage budget queries reject null stages consistently");
 
+        // Multi-stage reservations are atomic: a failed stage cannot partially consume another stage.
+        KingStageBudget transactional = new KingStageBudget(2, 1, 3, 4);
+        EnumMap<KingStageBudget.Stage, Integer> reservation =
+                new EnumMap<>(KingStageBudget.Stage.class);
+        reservation.put(KingStageBudget.Stage.SCAN, 1);
+        reservation.put(KingStageBudget.Stage.EVIDENCE, 2);
+        check(transactional.tryChargeAll(reservation), "multi-stage reservation succeeds when every stage has capacity");
+        EnumMap<KingStageBudget.Stage, Integer> rejectedReservation =
+                new EnumMap<>(KingStageBudget.Stage.class);
+        rejectedReservation.put(KingStageBudget.Stage.SCAN, 2);
+        rejectedReservation.put(KingStageBudget.Stage.EVIDENCE, 1);
+        check(!transactional.tryChargeAll(rejectedReservation), "multi-stage reservation refuses when one stage is exhausted");
+        check(transactional.used(KingStageBudget.Stage.SCAN) == 1
+                        && transactional.used(KingStageBudget.Stage.EVIDENCE) == 2,
+                "failed multi-stage reservation changes no stage usage");
+        check(transactional.refusals(KingStageBudget.Stage.SCAN) == 1,
+                "each exhausted stage records one atomic reservation refusal");
+        transactional.refundAll(reservation);
+        check(transactional.used(KingStageBudget.Stage.SCAN) == 0
+                        && transactional.used(KingStageBudget.Stage.EVIDENCE) == 0,
+                "multi-stage refund rolls back all reserved stages");
+
         // Concurrent callers share one budget: no stage can be overspent or lose refusal accounting.
-        final KingStageBudget shared = new KingStageBudget(100, 100, 100, 100);
         final AtomicInteger accepted = new AtomicInteger();
         final CountDownLatch ready = new CountDownLatch(16);
         final CountDownLatch start = new CountDownLatch(1);
