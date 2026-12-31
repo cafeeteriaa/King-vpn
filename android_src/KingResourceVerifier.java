@@ -80,10 +80,15 @@ public final class KingResourceVerifier {
         KingResourceRegistry.View view = registry.view(resourceId);
         if (view == null) return out(Status.NOT_FOUND, resourceId, 0, 0, reasons);
         String state = view.state;
+        KingCapabilityState.State invalidatedSelectableState = null;
         if (runId != null && ("VERIFIED".equals(state) || "RECOVERED".equals(state))) {
             // A prior run's VERIFIED state must not remain selectable while this run is
             // waiting for its own measurement. Degrade first; only fresh run-bound evidence
             // can promote it back to VERIFIED.
+            try { invalidatedSelectableState = KingCapabilityState.State.valueOf(state); }
+            catch (IllegalArgumentException impossibleState) {
+                return out(Status.STATE_REFUSED, resourceId, 0, 0, reasons);
+            }
             if (!registry.beginRunVerification(resourceId, runId)) {
                 reasons.add("run " + runId + " could not invalidate prior " + state + " evidence");
                 return out(Status.STATE_REFUSED, resourceId, 0, 0, reasons);
@@ -145,10 +150,12 @@ public final class KingResourceVerifier {
         for (KingFailoverPlanner.Candidate p : planned) {
             if (isCancelled(cancel)) {
                 if (startedHere) registry.cancelVerification(resourceId, previousState);
+                if (invalidatedSelectableState != null) registry.cancelRunVerification(resourceId, invalidatedSelectableState);
                 return out(Status.CANCELLED, resourceId, planned.size(), verified, reasons);
             }
             if (budget != null && !budget.tryCharge(KingStageBudget.Stage.EVIDENCE, 1)) {
                 if (startedHere) registry.cancelVerification(resourceId, previousState);
+                if (invalidatedSelectableState != null) registry.cancelRunVerification(resourceId, invalidatedSelectableState);
                 reasons.add("EVIDENCE budget exhausted after " + verified + " of " + planned.size());
                 return out(Status.BUDGET_EXHAUSTED, resourceId, planned.size(), verified, reasons);
             }
@@ -175,6 +182,7 @@ public final class KingResourceVerifier {
 
         if (isCancelled(cancel)) {
             if (startedHere) registry.cancelVerification(resourceId, previousState);
+            if (invalidatedSelectableState != null) registry.cancelRunVerification(resourceId, invalidatedSelectableState);
             return out(Status.CANCELLED, resourceId, planned.size(), verified, reasons);
         }
 
