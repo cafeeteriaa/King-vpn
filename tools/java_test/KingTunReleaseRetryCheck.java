@@ -79,6 +79,10 @@ public final class KingTunReleaseRetryCheck {
         check(((Long) staleSnapshot.get("nextDelayMs"))
                         .equals((Long) monotonicSnapshot.get("nextDelayMs")),
                 "stale diagnostic timestamp cannot increase the next retry delay");
+        check(staleSnapshot.get("nextAttemptDue").equals(monotonicSnapshot.get("nextAttemptDue")),
+                "stale diagnostic timestamp cannot rewind attempt readiness");
+        check(Boolean.FALSE.equals(initialSnapshot.get("windowExpired")),
+                "new retry cycle has not expired its hard window");
         check(r.delayUntilNextMs(Math.max(0L, now - 10_000L))
                         == r.delayUntilNextMs(now),
                 "stale direct delay query cannot increase the next retry delay");
