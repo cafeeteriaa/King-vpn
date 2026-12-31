@@ -90,7 +90,8 @@ public final class KingEvidenceRepository {
      */
     public synchronized List<KingTransportMeasurement> windowForRun(
             String configKey, String coreId, String runId, long nowMs) {
-        if (configKey == null || configKey.isEmpty() || coreId == null || coreId.trim().isEmpty()
+        if (configKey == null || configKey.trim().isEmpty()
+                || coreId == null || coreId.trim().isEmpty()
                 || runId == null || runId.trim().isEmpty()) {
             throw new IllegalArgumentException("config, core and runId are required");
         }
@@ -118,8 +119,9 @@ public final class KingEvidenceRepository {
         }
         Map<String, List<KingTransportMeasurement>> snapshot = new LinkedHashMap<>();
         for (KingFailoverPlanner.Candidate candidate : candidates) {
-            if (candidate == null || candidate.config == null || candidate.coreId == null) {
-                throw new IllegalArgumentException("candidate is required");
+            if (candidate == null || candidate.config == null || candidate.config.trim().isEmpty()
+                    || candidate.coreId == null || candidate.coreId.trim().isEmpty()) {
+                throw new IllegalArgumentException("candidate config and core are required");
             }
             String key = keyOf(candidate.config, candidate.coreId);
             if (snapshot.containsKey(key)) continue;
