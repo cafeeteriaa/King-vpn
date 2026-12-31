@@ -649,3 +649,12 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Use saturating arithmetic and publish an explicit total-at-limit signal to avoid overflow ambiguity.
 - Extend the JVM contract to verify failed/total derivations and saturation signaling.
 - No native execution, protocol admission, timeout, cancellation, recovery, lifecycle or TUN ownership path is altered.
+
+
+## Session 089 — Track Xray native pending-operation high-water mark (2026-12-31)
+
+- Branch: `feat/xray-pending-native-peak-telemetry-20261231`; parent HEAD: `6a4665ba0d670784021ff25bf049b157a3ee1006`.
+- Record the exact admitted pending-operation count at the successful CAS point, preserving the historical peak even when workers finish concurrently.
+- Publish `pendingNativePeak` in runtime diagnostics without changing admission limits or native execution.
+- Extend JVM contract checks for first admission, peak growth, release stability and later admissions below the peak.
+- Existing pending-slot admission/release behavior and single-owner lifecycle/TUN paths remain intact.

@@ -72,6 +72,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final ReentrantLock publishLock = new ReentrantLock();
     private final Object queryLock = new Object();
     private final AtomicInteger pendingNative = new AtomicInteger();
+    /** Highest simultaneously admitted native-call count for this adapter instance. */
+    private final AtomicInteger pendingNativePeak = new AtomicInteger();
     private final AtomicInteger workersStarted = new AtomicInteger();
     private final AtomicInteger workersLaunchAccepted = new AtomicInteger();
     private final java.util.concurrent.atomic.AtomicLong workerLaunchFailures = new java.util.concurrent.atomic.AtomicLong();
@@ -299,6 +301,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         int capturedNativeOperationsInFlight = (startInFlight ? 1 : 0)
                 + (stopInFlight ? 1 : 0) + (queryInFlight ? 1 : 0);
         out.put("pendingNativeOps", capturedPendingNativeOps);
+        out.put("pendingNativePeak", pendingNativePeak.get());
         out.put("nativeWorkPending", capturedPendingNativeOps > 0);
         out.put("nativeOperationsInFlight", capturedNativeOperationsInFlight);
         // A compact, derived label makes native activity readable without inferring it
@@ -388,6 +391,20 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         }
     }
 
+    /** Acquires a pending slot and atomically records the exact admitted high-water value. */
+    static boolean acquirePendingSlot(AtomicInteger pending, AtomicInteger peak) {
+        if (pending == null || peak == null) throw new IllegalArgumentException("pending and peak counters are required");
+        while (true) {
+            int current = pending.get();
+            if (current == Integer.MAX_VALUE) return false;
+            int admitted = current + 1;
+            if (pending.compareAndSet(current, admitted)) {
+                peak.accumulateAndGet(admitted, Math::max);
+                return true;
+            }
+        }
+    }
+
     /** Releases one pending-native slot without allowing a negative count. */
     static boolean releasePendingSlot(AtomicInteger pending) {
         if (pending == null) throw new IllegalArgumentException("pending counter is required");
@@ -457,7 +474,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
 
     /** Starts a wrapped call on its own daemon worker. The pending count rises here. */
     private void launch(FutureTask<Boolean> task, String name) {
-        if (!acquirePendingSlot(pendingNative)) {
+        if (!acquirePendingSlot(pendingNative, pendingNativePeak)) {
             // This task was published by its caller but will never receive a worker.
             // Mark it terminal before returning so shared-query admission can replace it
             // on the next request instead of coalescing forever onto an unstarted task.

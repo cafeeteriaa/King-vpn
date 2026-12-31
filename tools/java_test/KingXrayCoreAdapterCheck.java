@@ -62,6 +62,16 @@ public final class KingXrayCoreAdapterCheck {
         check(KingXrayCoreAdapter.releasePendingSlot(pendingBoundary)
                         && pendingBoundary.get() == Integer.MAX_VALUE - 1,
                 "pending-native release safely decrements a saturated counter");
+        java.util.concurrent.atomic.AtomicInteger pendingPeak = new java.util.concurrent.atomic.AtomicInteger();
+        pendingBoundary.set(0);
+        check(KingXrayCoreAdapter.acquirePendingSlot(pendingBoundary, pendingPeak) && pendingPeak.get() == 1,
+                "pending admission records its first high-water mark");
+        check(KingXrayCoreAdapter.acquirePendingSlot(pendingBoundary, pendingPeak) && pendingPeak.get() == 2,
+                "pending admission raises the high-water mark monotonically");
+        check(KingXrayCoreAdapter.releasePendingSlot(pendingBoundary) && pendingPeak.get() == 2,
+                "pending release does not reduce the historical high-water mark");
+        check(KingXrayCoreAdapter.acquirePendingSlot(pendingBoundary, pendingPeak) && pendingPeak.get() == 2,
+                "later admission below the peak preserves the historical maximum");
         long wrappingDeadline = KingXrayCoreAdapter.deadlineAfterMillis(
                 Long.MAX_VALUE - 100L, 1_000L);
         check(KingXrayCoreAdapter.remainingMs(
