@@ -323,14 +323,18 @@ public final class KingResourceRegistry {
                 @Override public int compare(Entry a, Entry b) { return a.id.compareTo(b.id); }
             });
             for (Entry candidate : rejected) {
-                if (byId.size() - reclaimSlots + requiredSlots <= MAX_RESOURCES
-                        && totalRawBytes - reclaimBytes + requiredBytes <= MAX_RAW_BYTES) break;
+                long remainingSlots = (long) byId.size() - reclaimSlots;
+                long remainingBytes = totalRawBytes - reclaimBytes;
+                if (remainingSlots + requiredSlots <= (long) MAX_RESOURCES
+                        && remainingBytes >= 0L && requiredBytes <= MAX_RAW_BYTES - remainingBytes) break;
                 evictionIds.add(candidate.id);
                 reclaimSlots++;
                 reclaimBytes = saturatedAddNonNegative(reclaimBytes, rawBytes(candidate));
             }
-            if (byId.size() - reclaimSlots + requiredSlots > MAX_RESOURCES
-                    || totalRawBytes - reclaimBytes + requiredBytes > MAX_RAW_BYTES) {
+            long remainingSlots = (long) byId.size() - reclaimSlots;
+            long remainingBytes = totalRawBytes - reclaimBytes;
+            if (remainingSlots < 0L || remainingSlots + requiredSlots > (long) MAX_RESOURCES
+                    || remainingBytes < 0L || requiredBytes > MAX_RAW_BYTES - remainingBytes) {
                 issues.add("REGISTRY_FULL");
                 return new AddResult(AddStatus.FULL, ids, issues);
             }
