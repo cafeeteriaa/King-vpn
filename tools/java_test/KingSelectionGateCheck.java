@@ -240,6 +240,15 @@ public final class KingSelectionGateCheck {
             rejectedBlankCandidateKey = true;
         }
         check(rejectedBlankCandidateKey, "atomic evidence snapshot rejects blank candidate config keys");
+        boolean rejectedBlankMeasurementConfig = false;
+        try {
+            new KingTransportMeasurement("   ", "xray", "blank-config-run", NOW + 30,
+                    KingTransportMeasurement.Failure.NONE, 1.0, 0L, 0L, 1, 0,
+                    true, true, true, true, Boolean.TRUE, Boolean.TRUE);
+        } catch (IllegalArgumentException expected) {
+            rejectedBlankMeasurementConfig = true;
+        }
+        check(rejectedBlankMeasurementConfig, "transport measurements reject whitespace-only config keys");
         List<KingTransportMeasurement> absentRun =
                 ev.windowForRun(uri("v1"), "xray", "not-recorded", NOW + 20);
         check(absentRun.isEmpty(), "unknown run returns an empty scoped snapshot");
