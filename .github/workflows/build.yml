@@ -2,7 +2,7 @@ name: King VPN Android CI
 
 on:
   push:
-    branches: [main, master, feat/king-unified-network-engine-20261202, fix/xray-selection-owner-java-20261231, fix/xray-json-number-contract-20261231, fix/xray-preflight-numeric-boundaries-20261231, fix/xray-lifecycle-diagnostic-snapshot-20261231, fix/xray-worker-launch-accounting-20261231, fix/xray-json-unicode-edgecases-20261231, fix/xray-wireguard-peer-validation-20261231, fix/xray-jvm-preflight-fixtures-20261231, fix/xray-native-diagnostics-snapshot-20261231, fix/xray-preflight-contracts-20261231, feat/xray-recovery-observability-20261231, feat/xray-native-activity-contract-20261231, feat/xray-native-operation-telemetry-20261231, feat/xray-duration-saturation-signal-20261231, feat/xray-native-duration-snapshot-coherence-20261231, fix/xray-error-telemetry-lock-20261231]
+    branches: [main, master, feat/king-unified-network-engine-20261202, fix/xray-selection-owner-java-20261231, fix/xray-json-number-contract-20261231, fix/xray-preflight-numeric-boundaries-20261231, fix/xray-lifecycle-diagnostic-snapshot-20261231, fix/xray-worker-launch-accounting-20261231, fix/xray-json-unicode-edgecases-20261231, fix/xray-wireguard-peer-validation-20261231, fix/xray-jvm-preflight-fixtures-20261231, fix/xray-native-diagnostics-snapshot-20261231, fix/xray-preflight-contracts-20261231, feat/xray-recovery-observability-20261231, feat/xray-native-activity-contract-20261231, feat/xray-native-operation-telemetry-20261231, feat/xray-duration-saturation-signal-20261231, feat/xray-native-duration-snapshot-coherence-20261231, fix/xray-error-telemetry-lock-20261231, feat/xray-native-outcome-breakdown-20261231]
   pull_request:
   workflow_dispatch:
 

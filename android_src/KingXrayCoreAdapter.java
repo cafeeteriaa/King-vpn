@@ -357,6 +357,14 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("nativeCallTrueResults", measuredNativeTrueResults);
         out.put("nativeCallFalseResults", measuredNativeFalseResults);
         out.put("nativeCallExceptions", measuredNativeExceptions);
+        // Keep the failed and total outcome views derived from the same locked counters.
+        long measuredNativeFailures = saturatedNonNegativeAdd(
+                measuredNativeFalseResults, measuredNativeExceptions);
+        long measuredNativeOutcomeTotal = saturatedNonNegativeAdd(
+                measuredNativeTrueResults, measuredNativeFailures);
+        out.put("nativeCallFailedResults", measuredNativeFailures);
+        out.put("nativeCallOutcomeTotal", measuredNativeOutcomeTotal);
+        out.put("nativeCallOutcomeTotalAtLimit", measuredNativeOutcomeTotal == Long.MAX_VALUE);
         out.put("lastNativeCallOutcome", measuredLastNativeCallOutcome);
         out.put("lastNativeCallDurationMs", measuredLastNativeCallDurationMs);
         out.put("diagnostic", diagnostic());

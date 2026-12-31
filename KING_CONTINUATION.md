@@ -640,3 +640,12 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Bring the native `Error` outcome path under the same telemetry lock used by ordinary results, exceptions, duration aggregation and snapshot capture.
 - Extend the JVM adapter contract to verify fatal native-call outcomes are included in the published outcome-counter conservation equation.
 - Telemetry-only synchronization; native execution, deadlines, cancellation, lifecycle transitions, retry behavior and TUN ownership are unchanged.
+
+
+## Session 088 — Derive Xray native outcome totals from coherent counters (2026-12-31)
+
+- Branch: `feat/xray-native-outcome-breakdown-20261231`; parent HEAD: `4d1d31515c6950f6784bcd5e0f6d01522a1d188b`.
+- Expose derived failed-result and total-outcome counters from the same locked native telemetry snapshot.
+- Use saturating arithmetic and publish an explicit total-at-limit signal to avoid overflow ambiguity.
+- Extend the JVM contract to verify failed/total derivations and saturation signaling.
+- No native execution, protocol admission, timeout, cancellation, recovery, lifecycle or TUN ownership path is altered.

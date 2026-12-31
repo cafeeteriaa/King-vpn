@@ -533,6 +533,16 @@ public final class KingXrayCoreAdapterCheck {
                         && nativeExceptions <= durationCalls
                         && trueResults + falseResults + nativeExceptions == durationCalls,
                 "runtime snapshot publishes native outcome counters from one coherent metrics revision");
+        long failedResults = ((Number) durationSnapshot.get("nativeCallFailedResults")).longValue();
+        long outcomeTotal = ((Number) durationSnapshot.get("nativeCallOutcomeTotal")).longValue();
+        check(failedResults == KingXrayCoreAdapter.saturatedNonNegativeAdd(
+                        falseResults, nativeExceptions),
+                "runtime snapshot derives failed native outcomes from false and exception counters");
+        check(outcomeTotal == KingXrayCoreAdapter.saturatedNonNegativeAdd(trueResults, failedResults),
+                "runtime snapshot derives total outcomes from its captured result counters");
+        check(Boolean.valueOf(outcomeTotal == Long.MAX_VALUE).equals(
+                        durationSnapshot.get("nativeCallOutcomeTotalAtLimit")),
+                "runtime snapshot exposes outcome-total saturation without overflow");
         check(durationMax <= durationTotal,
                 "runtime snapshot maximum native duration does not exceed its captured total");
         check(durationAverage == (durationCalls == 0L ? 0L : durationTotal / durationCalls),

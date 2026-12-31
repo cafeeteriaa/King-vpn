@@ -21,6 +21,7 @@ on:
       - feat/xray-duration-saturation-signal-20261231
       - feat/xray-native-duration-snapshot-coherence-20261231
       - fix/xray-error-telemetry-lock-20261231
+      - feat/xray-native-outcome-breakdown-20261231
     paths:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
