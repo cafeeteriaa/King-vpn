@@ -7,6 +7,7 @@ on:
       - dev/xray-completion-20261218
       - fix/xray-selection-owner-java-20261231
       - fix/xray-json-number-contract-20261231
+      - fix/xray-preflight-numeric-boundaries-20261231
     paths:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
@@ -22,6 +23,8 @@ on:
       - "android_src/KingXrayConfigPreflight.java"
       - "android_src/KingJsonParser.java"
       - "android_src/KingXrayCoreAdapter.java"
+      - "tools/java_test/KingXrayCoreAdapterCheck.java"
+      - "test/test_xray_core_adapter_java.py"
       - "android_src/KingVpnService.java"
       - "android_src/KingTunGenerationLedger.java"
       - "android_src/KingTunReleaseRetry.java"

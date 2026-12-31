@@ -490,3 +490,11 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Correct the VMess vnext acceptance fixture to include the required non-empty users array and a valid user ID; production endpoint/user validation remains strict.
 - Preserve all runtime, protocol, routing, and transport capabilities; no production validation was relaxed.
 - Re-run existing source, JVM, native and plugin regression workflows on the new exact head.
+
+
+## Session 070 — Make Xray endpoint-port boundary fixtures independently valid (2026-12-31)
+
+- Branch: `fix/xray-preflight-numeric-boundaries-20261231`; parent HEAD: `03c40708cf8daee16b609a96cfd1f75e1e4c65c7`.
+- Fix positive and negative VLESS vnext port-boundary fixtures by supplying the required valid user object, so each assertion reaches port validation rather than failing earlier on the mandatory users list.
+- Production preflight behavior is unchanged; mathematically integral decimal ports remain accepted, fractional/out-of-range values remain rejected.
+- Trigger existing Android, Xray native and plugin regression workflows for this branch and relevant Java contract changes.

@@ -140,7 +140,7 @@ public final class KingXrayCoreAdapterCheck {
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":[]}}]}").isEmpty(),
                 "Xray preflight rejects a non-object TLS settings block");
 
-        check(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[{\"usage\":\"encipherment\",\"certificate\":[\"-----BEGIN CERTIFICATE-----\"],\"key\":\"private-key\",\"oneTimeLoading\":true,\"buildChain\":false,\"ocspStapling\":3600}]}}}]}").isEmpty(),
+        check(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[{\"usage\":\"encipherment\",\"certificate\":[\"-----BEGIN CERTIFICATE-----\"],\"key\":\"private-key\",\"oneTimeLoading\":true,\"buildChain\":false,\"ocspStapling\":3600,\"users\":[{\"id\":\"00000000-0000-4000-8000-000000000001\",\"encryption\":\"none\"}]}]}}}]}").isEmpty(),
                 "Xray preflight accepts structured TLS certificate entries");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"certificates\":[null]}}}]}").isEmpty(),
                 "Xray preflight rejects null TLS certificate entries");
@@ -253,11 +253,11 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-numeric endpoint port");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":70000}]}}]}").isEmpty(),
                 "Xray preflight rejects an endpoint port above the TCP/UDP port range");
-        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443.0}]}}]}")),
+        check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443.0,\"users\":[{\"id\":\"00000000-0000-4000-8000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),
                 "Xray preflight accepts mathematically integral decimal endpoint ports");
-        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443.5}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443.5,\"users\":[{\"id\":\"00000000-0000-4000-8000-000000000001\",\"encryption\":\"none\"}]}]}}]}").isEmpty(),
                 "Xray preflight rejects fractional endpoint ports exactly");
-        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":65535.0000000000000001}]}}]}").isEmpty(),
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":65535.0000000000000001,\"users\":[{\"id\":\"00000000-0000-4000-8000-000000000001\",\"encryption\":\"none\"}]}]}}]}").isEmpty(),
                 "Xray preflight rejects high-precision endpoint port overflow without floating-point rounding");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":0}]}}]}").isEmpty(),
                 "Xray preflight rejects port zero");
