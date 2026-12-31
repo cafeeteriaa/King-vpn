@@ -850,6 +850,17 @@ public final class KingXrayPolicyCheck {
                 "{\"inbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"reality\",\"realitySettings\":{\"dest\":\"example.org:443\",\"privateKey\":\"server-private-key\",\"shortIds\":[\"0123\",\"0123\"]}}}]}").contains("shortIds contains duplicate value"),
                 "Reality rejects duplicate server short IDs");
         
+
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"alpn\\":[\\"h3\\",\\"h2\\",\\"king-extension-token\\"]}}}]}").isEmpty(),
+                "TLS accepts opaque extension ALPN identifiers without a hard-coded registry");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"alpn\\":[\\"h2\\",\\"bad\\\\nvalue\\"]}}}]}").contains("alpn[1] must be a valid token"),
+                "TLS rejects control characters in ALPN identifiers");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"outbounds\\":[{\\"protocol\\":\\"freedom\\",\\"streamSettings\\":{\\"security\\":\\"tls\\",\\"tlsSettings\\":{\\"alpn\\":[\\"\\"]}}}]}").contains("alpn[0] must be a valid token"),
+                "TLS rejects empty ALPN identifiers");
+
         System.out.println("KingXrayPolicyCheck: " + checks + " assertions passed");
     }
 }
