@@ -262,7 +262,7 @@ public final class KingXrayPolicyCheck {
                 "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"endpoint\":\"edge.example:443\"}]}}]}").isEmpty(),
                 "WireGuard peer with public key and endpoint is accepted");
         check(KingXrayConfigPreflight.validate(
-                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\"}]}}]}").contains(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"key\"}]}}]}").contains(
                         "peers[0].endpoint must be a non-empty string"),
                 "WireGuard peer without endpoint is rejected");
 

@@ -540,3 +540,11 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Correct Java string escaping in the IPv4 WireGuard endpoint/CIDR regression cases so the JVM harness compiles.
 - Supply the required WireGuard interface secret key in the policy acceptance fixture, keeping the assertion focused on peer public-key and endpoint acceptance.
 - Preserve all protocol and runtime paths; no feature is disabled or removed.
+
+
+## Session 075 — Repair Xray JVM regression fixtures (2026-12-31)
+
+- Branch: `fix/xray-wireguard-jvm-fixtures-20261231`; parent HEAD: `ba17d3d4e1e1c421decf6e23471fba2c4acd966d`.
+- Correct Java string escaping in the IPv4 WireGuard endpoint/CIDR regression cases so the JVM harness compiles.
+- Supply the required WireGuard interface secret key in the policy acceptance fixture, keeping the assertion focused on peer public-key and endpoint acceptance.
+- Preserve all protocol and runtime paths; no feature is disabled or removed.
