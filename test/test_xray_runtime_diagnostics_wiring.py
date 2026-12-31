@@ -9,7 +9,7 @@ SERVICE = (ROOT / "android_src/KingVpnService.java").read_text(encoding="utf-8")
 
 class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
     def test_adapter_exposes_immutable_runtime_snapshot(self):
-        for field in ("snapshotSchemaVersion", "snapshotCapturedAtMonotonicMs", "coreId", "lifecycleState", "lifecycleStateRevision", "listenerBound", "pendingNativeOps",
+        for field in ("snapshotSchemaVersion", "snapshotCapturedAtMonotonicMs", "coreId", "lifecycleState", "lifecycleStateRevision", "listenerBound", "pendingNativeOps", "pendingNativePeak",
                       "workersStarted", "workersLaunchAccepted", "workerLaunchFailures", "nativeStartInFlight", "nativeStopInFlight", "nativeQueryInFlight", "restartFailures", "queryTimeouts", "queryFailures", "startTimeouts", "stopTimeouts",
                       "nativeStartFailures", "nativeStopFailures", "verifiedStops",
                       "nativeCallCount", "nativeCallDurationTotalMs", "nativeCallDurationMaxMs",
@@ -19,15 +19,17 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
                       "startDeadlineMs", "stopDeadlineMs", "queryDeadlineMs",
                       "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
-        self.assertIn('out.put("lastNativeCallOutcome", lastNativeCallOutcome.get())', ADAPTER)
-        self.assertIn('out.put("lastNativeCallDurationMs", lastNativeCallDurationMs.get())', ADAPTER)
+        self.assertIn('out.put("lastNativeCallOutcome", measuredLastNativeCallOutcome)', ADAPTER)
+        self.assertIn('out.put("lastNativeCallDurationMs", measuredLastNativeCallDurationMs)', ADAPTER)
+        self.assertIn('measuredLastNativeCallOutcome = lastNativeCallOutcome.get()', ADAPTER)
+        self.assertIn('measuredLastNativeCallDurationMs = lastNativeCallDurationMs.get()', ADAPTER)
         self.assertIn('lastNativeCallOutcome.set(result ? "TRUE" : "FALSE")', ADAPTER)
         self.assertIn('lastNativeCallOutcome.set("EXCEPTION")', ADAPTER)
         self.assertIn("lastNativeCallDurationMs.set(elapsedMs)", ADAPTER)
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)
-        self.assertIn("static boolean acquirePendingSlot(AtomicInteger pending)", ADAPTER)
+        self.assertIn("static boolean acquirePendingSlot(AtomicInteger pending, AtomicInteger peak)", ADAPTER)
         self.assertIn("static boolean releasePendingSlot(AtomicInteger pending)", ADAPTER)
-        self.assertIn("if (!acquirePendingSlot(pendingNative))", ADAPTER)
+        self.assertIn("if (!acquirePendingSlot(pendingNative, pendingNativePeak))", ADAPTER)
         self.assertIn("java.util.Map<String, Object> lifecycleSnapshot = lifecycle.diagnosticsSnapshot()", ADAPTER)
         self.assertIn('out.put("lifecycleState", lifecycleSnapshot.get("state"))', ADAPTER)
         self.assertIn('out.put("lifecycleStateRevision", lifecycleSnapshot.get("stateRevision"))', ADAPTER)

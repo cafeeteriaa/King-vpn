@@ -334,7 +334,7 @@ public final class KingXrayPolicyCheck {
                 "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example:51820\"}]}}]}").isEmpty(),
                 "WireGuard DNS endpoint with a valid port is accepted");
         check(KingXrayConfigPreflight.validate(
-                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example\"}]}}]}").contains(
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"key\",\"endpoint\":\"vpn.example\"}]}}]}").contains(
                         "endpoint must be a host and port from 1 to 65535"),
                 "WireGuard endpoint without a port is rejected");
         check(KingXrayConfigPreflight.validate(

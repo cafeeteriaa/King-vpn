@@ -23,6 +23,7 @@ on:
       - fix/xray-error-telemetry-lock-20261231
       - feat/xray-native-outcome-breakdown-20261231
       - feat/xray-pending-native-peak-telemetry-20261231
+      - feat/xray-pending-peak-concurrency-contract-20261231
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"

@@ -628,6 +628,11 @@ public final class KingXrayConfigPreflight {
                                             return "Xray routing.rules[" + i + "].ip["
                                                     + valueIndex + "] must be a valid IPv4 or IPv6 address/CIDR";
                                         }
+                                    } else if ("source".equals(field)) {
+                                        if (!isValidIpCidr(token)) {
+                                            return "Xray routing.rules[" + i + "].source["
+                                                    + valueIndex + "] must be a valid IPv4 or IPv6 address/CIDR";
+                                        }
                                     } else if (token.indexOf('/') >= 0) {
                                         return "Xray routing.rules[" + i + "]." + field
                                                 + "[" + valueIndex + "] must not contain a CIDR prefix";

@@ -658,3 +658,12 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Publish `pendingNativePeak` in runtime diagnostics without changing admission limits or native execution.
 - Extend JVM contract checks for first admission, peak growth, release stability and later admissions below the peak.
 - Existing pending-slot admission/release behavior and single-owner lifecycle/TUN paths remain intact.
+
+
+## Session 090 — Correct Xray source CIDR admission and align regression contracts (2026-12-31)
+
+- Branch: `feat/xray-pending-peak-concurrency-contract-20261231`; parent HEAD: `089feb6c8b82b05fb260e6570bba3af4f41ba384`.
+- Accept valid IPv4/IPv6 address and CIDR entries in Xray routing `source` selectors while retaining strict validation for `user` selectors.
+- Correct the WireGuard missing-port fixture so the endpoint check is reached after the required private-key check.
+- Update runtime-diagnostics source contracts for coherent captured outcome/duration values and the pending-native high-water field.
+- Preserve unknown configuration fields and all existing protocol/lifecycle/TUN execution paths.
