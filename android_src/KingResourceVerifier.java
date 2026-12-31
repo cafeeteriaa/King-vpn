@@ -76,8 +76,15 @@ public final class KingResourceVerifier {
         if (view == null) return out(Status.NOT_FOUND, resourceId, 0, 0, reasons);
         String state = view.state;
         if (runId != null && ("VERIFIED".equals(state) || "RECOVERED".equals(state))) {
-            reasons.add("run " + runId + " needs its own evidence; state " + state + " is not reused");
-            return out(Status.STATE_REFUSED, resourceId, 0, 0, reasons);
+            // A prior run's VERIFIED state must not remain selectable while this run is
+            // waiting for its own measurement. Degrade first; only fresh run-bound evidence
+            // can promote it back to VERIFIED.
+            if (!registry.beginRunVerification(resourceId, runId)) {
+                reasons.add("run " + runId + " could not invalidate prior " + state + " evidence");
+                return out(Status.STATE_REFUSED, resourceId, 0, 0, reasons);
+            }
+            state = registry.view(resourceId).state;
+            reasons.add("prior " + state + " evidence invalidated for run " + runId);
         }
         if (runId == null && ("VERIFIED".equals(state) || "RECOVERED".equals(state))) {
             if (registry.isSelectable(resourceId, nowMs)) {
