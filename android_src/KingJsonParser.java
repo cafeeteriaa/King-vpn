@@ -4,10 +4,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Strict JSON reader for config intelligence. It rejects trailing data, duplicate object keys,
- * raw control characters, and nesting deeper than MAX_DEPTH. Input size is capped by the caller.
+ * raw control characters, and nesting deeper than MAX_DEPTH. Callers own input admission and memory policy.
  * Values: Map (LinkedHashMap), List, String, KingJsonNumber, Boolean, or null.
  */
 public final class KingJsonParser {
@@ -33,6 +34,47 @@ public final class KingJsonParser {
             throw new IllegalArgumentException("trailing data after json value");
         }
         return v;
+    }
+
+    /**
+     * Visits a top-level JSON array one element at a time. Only the current element is
+     * materialized; the caller can make a validation pass followed by an application pass
+     * without retaining a batch-sized object graph.
+     */
+    public static void visitArray(String text, Consumer<Object> visitor) {
+        if (text == null) throw new IllegalArgumentException("json is null");
+        if (visitor == null) throw new IllegalArgumentException("visitor is required");
+        KingJsonParser parser = new KingJsonParser(text);
+        parser.skipWs();
+        if (parser.peek() != '[') throw new IllegalArgumentException("payload must be a json list");
+        parser.enter();
+        parser.pos++;
+        parser.skipWs();
+        if (parser.peek() == ']') {
+            parser.pos++;
+            parser.depth--;
+        } else {
+            while (true) {
+                visitor.accept(parser.value());
+                parser.skipWs();
+                char separator = parser.peek();
+                if (separator == ']') {
+                    parser.pos++;
+                    break;
+                }
+                if (separator != ',') throw new IllegalArgumentException("expected comma or closing bracket");
+                parser.pos++;
+                parser.skipWs();
+                if (parser.peek() == ']') {
+                    throw new IllegalArgumentException("trailing comma in json array");
+                }
+            }
+            parser.depth--;
+        }
+        parser.skipWs();
+        if (parser.pos != parser.s.length()) {
+            throw new IllegalArgumentException("trailing data after json value");
+        }
     }
 
     private Object value() {
@@ -130,7 +172,7 @@ public final class KingJsonParser {
                     if (pos + 4 > s.length()) throw new IllegalArgumentException("bad unicode escape");
                     int code = 0;
                     for (int i = 0; i < 4; i++) {
-                        int d = Character.digit(s.charAt(pos++), 16);
+                        int d = asciiHexValue(s.charAt(pos++));
                         if (d < 0) throw new IllegalArgumentException("bad unicode escape");
                         code = code * 16 + d;
                     }
@@ -149,20 +191,20 @@ public final class KingJsonParser {
         if (peek() == '0') {
             pos++;
         } else if (peek() >= '1' && peek() <= '9') {
-            while (pos < s.length() && Character.isDigit(s.charAt(pos))) pos++;
+            while (pos < s.length() && isAsciiDigit(s.charAt(pos))) pos++;
         } else {
             throw new IllegalArgumentException("bad number");
         }
         if (pos < s.length() && s.charAt(pos) == '.') {
             pos++;
-            if (!(pos < s.length() && Character.isDigit(s.charAt(pos)))) throw new IllegalArgumentException("bad fraction");
-            while (pos < s.length() && Character.isDigit(s.charAt(pos))) pos++;
+            if (!(pos < s.length() && isAsciiDigit(s.charAt(pos)))) throw new IllegalArgumentException("bad fraction");
+            while (pos < s.length() && isAsciiDigit(s.charAt(pos))) pos++;
         }
         if (pos < s.length() && (s.charAt(pos) == 'e' || s.charAt(pos) == 'E')) {
             pos++;
             if (pos < s.length() && (s.charAt(pos) == '+' || s.charAt(pos) == '-')) pos++;
-            if (!(pos < s.length() && Character.isDigit(s.charAt(pos)))) throw new IllegalArgumentException("bad exponent");
-            while (pos < s.length() && Character.isDigit(s.charAt(pos))) pos++;
+            if (!(pos < s.length() && isAsciiDigit(s.charAt(pos)))) throw new IllegalArgumentException("bad exponent");
+            while (pos < s.length() && isAsciiDigit(s.charAt(pos))) pos++;
         }
         return new KingJsonNumber(s.substring(start, pos));
     }
@@ -171,6 +213,17 @@ public final class KingJsonParser {
         if (!s.startsWith(word, pos)) throw new IllegalArgumentException("bad literal");
         pos += word.length();
         return value;
+    }
+
+    private static int asciiHexValue(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
     }
 
     private void enter() {

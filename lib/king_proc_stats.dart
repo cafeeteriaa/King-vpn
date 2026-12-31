@@ -15,6 +15,7 @@ int? parseProcStatTicks(String raw) {
   final utime = _nonNegative(tokens[11]);
   final stime = _nonNegative(tokens[12]);
   if (utime == null || stime == null) return null;
+  if (utime > 0x7fffffffffffffff - stime) return null;
   return utime + stime;
 }
 
@@ -24,6 +25,25 @@ int? parseVmRssKb(String status) {
   for (final line in status.split('\n')) {
     if (!line.startsWith('VmRSS:')) continue;
     final rest = line.substring('VmRSS:'.length).trim();
+    if (!rest.endsWith(' kB')) return null;
+    return _nonNegative(rest.substring(0, rest.length - 3).trim());
+  }
+  return null;
+}
+
+/// VmSize (virtual address-space size) in kB from /proc/self/status, or null.
+int? parseVmSizeKb(String status) => _parseStatusKb(status, 'VmSize:');
+
+/// VmHWM (peak resident set size) in kB from /proc/self/status, or null.
+int? parseVmPeakRssKb(String status) => _parseStatusKb(status, 'VmHWM:');
+
+/// VmSwap (swapped process memory) in kB from /proc/self/status, or null.
+int? parseVmSwapKb(String status) => _parseStatusKb(status, 'VmSwap:');
+
+int? _parseStatusKb(String status, String key) {
+  for (final line in status.split('\n')) {
+    if (!line.startsWith(key)) continue;
+    final rest = line.substring(key.length).trim();
     if (!rest.endsWith(' kB')) return null;
     return _nonNegative(rest.substring(0, rest.length - 3).trim());
   }

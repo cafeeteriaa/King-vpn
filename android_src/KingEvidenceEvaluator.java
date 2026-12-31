@@ -88,7 +88,7 @@ public final class KingEvidenceEvaluator {
      */
     public static Result evaluateBound(String configKey, String coreId, String runId,
                                        List<KingTransportMeasurement> window) {
-        if (runId == null || runId.isEmpty()) {
+        if (runId == null || runId.trim().isEmpty()) {
             throw new IllegalArgumentException("runId is required");
         }
         if (configKey == null || configKey.isEmpty() || coreId == null || window == null) {
@@ -131,6 +131,36 @@ public final class KingEvidenceEvaluator {
             }
             Result r = evaluate(c.config, c.coreId, window);
             out.put(KingFailoverSelection.keyOf(c), new KingCapabilityRanking.Entry(r.sample, r.state));
+        }
+        return out;
+    }
+
+    /**
+     * Builds selection evidence using only measurements from the requested live run.
+     * Previous-run samples remain stored for diagnostics and history, but cannot authorize
+     * a candidate in a different run.
+     */
+    public static Map<String, KingCapabilityRanking.Entry> toSelectionEvidenceBound(
+            KingEvidenceRepository repo, long nowMs, List<KingFailoverPlanner.Candidate> candidates,
+            String runId) {
+        if (repo == null || candidates == null || runId == null || runId.trim().isEmpty()) {
+            throw new IllegalArgumentException("repository, candidates and runId are required");
+        }
+        Map<String, List<KingTransportMeasurement>> snapshot =
+                repo.snapshotForRun(candidates, runId, nowMs);
+        Map<String, KingCapabilityRanking.Entry> out = new HashMap<>();
+        Map<String, KingCapabilityRanking.Entry> evaluatedPairs = new HashMap<>();
+        for (KingFailoverPlanner.Candidate candidate : candidates) {
+            String pairKey = KingEvidenceRepository.keyOf(candidate.config, candidate.coreId);
+            List<KingTransportMeasurement> window = snapshot.get(pairKey);
+            if (window == null || window.isEmpty()) continue;
+            KingCapabilityRanking.Entry entry = evaluatedPairs.get(pairKey);
+            if (entry == null) {
+                Result result = evaluate(candidate.config, candidate.coreId, window);
+                entry = new KingCapabilityRanking.Entry(result.sample, result.state);
+                evaluatedPairs.put(pairKey, entry);
+            }
+            out.put(KingFailoverSelection.keyOf(candidate), entry);
         }
         return out;
     }

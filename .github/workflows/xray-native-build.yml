@@ -1,0 +1,226 @@
+name: Xray Native Android Build
+
+on:
+  push:
+    branches:
+      - fix/xray-plugin-import-relocation
+      - dev/xray-completion-20261218
+    paths:
+      - "tools/build_xray_android.sh"
+      - "tools/patch_gomobile_xray_package.py"
+      - "tools/verify_xray_aar.py"
+      - "test/test_verify_xray_aar.py"
+      - "android_src/KingAndroidKeystoreProvider.java"
+      - "android_src/KingKeyProvider.java"
+      - "android_src/KingSecureRegistryStore.java"
+      - "android_src/KingEncryptionProvider.java"
+      - "android_src/KingEncryptedConfigStore.java"
+      - "android_src/KingStorageMigration.java"
+      - "test/test_android_keystore_provider_contract.py"
+      - "android_src/KingXrayConfigPreflight.java"
+      - "android_src/KingJsonParser.java"
+      - "android_src/KingXrayCoreAdapter.java"
+      - "android_src/KingVpnService.java"
+      - "android_src/KingTunGenerationLedger.java"
+      - "android_src/KingTunReleaseRetry.java"
+      - "android_src/KingProcessTelemetry.java"
+      - "android_src/KingProcStats.java"
+      - "android_src/KingAndroidProcReader.java"
+      - "tools/java_test/KingProcessTelemetryCheck.java"
+      - "test/test_process_telemetry_java.py"
+      - "test/test_native_resource_telemetry_wiring.py"
+      - "test/test_xray_deadline_contract.py"
+      - "test/test_xray_policy_java.py"
+      - "test/test_xray_service_wiring_contract.py"
+      - "test/test_xray_transport_pipeline_production_wiring.py"
+      - "android_src/KingEvidencePolicy.java"
+      - "android_src/KingEvidenceRepository.java"
+      - "android_src/KingSelectionPipeline.java"
+      - "android_src/KingLiveMeasurement.java"
+      - "tools/java_test/KingTransportEvidenceCheck.java"
+      - "tools/java_test/KingEvidenceBudgetCheck.java"
+      - "tools/java_test/KingLiveMeasurementCheck.java"
+      - "test/test_transport_evidence_contract.py"
+      - "test/test_evidence_budget_java.py"
+      - "android_src/KingCapabilityState.java"
+      - "android_src/KingResourceRegistry.java"
+      - "android_src/KingResourceVerifier.java"
+      - "android_src/KingStageBudget.java"
+      - "tools/java_test/KingEvidenceExpiryCheck.java"
+      - "tools/java_test/KingCapabilityStateCheck.java"
+      - "test/test_capability_state_contract.py"
+      - "test/test_live_measurement_java.py"
+      - "test/test_gomobile_xray_package.py"
+      - "test/test_verify_xray_aar.py"
+      - "android_src/KingCoreLifecycle.java"
+      - "android_src/KingStartBackoff.java"
+      - "android_src/KingDeadlineMath.java"
+      - "tools/java_test/KingXray*Check.java"
+      - "tools/java_test/KingTun*Check.java"
+      - "test/test_tun_generation_java.py"
+      - "test/test_xray_core_adapter_java.py"
+      - "test/test_xray_runtime_diagnostics_wiring.py"
+      - ".github/workflows/xray-native-build.yml"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "tools/build_xray_android.sh"
+      - "tools/patch_gomobile_xray_package.py"
+      - "tools/verify_xray_aar.py"
+      - "test/test_verify_xray_aar.py"
+      - "android_src/KingEvidencePolicy.java"
+      - "android_src/KingEvidenceRepository.java"
+      - "android_src/KingSelectionPipeline.java"
+      - "android_src/KingLiveMeasurement.java"
+      - "tools/java_test/KingTransportEvidenceCheck.java"
+      - "tools/java_test/KingEvidenceBudgetCheck.java"
+      - "tools/java_test/KingLiveMeasurementCheck.java"
+      - "test/test_transport_evidence_contract.py"
+      - "test/test_evidence_budget_java.py"
+      - "android_src/KingCapabilityState.java"
+      - "android_src/KingResourceRegistry.java"
+      - "android_src/KingResourceVerifier.java"
+      - "android_src/KingStageBudget.java"
+      - "tools/java_test/KingEvidenceExpiryCheck.java"
+      - "tools/java_test/KingCapabilityStateCheck.java"
+      - "test/test_capability_state_contract.py"
+      - "test/test_live_measurement_java.py"
+      - ".github/workflows/xray-native-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  xray-jvm-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Run Xray lifecycle, concurrency, deadline and cancellation harnesses
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s test -p 'test_xray_core_adapter_java.py' -v
+          python3 -m unittest discover -s test -p 'test_xray_runtime_diagnostics_wiring.py' -v
+          python3 -m unittest discover -s test -p 'test_android_keystore_provider_contract.py' -v
+          python3 -m unittest discover -s test -p 'test_tun_generation_java.py' -v
+          python3 -m unittest discover -s test -p 'test_process_telemetry_java.py' -v
+          python3 -m unittest discover -s test -p 'test_native_resource_telemetry_wiring.py' -v
+          python3 -m unittest discover -s test -p 'test_xray_deadline_contract.py' -v
+          python3 -m unittest discover -s test -p 'test_xray_policy_java.py' -v
+          python3 -m unittest discover -s test -p 'test_xray_service_wiring_contract.py' -v
+          python3 -m unittest discover -s test -p 'test_xray_transport_pipeline_production_wiring.py' -v
+          python3 -m unittest discover -s test -p 'test_transport_evidence_contract.py' -v
+          python3 -m unittest discover -s test -p 'test_evidence_budget_java.py' -v
+          python3 -m unittest discover -s test -p 'test_capability_state_contract.py' -v
+          python3 -m unittest discover -s test -p 'test_live_measurement_java.py' -v
+          python3 -m unittest discover -s test -p 'test_gomobile_xray_package.py' -v
+
+  xray-native-aar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Validate preinstalled Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$SDK_ROOT"
+          SDKMANAGER="$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --licenses < <(yes) >/dev/null
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Install pinned Android NDK 28.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -x "$SDKMANAGER"
+          NDK="$ANDROID_HOME/ndk/28.2.13676358"
+          installed=false
+          for attempt in 1 2 3; do
+            rm -rf "$NDK"
+            # sdkmanager can leave a truncated archive after transient mirror/CDN failures.
+            rm -rf "$HOME/.android/cache"
+            if "$SDKMANAGER" --install "ndk;28.2.13676358" \
+              && test -s "$NDK/source.properties" \
+              && grep -q 'Pkg.Revision = 28.2.13676358' "$NDK/source.properties"; then
+              installed=true
+              break
+            fi
+            echo "Pinned NDK installation attempt $attempt failed validation; retrying." >&2
+            sleep "$((attempt * 5))"
+          done
+          if [ "$installed" != true ]; then
+            echo "Unable to install and validate pinned Android NDK 28.2.13676358 after 3 attempts." >&2
+            exit 1
+          fi
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$NDK" >> "$GITHUB_ENV"
+
+      - name: Set up pinned Go 1.27.0
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.0"
+          cache: false
+
+      - name: Test Xray AAR verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/verify_xray_aar.py test/test_verify_xray_aar.py
+          python3 -m unittest discover -s test -p 'test_verify_xray_aar.py' -v
+
+      - name: Build Xray libv2ray AAR from pinned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x tools/build_xray_android.sh
+          tools/build_xray_android.sh
+
+      - name: Verify AAR structure, gomobile isolation, ARM64 ABI and SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAR="$RUNNER_TEMP/king-native-libs/libv2ray.aar"
+          SO="$RUNNER_TEMP/xray-libgojni.so"
+          unzip -p "$AAR" jni/arm64-v8a/libgojni.so > "$SO"
+          READELF="$(command -v llvm-readelf || command -v readelf)"
+          "$READELF" --dyn-syms --wide "$SO" | awk '$NF ~ /^Java_(org_kingvpn_xray_go_Seq_|go_Seq_)/ { print }'
+          python3 tools/verify_xray_aar.py "$AAR" --provenance "$RUNNER_TEMP/king-native-libs/xray-build-provenance.json" --json | tee "$RUNNER_TEMP/xray-aar-verification.json"
+          sha256sum "$AAR" | tee "$RUNNER_TEMP/xray-aar-sha256.txt"
+
+      - name: Upload Xray native AAR
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: king-xray-libv2ray-aar
+          path: |
+            ${{ runner.temp }}/king-native-libs/libv2ray.aar
+            ${{ runner.temp }}/xray-aar-sha256.txt
+            ${{ runner.temp }}/king-native-libs/xray-build-provenance.json
+            ${{ runner.temp }}/xray-aar-verification.json
+          if-no-files-found: warn
+          retention-days: 7

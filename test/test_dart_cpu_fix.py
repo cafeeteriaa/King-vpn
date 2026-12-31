@@ -45,8 +45,10 @@ class DartCpuFixTest(unittest.TestCase):
 
     def test_parser_library_exports_the_contract(self):
         src = LIB.read_text(encoding="utf-8")
-        for name in ("int? parseProcStatTicks(", "int? parseVmRssKb(", "double? cpuPercent("):
+        for name in ("int? parseProcStatTicks(", "int? parseVmRssKb(", "int? parseVmSizeKb(", "int? parseVmPeakRssKb(", "int? parseVmSwapKb(", "double? cpuPercent("):
             self.assertIn(name, src)
+        self.assertIn("status.split('\\\\n')", src)
+        self.assertIn("utime > 0x7fffffffffffffff - stime", src)
 
     def test_session_010_main_dart_fails_the_guard(self):
         old = ROOT.parent / "in009" / "lib" / "main.dart"

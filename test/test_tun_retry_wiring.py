@@ -29,7 +29,7 @@ def method_body(src, signature):
 
 def check_wiring(src):
     problems = []
-    required = ["private void runTunRetry(long cycle)", "private boolean bringUp(Srv s, int myAttempt)",
+    required = ["private void runTunRetry(long cycle, long scheduleId)", "private boolean bringUp(Srv s, int myAttempt)",
                 "public void onDestroy()"]
     missing = [sig for sig in required if sig not in src]
     if missing:
@@ -38,9 +38,11 @@ def check_wiring(src):
         problems.append("fewer than 9 retention sites request a TUN release")
     if len(re.findall(r"if \(stopped\) closeTun\(\);\s*else requestTunRelease", src)) != 3:
         problems.append("the three stopped/closeTun sites must request a release when not stopped")
-    run = method_body(src, "private void runTunRetry(long cycle)")
+    run = method_body(src, "private void runTunRetry(long cycle, long scheduleId)")
     if "stopWatchdog" in run or "scheduleTask(" in run:
         problems.append("retry owner must not touch the watchdog schedule")
+    if "scheduleId != tunRetryScheduleSeq" not in run:
+        problems.append("retry must reject a stale scheduled task")
     if "coreLock.tryLock" not in run:
         problems.append("retry must take coreLock (no overlap with a start)")
     if re.search(r"\bbringUp\(|\bstartCore\(|\.start\(", run):
@@ -60,7 +62,7 @@ class TunRetryWiringTest(unittest.TestCase):
     def test_negative_control_missing_else_is_detected(self):
         # Contains every required method so only the missing-else property is under test.
         broken = (
-            "private void runTunRetry(long cycle) { coreLock.tryLock(1, null); }\n"
+            "private void runTunRetry(long cycle, long scheduleId) { coreLock.tryLock(1, null); }\n"
             "private boolean bringUp(Srv s, int myAttempt) { refreshListener(); activeCore = core; }\n"
             "public void onDestroy() { sch.shutdown(); sch.shutdownNow(); }\n"
             + "if (stopped) closeTun();\n" * 3

@@ -150,6 +150,11 @@ def analyse(path):
         for held, callee in calls:
             if callee in trans_acq:
                 for h in held:
+                    # workerLock protects only executor submission/detachment. A submitted
+                    # Runnable executes later on another thread, so its lock acquisitions
+                    # are not nested under workerLock. Direct acquisitions remain checked.
+                    if h == "workerLock":
+                        continue
                     for a in trans_acq[callee]:
                         if h != a:
                             edges.add((h, a))

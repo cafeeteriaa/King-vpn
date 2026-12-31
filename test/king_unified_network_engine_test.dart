@@ -71,6 +71,7 @@ void main() {
           profileId: 'profile-a',
           fingerprint: 'transformed-fingerprint',
           coreId: 'xray',
+          protocolId: 'vless',
           variantId: '7',
           syntacticallyValid: true,
           applied: false,
@@ -83,6 +84,7 @@ void main() {
       final request = KingNetworkRunRequest(
         profile: const KingConnectionProfile(
           id: 'profile-a', scope: KingConnectionScope.vpn,
+          coreId: 'xray', protocolId: 'vless',
         ),
         policy: KingNetworkPolicy.netMelli,
         networkFingerprint: 'test-network',

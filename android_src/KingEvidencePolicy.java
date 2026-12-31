@@ -25,7 +25,8 @@ public final class KingEvidencePolicy {
 
     /** True when the observation is not in the future and is within the TTL. */
     public static boolean isFresh(long observedAtMs, long nowMs) {
-        long age = nowMs - observedAtMs;
-        return age >= 0L && age <= TTL_MS;
+        // Compare before subtracting: invalid negative clocks can overflow a direct age calculation.
+        if (observedAtMs <= 0L || nowMs < observedAtMs) return false;
+        return nowMs - observedAtMs <= TTL_MS;
     }
 }

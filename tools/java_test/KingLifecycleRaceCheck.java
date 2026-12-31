@@ -53,6 +53,7 @@ public final class KingLifecycleRaceCheck {
             int stopWinners = raceWinners(lc::requestStop);
             check(stopWinners == 1, "exactly one requestStop wins (round " + round + ", got " + stopWinners + ")");
             check(lc.state() == KingCoreLifecycle.State.STOPPING, "state is STOPPING after the race");
+            check(lc.transitionCount() == 3L, "start, start commit, and one stop are counted");
         }
 
         // Exactly one concurrent beginStart from IDLE wins; no two attempts ever run together.
@@ -103,6 +104,62 @@ public final class KingLifecycleRaceCheck {
         check(!unc2.requestStop() && unc2.state() == KingCoreLifecycle.State.UNCERTAIN,
                 "stop during UNCERTAIN is a no-op");
         check(!unc2.beginStart(), "start during UNCERTAIN is refused");
+
+        // Snapshot readers must never observe a torn lifecycle revision while transitions race.
+        final KingCoreLifecycle observed = new KingCoreLifecycle();
+        final java.util.concurrent.atomic.AtomicReference<Throwable> snapshotFailure =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Thread writer = new Thread(() -> {
+            try {
+                for (int i = 0; i < 5000; i++) {
+                    if (!observed.beginStart()) throw new AssertionError("writer start rejected");
+                    if (!observed.startSucceeded(observed.currentAttempt())) {
+                        throw new AssertionError("writer start commit rejected");
+                    }
+                    if (!observed.requestStop()) throw new AssertionError("writer stop rejected");
+                    if (!observed.stopConfirmed()) throw new AssertionError("writer stop confirmation rejected");
+                }
+            } catch (Throwable failure) {
+                snapshotFailure.compareAndSet(null, failure);
+            }
+        }, "king-lifecycle-snapshot-writer");
+        Thread reader = new Thread(() -> {
+            try {
+                for (int i = 0; i < 20000; i++) {
+                    java.util.Map<String, Object> snapshot = observed.diagnosticsSnapshot();
+                    String state = (String) snapshot.get("state");
+                    boolean release = Boolean.TRUE.equals(snapshot.get("canReleaseTun"));
+                    boolean expectedRelease = "IDLE".equals(state) || "STOPPED".equals(state)
+                            || "FAILED".equals(state);
+                    if (release != expectedRelease) {
+                        throw new AssertionError("torn TUN-release snapshot for state " + state);
+                    }
+                    long current = ((Number) snapshot.get("currentAttempt")).longValue();
+                    if (("IDLE".equals(state) || "STOPPING".equals(state) || "STOPPED".equals(state))
+                            && current != 0L) {
+                        throw new AssertionError("unexpected current attempt in " + state + ": " + current);
+                    }
+                    try {
+                        snapshot.put("state", "CORRUPTED");
+                        throw new AssertionError("diagnostics snapshot is mutable");
+                    } catch (UnsupportedOperationException expected) {
+                        // Immutable snapshot is required for asynchronous diagnostic consumers.
+                    }
+                }
+            } catch (Throwable failure) {
+                snapshotFailure.compareAndSet(null, failure);
+            }
+        }, "king-lifecycle-snapshot-reader");
+        writer.start();
+        reader.start();
+        writer.join(30000L);
+        reader.join(30000L);
+        check(!writer.isAlive() && !reader.isAlive(), "snapshot stress workers finish within deadline");
+        check(snapshotFailure.get() == null,
+                "snapshot remains coherent and immutable under concurrent lifecycle transitions: "
+                        + snapshotFailure.get());
+        check(observed.state() == KingCoreLifecycle.State.STOPPED && observed.canReleaseTun(),
+                "snapshot stress ends with confirmed stopped lifecycle");
 
         System.out.println("OK KingLifecycleRaceCheck " + checks + " checks");
     }

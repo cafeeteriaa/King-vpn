@@ -35,10 +35,10 @@ public final class KingCapabilityState {
 
     static {
         ALLOWED.put(State.DISCOVERED, EnumSet.of(State.PENDING_VERIFICATION, State.REJECTED));
-        ALLOWED.put(State.PENDING_VERIFICATION, EnumSet.of(State.VERIFIED, State.TEMPORARILY_FAILED, State.REJECTED));
+        ALLOWED.put(State.PENDING_VERIFICATION, EnumSet.of(State.DISCOVERED, State.TEMPORARILY_FAILED, State.VERIFIED, State.REJECTED));
         ALLOWED.put(State.VERIFIED, EnumSet.of(State.DEGRADED, State.TEMPORARILY_FAILED));
         ALLOWED.put(State.DEGRADED, EnumSet.of(State.VERIFIED, State.TEMPORARILY_FAILED));
-        ALLOWED.put(State.TEMPORARILY_FAILED, EnumSet.of(State.RECOVERY_PENDING));
+        ALLOWED.put(State.TEMPORARILY_FAILED, EnumSet.of(State.PENDING_VERIFICATION, State.RECOVERY_PENDING, State.REJECTED));
         ALLOWED.put(State.RECOVERY_PENDING, EnumSet.of(State.RECOVERED, State.TEMPORARILY_FAILED, State.REJECTED));
         ALLOWED.put(State.RECOVERED, EnumSet.of(State.VERIFIED, State.DEGRADED, State.TEMPORARILY_FAILED));
         ALLOWED.put(State.REJECTED, Collections.<State>emptySet());
@@ -95,6 +95,12 @@ public final class KingCapabilityState {
         return move(State.PENDING_VERIFICATION, "verification started");
     }
 
+    /** Restores the prior retryable state when a verification attempt is cancelled or cannot be funded. */
+    public synchronized boolean cancelVerification(State previousState) {
+        if (previousState != State.DISCOVERED && previousState != State.TEMPORARILY_FAILED) return false;
+        return move(previousState, "verification cancelled; prior state restored");
+    }
+
     /** VERIFIED is accepted only with complete evidence. Incomplete evidence is refused. */
     public synchronized boolean markVerified(Evidence evidence) {
         if (evidence == null || !evidence.isComplete()) {
@@ -108,6 +114,19 @@ public final class KingCapabilityState {
         return false;
     }
 
+    /**
+     * Rolls back a run-bound verification invalidation when that run is cancelled or
+     * cannot obtain its evidence budget. This is deliberately limited to the two
+     * previously selectable states and never creates VERIFIED/RECOVERED from another state.
+     */
+    public synchronized boolean restoreSelectableState(State previousState) {
+        if (state != State.DEGRADED
+                || (previousState != State.VERIFIED && previousState != State.RECOVERED)) return false;
+        state = previousState;
+        lastReason = "run-bound verification cancelled; prior selectable state restored";
+        return true;
+    }
+
     public synchronized boolean markDegraded(String reason) {
         return move(State.DEGRADED, reason);
     }
@@ -115,7 +134,7 @@ public final class KingCapabilityState {
     /** Transient failure: counted, never rejects. */
     public synchronized boolean markTransientFailure(String reason) {
         if (!isTransitionAllowed(state, State.TEMPORARILY_FAILED)) return false;
-        transientFailures++;
+        if (transientFailures < Integer.MAX_VALUE) transientFailures++;
         return move(State.TEMPORARILY_FAILED, reason);
     }
 

@@ -44,6 +44,53 @@ void main() {
         ]
       };
 
+  group('lazy CIDR address expansion', () {
+    test('streams all usable IPv4 addresses and preserves point-to-point ranges', () {
+      expect(
+        KingConfigProfileTransformationEngine.expandIpRanges(
+          ['192.0.2.0/30', '198.51.100.8/31', '203.0.113.9/32'],
+        ).toList(),
+        ['192.0.2.1', '192.0.2.2', '198.51.100.8',
+          '198.51.100.9', '203.0.113.9'],
+      );
+    });
+
+    test('streams IPv6 ranges and resumes across concatenated CIDRs', () {
+      final all = KingConfigProfileTransformationEngine.expandIpRanges(
+        ['2001:db8::/126', '2001:db8:1::/127'],
+      );
+      expect(all.take(4).toList(), [
+        '2001:db8::', '2001:db8::1', '2001:db8::2', '2001:db8::3',
+      ]);
+      expect(
+        KingConfigProfileTransformationEngine.expandIpRanges(
+          ['2001:db8::/126', '2001:db8:1::/127'],
+          offset: BigInt.from(3),
+        ).take(3).toList(),
+        ['2001:db8::3', '2001:db8:1::', '2001:db8:1::1'],
+      );
+    });
+
+    test('large address spaces can be consumed without materializing the range', () {
+      var visited = 0;
+      for (final _ in KingConfigProfileTransformationEngine.expandIpRanges(
+        ['10.0.0.0/8'],
+      ).take(3)) {
+        visited++;
+      }
+      expect(visited, 3);
+    });
+
+    test('negative lazy expansion offsets are rejected', () {
+      expect(
+        () => KingConfigProfileTransformationEngine.expandIpRanges(
+          ['192.0.2.0/30'], offset: BigInt.from(-1),
+        ).take(1).toList(),
+        throwsArgumentError,
+      );
+    });
+  });
+
   group('KING config round-trip and preservation', () {
     test('applies complete native gRPC transport settings without losing existing fields', () {
       final source = sampleTlsConfig();
@@ -466,7 +513,7 @@ void main() {
         'serverName': 'origin.example.com',
         'echConfigList': 'AQID',
         'minVersion': '1.2',
-        'maxVersion': '1.3',
+        'maxVersion': '1.2',
       };
       final invalidEch = KingConfigProfileTransformationEngine.apply(
         source,
@@ -2116,6 +2163,53 @@ void main() {
       );
     });
 
+    test('rejects malformed DNS/ECH resolver ports and control bytes atomically', () {
+      for (final dnsServer in [
+        'https://dns.example:99999/dns-query',
+        'https://dns.example/dns-query\t',
+        'https://dns.example/dns-query\r\nInjected: yes',
+      ]) {
+        final source = sampleTlsConfig();
+        final before = jsonDecode(jsonEncode(source));
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          KingConfigTransformationProfile(dnsServers: [dnsServer]),
+        );
+        expect(result['dns'], before['dns'], reason: dnsServer);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['DNS Configuration/Substitution']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: dnsServer,
+        );
+      }
+
+      for (final echResolver in [
+        'https://dns.example:99999/dns-query',
+        'https://dns.example/dns-query\t',
+        'https://dns.example/dns-query\r\nInjected: yes',
+      ]) {
+        final source = sampleTlsConfig();
+        final originalOutbound = jsonDecode(jsonEncode(
+          (source['outbounds'] as List).first,
+        ));
+        final result = KingConfigProfileTransformationEngine.apply(
+          source,
+          KingConfigTransformationProfile(
+            echConfigList: echResolver,
+            sni: 'dns.example',
+          ),
+        );
+        expect(result['outbounds'], [originalOutbound], reason: echResolver);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['ECH Preservation']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+          reason: echResolver,
+        );
+      }
+    });
+
     test('named traffic profile preserves DNS query strategy through preset merge', () {
       final result = KingConfigProfileTransformationEngine.apply(
         sampleTlsConfig(),
@@ -3437,6 +3531,10 @@ void main() {
 
     test('validates TCP HTTP request/response header templates atomically', () {
       final source = sampleTlsConfig();
+      final stream = ((source['outbounds'] as List).first as Map)
+          ['streamSettings'] as Map;
+      // TCP header templates are only applied when TCP is the selected transport.
+      stream['network'] = 'tcp';
       final before = jsonDecode(jsonEncode(source));
       final valid = KingConfigProfileTransformationEngine.apply(
         source,
@@ -3467,7 +3565,7 @@ void main() {
 
       final invalid = KingConfigProfileTransformationEngine.apply(
         source,
-        const KingConfigTransformationProfile(
+        KingConfigTransformationProfile(
           transportSettings: {
             'tcpSettings': {
               'header': {
@@ -3547,10 +3645,10 @@ void main() {
       Map<String, dynamic> applyWith(Map<String, dynamic> streamPatch) {
         final source = sampleTlsConfig();
         final outbound = (source['outbounds'] as List).first as Map;
-        outbound['streamSettings'] = <String, dynamic>{
-          ...(outbound['streamSettings'] as Map).cast<String, dynamic>(),
-          ...streamPatch,
-        };
+        final stream = Map<String, dynamic>.from(
+          outbound['streamSettings'] as Map,
+        )..addAll(streamPatch);
+        outbound['streamSettings'] = stream;
         return KingConfigProfileTransformationEngine.apply(
           source,
           const KingConfigTransformationProfile(
@@ -3570,9 +3668,14 @@ void main() {
         {'splithttpSettings': {'host': 'edge.example.com', 'path': '/tunnel', 'headers': {'HOST': 'edge.example.com'}}},
       ]) {
         final source = sampleTlsConfig();
-        final original = jsonDecode(jsonEncode(source));
         final outbound = (source['outbounds'] as List).first as Map;
-        (outbound['streamSettings'] as Map).addAll(invalidSettings);
+        final stream = Map<String, dynamic>.from(
+          outbound['streamSettings'] as Map,
+        )..addAll(invalidSettings);
+        outbound['streamSettings'] = stream;
+        // Atomic rejection preserves the complete caller-supplied input,
+        // including the invalid component that was already present on entry.
+        final original = jsonDecode(jsonEncode(source));
         final result = KingConfigProfileTransformationEngine.apply(
           source,
           const KingConfigTransformationProfile(
@@ -3593,7 +3696,6 @@ void main() {
           'host': 'edge.example.com',
           'path': '/tunnel',
           'mode': 'auto',
-          'headers': {'Host': 'edge.example.com'},
           'futureOption': [1, 2],
         },
       });
@@ -3605,6 +3707,192 @@ void main() {
         KingConfigProfileTransformationEngine.reportFrom(valid)
             ['Full Configuration Composition']['status'],
         isNot(KingConfigProfileTransformationEngine.invalid),
+      );
+    });
+
+    test('rejects malformed persisted profile fields atomically before coercion', () {
+      final source = sampleTlsConfig();
+      final original = jsonDecode(jsonEncode(source));
+      final invalidProfiles = <Map<String, dynamic>>[
+        {'ipPool': ['192.0.2.1', 42]},
+        {'tlsParameters': 'not-an-object'},
+        {'replaceDnsServers': 'true'},
+        {'headers': {'Host': 7}},
+        {'outboundAdditions': ['not-an-object']},
+        {'endpointPort': '443/tcp'},
+      ];
+      for (final profile in invalidProfiles) {
+        final result = KingConfigProfileTransformationEngine.applyFullProfile(
+          source, profile,
+        );
+        expect(result['outbounds'], original['outbounds']);
+        expect(
+          KingConfigProfileTransformationEngine.reportFrom(result)
+              ['Full Configuration Composition']['status'],
+          KingConfigProfileTransformationEngine.invalid,
+        );
+      }
+      expect(source, equals(original));
+      expect(
+        KingConfigTransformationProfile.validationErrors(
+          {'ipPool': ['192.0.2.1', 42]},
+        ),
+        contains('ipPool must be a list of strings'),
+      );
+    });
+
+    test('accepts large nested object and outbound addition collections', () {
+      final expanded = <String, dynamic>{
+        'headers': <String, String>{
+          for (var index = 0; index < 300; index++) 'X-Test-$index': 'v',
+        },
+        'outboundAdditions': List<Map<String, dynamic>>.generate(
+          1100, (index) => <String, dynamic>{'tag': 'out-$index'},
+        ),
+      };
+      expect(KingConfigTransformationProfile.validationErrors(expanded), isEmpty);
+    });
+
+    test('bounds JSON nesting and aggregate traversal before serialization', () {
+      dynamic deeplyNested = 'leaf';
+      for (var index = 0; index < 70; index++) {
+        deeplyNested = <String, dynamic>{'next': deeplyNested};
+      }
+      expect(
+        KingConfigTransformationProfile.validationErrors({'extension': deeplyNested}),
+        contains('profile exceeds the maximum JSON nesting depth'),
+      );
+
+      final expandedTree = <String, dynamic>{
+        'extension': List<int>.generate(110000, (index) => index),
+      };
+      expect(KingConfigTransformationProfile.validationErrors(expandedTree), isEmpty);
+    });
+
+    test('rejects hostile JSON values and aggregate string budgets before encoding', () {
+      expect(
+        KingConfigTransformationProfile.validationErrors({
+          'extension': {1: 'non-string-key'},
+        }),
+        contains('profile contains a non-string JSON object key'),
+      );
+      expect(
+        KingConfigTransformationProfile.validationErrors({
+          'extension': Object(),
+        }),
+        contains('profile contains a non-JSON value'),
+      );
+      expect(
+        KingConfigTransformationProfile.validationErrors({
+          'extension': double.infinity,
+        }),
+        contains('profile contains a non-JSON value'),
+      );
+
+      final expandedStrings = <String, dynamic>{
+        'extension': List<String>.filled(9, 'x' * (1024 * 1024)),
+      };
+      expect(KingConfigTransformationProfile.validationErrors(expandedStrings), isEmpty);
+    });
+
+    test('accepts profile serialization beyond the former fixed ceiling', () {
+      final chunk = List<String>.filled(1024, 'a').join();
+      final expanded = <String, dynamic>{
+        'host': List<String>.filled(8193, chunk).join(),
+      };
+      expect(KingConfigTransformationProfile.validationErrors(expanded), isEmpty);
+    });
+
+    test('validates all entries in large profile lists without a count cap', () {
+      final expanded = <String, dynamic>{
+        'ipPool': List<String>.generate(2100, (index) => '10.0.${index ~/ 256}.${index % 256}'),
+      };
+      final errors = KingConfigTransformationProfile.validationErrors(expanded);
+      expect(errors, isEmpty);
+    });
+
+    test('rejects duplicate, blank and control-bearing profile lists', () {
+      final cases = <Map<String, dynamic>>[
+        {'alpn': ['h2', 'h2']},
+        {'alpn': ['h2${String.fromCharCodes([13, 10])}malicious']},
+        {'domainPool': ['']},
+        {'ipPool': ['203.0.113.1', '203.0.113.1']},
+      ];
+      for (final invalidFields in cases) {
+        expect(
+          KingConfigTransformationProfile.validationErrors(invalidFields),
+          isNotEmpty,
+          reason: 'Expected rejection for $invalidFields',
+        );
+      }
+    });
+
+    test('accepts unique profile list values and preserves them', () {
+      final profile = <String, dynamic>{
+        'ipPool': ['203.0.113.1', '203.0.113.2'],
+        'domainPool': ['example.com', 'edge.example.net'],
+        'alpn': ['h2', 'http/1.1'],
+        'dnsServers': ['1.1.1.1', 'https://dns.example/dns-query'],
+      };
+      expect(KingConfigTransformationProfile.validationErrors(profile), isEmpty);
+      final decoded = KingConfigTransformationProfile.fromJson(profile);
+      expect(decoded.alpn, ['h2', 'http/1.1']);
+      expect(decoded.domainPool, ['example.com', 'edge.example.net']);
+    });
+
+    test('parses valid integer-string TCP profile values without losing them', () {
+      final profile = KingConfigTransformationProfile.fromJson({
+        'tcpMaxSeg': '1460',
+        'tcpKeepAliveInterval': '30',
+        'tcpKeepAliveIdle': '60',
+        'tcpUserTimeout': '120000',
+        'tcpWindowClamp': '65535',
+      });
+      expect(profile.tcpMaxSeg, 1460);
+      expect(profile.tcpKeepAliveInterval, 30);
+      expect(profile.tcpKeepAliveIdle, 60);
+      expect(profile.tcpUserTimeout, 120000);
+      expect(profile.tcpWindowClamp, 65535);
+      expect(
+        KingConfigTransformationProfile.fromJson(profile.toJson()).toJson(),
+        profile.toJson(),
+      );
+    });
+
+    test('rejects out-of-range persisted ports, ranges and TCP socket values', () {
+      final invalidProfiles = <Map<String, dynamic>>[
+        {'endpointPort': 0},
+        {'endpointPort': 65536},
+        {'cdnEndpointPort': -1},
+        {'ipRangeOffset': -1},
+        {'ipRangeLimit': 0},
+        {'tcpMaxSeg': 535},
+        {'tcpKeepAliveInterval': 86401},
+        {'tcpKeepAliveIdle': -1},
+        {'tcpWindowClamp': 0},
+        {'endpointAddress': 'edge.example.com${String.fromCharCodes([13, 10])}Injected: yes'},
+        {'wsPath': '/tunnel${String.fromCharCodes([0])}suffix'},
+      ];
+      for (final profile in invalidProfiles) {
+        expect(
+          KingConfigTransformationProfile.validationErrors(profile),
+          isNotEmpty,
+          reason: 'Expected rejection for $profile',
+        );
+      }
+      expect(
+        KingConfigTransformationProfile.validationErrors({
+          'endpointPort': '443',
+          'cdnEndpointPort': 8443,
+          'ipRangeOffset': '0',
+          'ipRangeLimit': 256,
+          'tcpMaxSeg': 1460,
+          'tcpKeepAliveInterval': 30,
+          'tcpKeepAliveIdle': 60,
+          'tcpWindowClamp': 65535,
+          'domainPool': ['example.com'],
+        }),
+        isEmpty,
       );
     });
 

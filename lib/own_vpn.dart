@@ -224,6 +224,8 @@ Future<bool> ownVpnStart({
   String coreId = 'xray',
   String backups = '', // KINGFAILOVER: JSON list of backup servers
   bool national = false, // NATPROBE: national mode skips the international health probe
+  String sourceKind = 'ONLINE',
+  String sourceId = 'start-payload',
 }) async {
   _ensureStatusHandler();
   final waiter = Completer<String>();
@@ -237,6 +239,8 @@ Future<bool> ownVpnStart({
       'addr': addr,
       'port': port,
       'coreId': coreId,
+      'sourceKind': sourceKind,
+      'sourceId': sourceId,
       'backups': backups,
       'national': national,
       'attempt': attemptId,
@@ -257,6 +261,19 @@ Future<bool> ownVpnStart({
     return false;
   } finally {
     if (identical(_startWaiter, waiter)) _startWaiter = null;
+  }
+}
+
+/// Returns the latest native process-resource sample from KingVpnService.
+/// Invalid measurements are preserved as -1; an unavailable service is not reported as zero.
+Future<Map<String, dynamic>> ownVpnResourceSnapshot() async {
+  try {
+    final raw = await _kingVpnChannel.invokeMapMethod<Object?, Object?>('resources');
+    if (raw == null) return <String, dynamic>{'available': false};
+    return raw.map((key, value) => MapEntry('$key', value));
+  } catch (e, st) {
+    errJournalAdd(e, kind: 'OWNVPN_RESOURCE', st: st);
+    return <String, dynamic>{'available': false, 'error': '$e'};
   }
 }
 

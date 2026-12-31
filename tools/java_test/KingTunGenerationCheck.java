@@ -6,7 +6,10 @@ import com.kingvpn.king_vpn.KingTunReleaseRetry.Action;
 import com.kingvpn.king_vpn.KingTunReleaseRetry.State;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -78,17 +81,17 @@ public final class KingTunGenerationCheck {
 
         /** Closes the TUN only through the ledger's release decision point. */
         boolean releaseTunGuarded(boolean verified) {
-            if (!tunOpen) return true;
+            if (!tunOpen && !ledger.mayAttemptRelease(gen)) return true;
             Decision d = ledger.releaseTun(gen, verified);
             if (d != Decision.ALLOWED) return false;
+            if (tunOpen) tunCloseCalls++;
             tunOpen = false;
-            tunCloseCalls++;
             return true;
         }
 
         /** Requests a retry cycle the way requestTunRelease does. */
         void requestRelease(long nowMs, String reason) {
-            if (!tunOpen) return;
+            if (!tunOpen && !ledger.mayAttemptRelease(gen)) return;
             if (retry.request(nowMs, reason)) {
                 // first attempt is due immediately
             } else if (retry.state() == State.BLOCKED && ledger.mayAttemptRelease(gen)) {
@@ -100,15 +103,14 @@ public final class KingTunGenerationCheck {
         Action attempt(long cycleAtSchedule, long nowMs, boolean lockAvailable) {
             if (cycleAtSchedule != retry.cycle()) return Action.NOOP; // stale cycle
             if (!retry.isPending()) return Action.NOOP;
-            if (!tunOpen) return retry.onAttempt(nowMs, true, true) ; // nothing to release
             if (!ledger.mayAttemptRelease(gen)) {
+                if (!tunOpen) return retry.onAttempt(nowMs, true, true); // no FD and no ledger owner
                 retry.abandon("stale generation: TUN not owned here");
                 return Action.BLOCKED;
             }
-            boolean verified = false;
             boolean released = false;
             if (lockAvailable) {
-                verified = stopNative();
+                boolean verified = stopNative();
                 released = verified && releaseTunGuarded(true);
             }
             return retry.onAttempt(nowMs, lockAvailable, released);
@@ -125,6 +127,65 @@ public final class KingTunGenerationCheck {
         check(g1 != g2 && g2 > g1, "new generation after recreation has a larger unique id");
         check(L.isLive(g1) && L.isLive(g2), "both generations live before any destroy");
         check(!L.isLive(999L), "unknown generation is not live");
+
+        java.util.Map<String, Object> initialOwnership = L.snapshot(g1);
+        check(Boolean.TRUE.equals(initialOwnership.get("generationLive"))
+                        && Boolean.FALSE.equals(initialOwnership.get("ownsTun"))
+                        && Boolean.FALSE.equals(initialOwnership.get("ownsNativeCore"))
+                        && "STOPPED".equals(initialOwnership.get("nativeState")),
+                "atomic ownership snapshot reports a live idle generation without claiming resources");
+        boolean ownershipImmutable = false;
+        try { initialOwnership.put("nativeState", "RUNNING"); }
+        catch (UnsupportedOperationException expected) { ownershipImmutable = true; }
+        check(ownershipImmutable, "ownership diagnostics cannot mutate the process ledger");
+        check(L.claimTun(g1) == Decision.ALLOWED, "snapshot scenario claims TUN");
+        check(L.startNative(g1) == Decision.ALLOWED, "snapshot scenario starts native ownership");
+        java.util.Map<String, Object> runningOwnership = L.snapshot(g1);
+        check(Boolean.TRUE.equals(runningOwnership.get("ownsTun"))
+                        && Boolean.TRUE.equals(runningOwnership.get("ownsNativeCore"))
+                        && "RUNNING".equals(runningOwnership.get("nativeState"))
+                        && Boolean.TRUE.equals(runningOwnership.get("mayAttemptRelease")),
+                "atomic ownership snapshot reflects active TUN and native core ownership");
+        L.markDestroyed(g1);
+        java.util.Map<String, Object> orphanOwnership = L.snapshot(g1);
+        check(Boolean.TRUE.equals(orphanOwnership.get("orphanedTun"))
+                        && Boolean.TRUE.equals(orphanOwnership.get("generationLive")),
+                "destroyed generation remains visible as live orphan while it owns TUN/core");
+        check(Boolean.TRUE.equals(orphanOwnership.get("generationDestroyed"))
+                        && Boolean.TRUE.equals(orphanOwnership.get("orphanedNativeCore")),
+                "destroyed native-core ownership is independently visible until verified stop");
+
+        // Concurrent service creation must never issue a duplicate or sentinel generation.
+        final KingTunGenerationLedger concurrentOpen = new KingTunGenerationLedger();
+        final Set<Long> issued = Collections.synchronizedSet(new HashSet<Long>());
+        final AtomicInteger duplicateIds = new AtomicInteger();
+        Thread[] openers = new Thread[8];
+        for (int n = 0; n < openers.length; n++) {
+            openers[n] = new Thread(() -> {
+                for (int k = 0; k < 500; k++) {
+                    long id = concurrentOpen.open();
+                    if (id <= 0L || !issued.add(id)) duplicateIds.incrementAndGet();
+                }
+            });
+            openers[n].start();
+        }
+        for (Thread opener : openers) opener.join();
+        check(issued.size() == 4_000 && duplicateIds.get() == 0,
+                "4,000 concurrent opens issue unique positive generation IDs");
+
+        // ---- 1b. Generation IDs never wrap through the zero/unowned sentinel.
+        KingTunGenerationLedger exhausted = new KingTunGenerationLedger();
+        java.lang.reflect.Field nextIdField = KingTunGenerationLedger.class.getDeclaredField("nextId");
+        nextIdField.setAccessible(true);
+        nextIdField.setLong(exhausted, Long.MAX_VALUE);
+        long lastGeneration = exhausted.open();
+        check(lastGeneration == Long.MAX_VALUE && exhausted.isLive(lastGeneration),
+                "last positive generation ID is issued exactly once");
+        boolean exhaustedSafely = false;
+        try { exhausted.open(); } catch (IllegalStateException expected) { exhaustedSafely = true; }
+        check(exhaustedSafely, "generation ID exhaustion fails closed instead of wrapping");
+        check(exhausted.tunOwner() == 0L && exhausted.nativeOwner() == 0L,
+                "generation exhaustion cannot claim either process resource");
 
         // ---- 2. Stale retry cannot release a newer generation's TUN.
         KingTunGenerationLedger M = new KingTunGenerationLedger();
@@ -151,6 +212,12 @@ public final class KingTunGenerationCheck {
                 "late callback from an old generation is refused as stale");
         check(N.nativeState() == NativeState.RUNNING && N.nativeOwner() == b,
                 "late callback does not change the newer generation's core state");
+
+        // ---- 3b. Malformed native observations cannot poison the process ledger.
+        check(N.reportNative(b, null) == Decision.DENIED_WRONG_STATE,
+                "null native observation is rejected");
+        check(N.nativeState() == NativeState.RUNNING && N.nativeOwner() == b,
+                "rejected null observation preserves the current owner and state");
 
         // ---- 4. Old generation cannot close the new generation's TUN.
         KingTunGenerationLedger P = new KingTunGenerationLedger();
@@ -278,6 +345,17 @@ public final class KingTunGenerationCheck {
         check(dup.ledger.releaseTun(dup.gen, true) == Decision.DENIED_STALE,
                 "duplicate release decision is DENIED_STALE after release");
 
+        // ---- 14b. Missing local descriptor must not strand process-ledger ownership.
+        SimService lostFd = new SimService(new KingTunGenerationLedger(), window);
+        check(lostFd.bringUp(), "lost-FD scenario: bring up");
+        lostFd.tunOpen = false; // model a lost Java handle while the process ledger still owns TUN
+        lostFd.requestRelease(0L, "descriptor handle absent");
+        check(lostFd.retry.isPending(), "ledger ownership still schedules release without local FD");
+        Action lostFdDone = lostFd.attempt(lostFd.retry.cycle(), 1L, true);
+        check(lostFdDone == Action.RELEASED, "verified stop reconciles ledger without a local FD");
+        check(lostFd.ledger.tunOwner() == 0L && lostFd.tunCloseCalls == 0,
+                "missing FD is not double-closed and ledger owner is retired");
+
         // ---- 15. Concurrent callbacks: exactly one release wins.
         final int threads = 8;
         for (int round = 0; round < 50; round++) {
@@ -321,6 +399,32 @@ public final class KingTunGenerationCheck {
         check(!rb.request(1L, "again"), "request() refuses to re-arm BLOCKED");
         check(rb.rearm(1L, "explicit"), "rearm from BLOCKED succeeds");
         check(!rb.rearm(2L, "again"), "rearm refused when already PENDING");
+
+        java.util.Map<String, Object> retrySnapshot = rb.snapshot(1L);
+        check("PENDING".equals(retrySnapshot.get("state"))
+                        && Boolean.TRUE.equals(retrySnapshot.get("pending"))
+                        && ((Long) retrySnapshot.get("cycle")) == rb.cycle()
+                        && ((Integer) retrySnapshot.get("attempts")) == 0,
+                "retry snapshot exposes current cycle state without advancing it");
+        boolean retrySnapshotImmutable = false;
+        try { retrySnapshot.put("state", "IDLE"); }
+        catch (UnsupportedOperationException expected) { retrySnapshotImmutable = true; }
+        check(retrySnapshotImmutable, "retry diagnostics snapshot is immutable");
+
+        // ---- 17b. A stale scheduler timestamp cannot rewind the retry deadline.
+        KingTunReleaseRetry monotonic = new KingTunReleaseRetry(window);
+        check(!monotonic.request(-1L, "invalid clock"), "negative monotonic timestamp is rejected");
+        check(monotonic.request(1_000L, "start"), "retry accepts a valid monotonic timestamp");
+        check(monotonic.onAttempt(11_000L, false, false) == Action.RETRY_AFTER,
+                "late lock-contention callback is deferred");
+        long remainingBeforeRegression = monotonic.delayUntilNextMs(11_000L);
+        check(monotonic.onAttempt(2_000L, false, false) == Action.RETRY_AFTER,
+                "stale callback remains deferred");
+        check(monotonic.delayUntilNextMs(11_000L) == remainingBeforeRegression,
+                "stale callback cannot rewind the scheduled retry time");
+        check(monotonic.abandon("block for rearm validation"), "retry enters BLOCKED for rearm validation");
+        check(!monotonic.rearm(-1L, "invalid rearm"),
+                "negative timestamp cannot re-arm a blocked retry");
 
         // ---- 18. Timeout window ends in BLOCKED, owner kept, recoverable by rearm.
         SimService win = new SimService(new KingTunGenerationLedger(), window);

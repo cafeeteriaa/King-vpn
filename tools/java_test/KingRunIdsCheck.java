@@ -47,6 +47,7 @@ public final class KingRunIdsCheck {
         check(throwsIae(() -> KingRunIds.next(null, 0L)), "null resourceId is rejected");
         check(throwsIae(() -> KingRunIds.next("", 0L)), "empty resourceId is rejected");
         check(throwsIae(() -> KingRunIds.next("a/b", 0L)), "resourceId containing '/' is rejected");
+        check(throwsIae(() -> KingRunIds.next(res, -1L)), "negative monotonic timestamp is rejected");
 
         // Resource ids are stable per config, distinct across configs, and do not reveal the config.
         String cfg = "vless://secret-uuid@example.invalid:443?security=tls#name";
@@ -55,6 +56,15 @@ public final class KingRunIdsCheck {
         check(!r1.equals(KingRunIds.resourceIdFor(cfg + "x")), "different configs get different resource ids");
         check(!r1.contains("secret") && !r1.contains("example") && !r1.contains("/"), "resource id reveals nothing of the config");
         check(throwsIae(() -> KingRunIds.resourceIdFor("")), "empty config is rejected");
+
+        // Sequence exhaustion is fail-closed; an identity is never minted with a wrapped sequence.
+        java.lang.reflect.Field sequenceField = KingRunIds.class.getDeclaredField("SEQUENCE");
+        sequenceField.setAccessible(true);
+        ((java.util.concurrent.atomic.AtomicLong) sequenceField.get(null)).set(Long.MAX_VALUE);
+        boolean exhausted = false;
+        try { KingRunIds.next(res, 6_000L); }
+        catch (IllegalStateException expected) { exhausted = true; }
+        check(exhausted, "run identity sequence exhaustion refuses to wrap");
 
         System.out.println("OK KingRunIdsCheck " + checks + " checks");
     }

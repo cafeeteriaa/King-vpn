@@ -65,19 +65,41 @@ public final class KingResourceVerifier {
      */
     public Outcome verify(String resourceId, String core, String runId, long nowMs, Cancellation cancel,
                           KingStageBudget budget) {
-        if (runId == null || runId.isEmpty()) throw new IllegalArgumentException("runId is required");
+        if (!isValidRunId(runId)) throw new IllegalArgumentException("runId must be non-empty and contain no whitespace or control characters");
         return verifyInternal(resourceId, core, runId, nowMs, cancel, budget);
     }
 
-    private Outcome verifyInternal(String resourceId, String core, String runId, long nowMs, Cancellation cancel,
-                                   KingStageBudget budget) {
+    /**
+     * Serializes verification transactions for this owner. Registry operations are individually synchronized,
+     * but a verification spans state invalidation, evidence reads and final promotion; without this boundary,
+     * two concurrent runs could interleave those steps and let one run's state transition affect the other.
+     */
+    private synchronized Outcome verifyInternal(String resourceId, String core, String runId, long nowMs,
+                                                Cancellation cancel, KingStageBudget budget) {
         List<String> reasons = new ArrayList<>();
         KingResourceRegistry.View view = registry.view(resourceId);
         if (view == null) return out(Status.NOT_FOUND, resourceId, 0, 0, reasons);
         String state = view.state;
+        KingCapabilityState.State invalidatedSelectableState = null;
         if (runId != null && ("VERIFIED".equals(state) || "RECOVERED".equals(state))) {
-            reasons.add("run " + runId + " needs its own evidence; state " + state + " is not reused");
-            return out(Status.STATE_REFUSED, resourceId, 0, 0, reasons);
+            // A prior run's VERIFIED state must not remain selectable while this run is
+            // waiting for its own measurement. Degrade first; only fresh run-bound evidence
+            // can promote it back to VERIFIED.
+            try { invalidatedSelectableState = KingCapabilityState.State.valueOf(state); }
+            catch (IllegalArgumentException impossibleState) {
+                return out(Status.STATE_REFUSED, resourceId, 0, 0, reasons);
+            }
+            if (!registry.beginRunVerification(resourceId, runId)) {
+                reasons.add("run " + runId + " could not invalidate prior " + state + " evidence");
+                return out(Status.STATE_REFUSED, resourceId, 0, 0, reasons);
+            }
+            KingResourceRegistry.View afterInvalidation = registry.view(resourceId);
+            if (afterInvalidation == null) {
+                reasons.add("resource disappeared while starting run-bound verification");
+                return out(Status.NOT_FOUND, resourceId, 0, 0, reasons);
+            }
+            state = afterInvalidation.state;
+            reasons.add("prior " + state + " evidence invalidated for run " + runId);
         }
         if (runId == null && ("VERIFIED".equals(state) || "RECOVERED".equals(state))) {
             if (registry.isSelectable(resourceId, nowMs)) {
@@ -106,10 +128,19 @@ public final class KingResourceVerifier {
 
         // DEGRADED resources re-enter through markVerified, which accepts DEGRADED. Only DISCOVERED and TEMPORARILY_FAILED
         // need beginVerification.
-        if (!"PENDING_VERIFICATION".equals(state) && !"DEGRADED".equals(state)
-                && !registry.beginVerification(resourceId, nowMs)) {
-            reasons.add("state " + state + " cannot start verification");
-            return out(Status.STATE_REFUSED, resourceId, planned.size(), 0, reasons);
+        boolean startedHere = false;
+        KingCapabilityState.State previousState = null;
+        if (!"PENDING_VERIFICATION".equals(state) && !"DEGRADED".equals(state)) {
+            try { previousState = KingCapabilityState.State.valueOf(state); }
+            catch (IllegalArgumentException e) {
+                reasons.add("unknown resource state " + state);
+                return out(Status.STATE_REFUSED, resourceId, planned.size(), 0, reasons);
+            }
+            if (!registry.beginVerification(resourceId, nowMs)) {
+                reasons.add("state " + state + " cannot start verification");
+                return out(Status.STATE_REFUSED, resourceId, planned.size(), 0, reasons);
+            }
+            startedHere = true;
         }
 
         int verified = 0;
@@ -117,10 +148,14 @@ public final class KingResourceVerifier {
         int pending = 0;
         KingCapabilityState.Evidence weakest = null;
         for (KingFailoverPlanner.Candidate p : planned) {
-            if (cancel != null && cancel.isCancelled()) {
+            if (isCancelled(cancel)) {
+                if (startedHere) registry.cancelVerification(resourceId, previousState);
+                if (invalidatedSelectableState != null) registry.cancelRunVerification(resourceId, invalidatedSelectableState);
                 return out(Status.CANCELLED, resourceId, planned.size(), verified, reasons);
             }
             if (budget != null && !budget.tryCharge(KingStageBudget.Stage.EVIDENCE, 1)) {
+                if (startedHere) registry.cancelVerification(resourceId, previousState);
+                if (invalidatedSelectableState != null) registry.cancelRunVerification(resourceId, invalidatedSelectableState);
                 reasons.add("EVIDENCE budget exhausted after " + verified + " of " + planned.size());
                 return out(Status.BUDGET_EXHAUSTED, resourceId, planned.size(), verified, reasons);
             }
@@ -145,6 +180,12 @@ public final class KingResourceVerifier {
             }
         }
 
+        if (isCancelled(cancel)) {
+            if (startedHere) registry.cancelVerification(resourceId, previousState);
+            if (invalidatedSelectableState != null) registry.cancelRunVerification(resourceId, invalidatedSelectableState);
+            return out(Status.CANCELLED, resourceId, planned.size(), verified, reasons);
+        }
+
         if (transientCount > 0) {
             String why = "transient failure in " + transientCount + " candidate(s)";
             registry.recordTransientFailure(resourceId, why, nowMs);
@@ -158,6 +199,25 @@ public final class KingResourceVerifier {
             return out(Status.STATE_REFUSED, resourceId, planned.size(), verified, reasons);
         }
         return out(Status.PENDING_EVIDENCE, resourceId, planned.size(), verified, reasons);
+    }
+
+    private static boolean isValidRunId(String runId) {
+        if (runId == null || runId.isEmpty() || runId.length() > 128) return false;
+        for (int i = 0; i < runId.length(); i++) {
+            char ch = runId.charAt(i);
+            if (Character.isWhitespace(ch) || Character.isSpaceChar(ch) || Character.isISOControl(ch)) return false;
+        }
+        return true;
+    }
+
+    private static boolean isCancelled(Cancellation cancel) {
+        if (cancel == null) return false;
+        try {
+            return cancel.isCancelled();
+        } catch (RuntimeException | AssertionError callbackFailure) {
+            // Cancellation callbacks are external; callback failure must not leave verification half-owned.
+            return true;
+        }
     }
 
     private static Outcome out(Status s, String id, int candidates, int verified, List<String> reasons) {

@@ -86,6 +86,10 @@ public final class KingRunLedgerCheck {
         // Input validation.
         check(throwsIae(() -> l.begin(RES, "", "xray", BUDGET, 0L)), "empty configKey is rejected");
         check(throwsIae(() -> l.begin(RES, CFG, "xray", 0L, 0L)), "non-positive budget is rejected");
+        check(throwsIae(() -> l.begin(RES, CFG, "xray", BUDGET, -1L)),
+                "negative monotonic start timestamp is rejected");
+        check(throwsIae(() -> l.begin("bad/id", CFG, "xray", BUDGET, 0L)),
+                "invalid resource id is rejected before mutating active runs");
 
         // Concurrency: many threads begin runs for one resource; exactly one stays ACTIVE.
         final KingRunLedger shared = new KingRunLedger();

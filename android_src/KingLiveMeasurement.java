@@ -14,6 +14,7 @@ import java.net.ConnectException;
 import java.net.Proxy;
 import java.net.URL;
 import java.net.UnknownHostException;
+import java.util.List;
 
 /**
  * One live measurement run through the active core's route (session 25).
@@ -120,6 +121,11 @@ public final class KingLiveMeasurement {
         if (resourceId == null || resourceId.isEmpty() || runId == null || !runId.startsWith(resourceId + "/")) {
             return refused(Status.INVALID, resourceId, runId, coreId, nowMs, "run id is not bound to the resource");
         }
+        if (configKey == null || configKey.isEmpty() || coreId == null || coreId.trim().isEmpty()
+                || nowMs <= 0L) {
+            return refused(Status.INVALID, resourceId, runId, coreId, nowMs,
+                    "config, core and positive observation timestamp are required");
+        }
         if (url == null || route == null || connectTimeoutMs < 1 || readTimeoutMs < 1 || maxBytes < 1 || deadlineMs < 1) {
             return refused(Status.INVALID, resourceId, runId, coreId, nowMs, "invalid run parameters");
         }
@@ -127,7 +133,7 @@ public final class KingLiveMeasurement {
             return refused(Status.CORE_NOT_RUNNING, resourceId, runId, coreId, nowMs,
                     "the core is not running; no measurement is made");
         }
-        if (cancel != null && cancel.isCancelled()) {
+        if (isCancelled(cancel)) {
             return refused(Status.CANCELLED, resourceId, runId, coreId, nowMs, "cancelled before the run");
         }
         String protocol = url.getProtocol();
@@ -136,6 +142,12 @@ public final class KingLiveMeasurement {
         }
         if (url.getHost() == null || url.getHost().isEmpty() || url.getUserInfo() != null) {
             return refused(Status.INVALID, resourceId, runId, coreId, nowMs, "measurement URL host is required and user-info is forbidden");
+        }
+        // The request is written to a raw socket; reject controls before they can inject HTTP lines.
+        if (containsHttpControl(url.getHost()) || containsHttpControl(url.getAuthority())
+                || containsHttpControl(url.getFile())) {
+            return refused(Status.INVALID, resourceId, runId, coreId, nowMs,
+                    "measurement URL contains an invalid HTTP control character");
         }
         if (budget != null && !budget.tryCharge(KingStageBudget.Stage.EVIDENCE, 1)) {
             return refused(Status.BUDGET_EXHAUSTED, resourceId, runId, coreId, nowMs, "EVIDENCE budget exhausted");
@@ -164,7 +176,7 @@ public final class KingLiveMeasurement {
         Thread watcher = new Thread(() -> {
             try {
                 while (!done.get()) {
-                    if (cancel != null && cancel.isCancelled()) {
+                    if (isCancelled(cancel)) {
                         cancelled.set(true);
                         closeQuietly(sockRef);
                         return;
@@ -178,15 +190,19 @@ public final class KingLiveMeasurement {
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            } catch (RuntimeException e) {
+                // A faulty cancellation callback must not strand a blocked socket until its full timeout.
+                closeQuietly(sockRef);
             }
         }, "king-run-watch");
-        watcher.setDaemon(true);
-        watcher.start();
-
         long bytes = 0L;
         long headersNanos = -1L;
         Socket socket = null;
         try {
+            // Thread setup can be denied by the runtime's security policy. Keep it inside the
+            // measured failure boundary so a watcher-start failure becomes an explicit outcome.
+            watcher.setDaemon(true);
+            watcher.start();
             if (remainingMs(start, deadlineMs) <= 0L) {
                 return finish(Status.TIMEOUT, resourceId, runId, configKey, coreId, route, nowMs, start,
                         0L, headersNanos, KingTransportMeasurement.Failure.TIMEOUT, "run deadline before connect", false);
@@ -271,20 +287,16 @@ public final class KingLiveMeasurement {
             int code;
             try { code = Integer.parseInt(parts[1]); }
             catch (NumberFormatException e) { throw new IOException("malformed status code"); }
-            boolean chunked = false;
-            long contentLength = -1L;
+            List<String> responseHeaders = new java.util.ArrayList<>();
             for (int lines = 0; ; lines++) {
                 if (lines > MAX_HEADER_LINES) throw new IOException("too many response headers");
                 String header = readHeaderLine(in);
                 if (header.isEmpty()) break;
-                String lower = header.toLowerCase(java.util.Locale.ROOT);
-                if (lower.startsWith("transfer-encoding:") && lower.contains("chunked")) chunked = true;
-                if (lower.startsWith("content-length:")) {
-                    try { contentLength = Long.parseLong(header.substring(header.indexOf(':') + 1).trim()); }
-                    catch (NumberFormatException e) { throw new IOException("invalid content length"); }
-                    if (contentLength < 0L) throw new IOException("negative content length");
-                }
+                responseHeaders.add(header);
             }
+            ResponseFraming framing = parseResponseFraming(responseHeaders);
+            boolean chunked = framing.chunked;
+            long contentLength = framing.contentLength;
             headersNanos = System.nanoTime() - start;
             if (code >= 300 && code < 400) {
                 return finish(Status.PERMANENT_FAILURE, resourceId, runId, configKey, coreId, route, nowMs, start,
@@ -302,7 +314,7 @@ public final class KingLiveMeasurement {
             byte[] buf = new byte[CHUNK];
             long chunkLeft = -1L;
             while (bytes < maxBytes && (chunked || contentLength < 0L || bytes < contentLength)) {
-                if (cancel != null && cancel.isCancelled()) {
+                if (isCancelled(cancel)) {
                     return refused(Status.CANCELLED, resourceId, runId, coreId, nowMs, "cancelled during the transfer");
                 }
                 long left = remainingMs(start, deadlineMs);
@@ -328,7 +340,7 @@ public final class KingLiveMeasurement {
                     bytes += n;
                     chunkLeft -= n;
                     if (chunkLeft == 0L) {
-                        readHeaderLine(in);
+                        if (!readHeaderLine(in).isEmpty()) throw new IOException("malformed chunk terminator");
                         chunkLeft = -1L;
                     }
                 } else {
@@ -389,37 +401,120 @@ public final class KingLiveMeasurement {
         }
     }
 
+    private static boolean isCancelled(Cancellation cancel) {
+        if (cancel == null) return false;
+        try {
+            return cancel.isCancelled();
+        } catch (RuntimeException | AssertionError callbackFailure) {
+            // A broken cancellation callback fails closed; the caller will not keep network work alive.
+            return true;
+        }
+    }
+
+    static boolean containsHttpControl(String value) {
+        if (value == null) return true;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c <= 0x20 || c == 0x7f) return true;
+        }
+        return false;
+    }
+
     /** Brackets IPv6 literals when they are written into HTTP Host/CONNECT authority fields. */
     static String hostAuthority(String host) {
         if (host == null || host.isEmpty()) throw new IllegalArgumentException("host is required");
         return host.indexOf(':') >= 0 && !(host.startsWith("[") && host.endsWith("]")) ? "[" + host + "]" : host;
     }
 
+    static final class ResponseFraming {
+        final boolean chunked;
+        final long contentLength;
+        ResponseFraming(boolean chunked, long contentLength) {
+            this.chunked = chunked;
+            this.contentLength = contentLength;
+        }
+    }
+
+    /** Strictly validates response framing to avoid ambiguous or unbounded HTTP body parsing. */
+    static ResponseFraming parseResponseFraming(List<String> headers) throws IOException {
+        boolean chunked = false;
+        boolean transferEncodingSeen = false;
+        boolean contentLengthSeen = false;
+        long contentLength = -1L;
+        if (headers == null) throw new IOException("missing response headers");
+        for (String line : headers) {
+            if (line == null || line.isEmpty() || line.charAt(0) == ' ' || line.charAt(0) == 9) {
+                throw new IOException("malformed or folded response header");
+            }
+            int colon = line.indexOf(':');
+            if (colon <= 0) throw new IOException("malformed response header");
+            String name = line.substring(0, colon);
+            for (int i = 0; i < name.length(); i++) {
+                char c = name.charAt(i);
+                boolean token = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')
+                        || (c >= 'a' && c <= 'z') || "!#$%&'*+-.^_`|~".indexOf(c) >= 0;
+                if (!token) throw new IOException("invalid response header name");
+            }
+            String value = line.substring(colon + 1).trim();
+            for (int i = 0; i < value.length(); i++) {
+                char c = value.charAt(i);
+                if ((c < 0x20 && c != 9) || c == 0x7f) throw new IOException("invalid response header value");
+            }
+            if ("content-length".equalsIgnoreCase(name)) {
+                if (contentLengthSeen || value.isEmpty()) throw new IOException("duplicate or empty content length");
+                contentLengthSeen = true;
+                for (int i = 0; i < value.length(); i++) {
+                    if (value.charAt(i) < '0' || value.charAt(i) > '9') throw new IOException("invalid content length");
+                }
+                try { contentLength = Long.parseLong(value); }
+                catch (NumberFormatException e) { throw new IOException("content length overflow"); }
+            } else if ("transfer-encoding".equalsIgnoreCase(name)) {
+                if (transferEncodingSeen || !"chunked".equalsIgnoreCase(value)) {
+                    throw new IOException("unsupported or duplicate transfer encoding");
+                }
+                transferEncodingSeen = true;
+                chunked = true;
+            }
+        }
+        if (chunked && contentLengthSeen) throw new IOException("ambiguous response framing");
+        return new ResponseFraming(chunked, contentLength);
+    }
+
     /** One CRLF-terminated header line, bounded in length. EOF or an over-long line is an I/O failure. */
-    private static String readHeaderLine(InputStream in) throws IOException {
+    static String readHeaderLine(InputStream in) throws IOException {
         StringBuilder sb = new StringBuilder();
         while (true) {
             int c = in.read();
             if (c < 0) throw new IOException("connection closed in headers");
-            if (c == '\n') break;
-            if (c != '\r') {
-                if (sb.length() >= MAX_HEADER_LINE) throw new IOException("header line too long");
-                sb.append((char) c);
+            if (c == '\r') {
+                if (in.read() != '\n') throw new IOException("malformed line terminator");
+                return sb.toString();
             }
+            if (c == '\n') throw new IOException("bare LF in HTTP line");
+            if ((c < 0x20 && c != '\t') || c == 0x7f) {
+                throw new IOException("control character in HTTP line");
+            }
+            if (sb.length() >= MAX_HEADER_LINE) throw new IOException("header line too long");
+            sb.append((char) c);
         }
-        return sb.toString();
     }
 
     /** Size of one chunk from its hex size line; chunk extensions after ';' are ignored. */
-    private static long parseChunkSize(String line) throws IOException {
+    static long parseChunkSize(String line) throws IOException {
+        if (line == null) throw new IOException("missing chunk size");
         int semi = line.indexOf(';');
-        String hex = (semi >= 0 ? line.substring(0, semi) : line).trim();
+        String hex = semi >= 0 ? line.substring(0, semi) : line;
+        if (hex.isEmpty()) throw new IOException("empty chunk size");
+        for (int i = 0; i < hex.length(); i++) {
+            char c = hex.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
+                throw new IOException("malformed chunk size");
+            }
+        }
         try {
-            long size = Long.parseLong(hex, 16);
-            if (size < 0L) throw new IOException("negative chunk size");
-            return size;
+            return Long.parseLong(hex, 16);
         } catch (NumberFormatException e) {
-            throw new IOException("malformed chunk size");
+            throw new IOException("chunk size overflow");
         }
     }
 
@@ -454,6 +549,6 @@ public final class KingLiveMeasurement {
         // Round elapsed milliseconds upward so a result that crosses its deadline by a fraction of a
         // millisecond cannot be rounded back into the allowed window by integer truncation.
         long elapsedMs = elapsed / 1_000_000L + (elapsed % 1_000_000L == 0L ? 0L : 1L);
-        return new Result(s, resourceId, runId, coreId, nowMs, nowMs + elapsedMs, bytes, m, detail);
+        return new Result(s, resourceId, runId, coreId, nowMs, KingDeadlineMath.addSaturated(nowMs, elapsedMs), bytes, m, detail);
     }
 }

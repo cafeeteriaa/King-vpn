@@ -174,6 +174,42 @@ public final class KingVerificationPathCheck {
         check(pipe.source == KingSelectionGate.Source.PIPELINE, "verified resource selects the pipeline path");
         check(pipe.order.size() == yp.size(), "pipeline offers the verified outbounds");
 
+        // 6b. A previously VERIFIED resource is degraded for a new run and needs
+        // fresh measurements from that exact run before it becomes selectable again.
+        KingResourceVerifier.Outcome awaitingFreshRun =
+                oy.verify(idY, "xray", "fresh-run-1", NOW, null, null);
+        check(awaitingFreshRun.status == KingResourceVerifier.Status.PENDING_EVIDENCE,
+                "new run cannot reuse prior VERIFIED evidence");
+        check("DEGRADED".equals(stateOf(oy, idY)),
+                "prior VERIFIED state is degraded while new-run evidence is pending");
+        for (KingFailoverPlanner.Candidate p : yp) {
+            for (int i = 0; i < 3; i++) {
+                oy.evidence().record(good(p.config, "xray", "fresh-run-1", NOW - 50 + i));
+            }
+        }
+        KingResourceVerifier.Outcome freshRun =
+                oy.verify(idY, "xray", "fresh-run-1", NOW, null, null);
+        check(freshRun.status == KingResourceVerifier.Status.VERIFIED,
+                "fresh evidence from the active run re-verifies the resource");
+        check("VERIFIED".equals(stateOf(oy, idY)),
+                "fresh run evidence restores VERIFIED state");
+
+        // A cancelled run must roll back its temporary invalidation and preserve
+        // the last selectable evidence state; cancellation is not a failed probe.
+        KingResourceVerifier.Outcome cancelledFreshRun =
+                oy.verify(idY, "xray", "fresh-run-cancelled", NOW, () -> true, null);
+        check(cancelledFreshRun.status == KingResourceVerifier.Status.CANCELLED,
+                "cancelled run-bound verification reports CANCELLED");
+        check("VERIFIED".equals(stateOf(oy, idY)),
+                "cancelled run-bound verification restores the prior VERIFIED state");
+        KingResourceVerifier.Outcome unfundedFreshRun =
+                oy.verify(idY, "xray", "fresh-run-unfunded", NOW, null,
+                        new KingStageBudget(5_000, 2_000, 0, 50));
+        check(unfundedFreshRun.status == KingResourceVerifier.Status.BUDGET_EXHAUSTED,
+                "unfunded run-bound verification reports BUDGET_EXHAUSTED");
+        check("VERIFIED".equals(stateOf(oy, idY)),
+                "unfunded run-bound verification restores the prior VERIFIED state");
+
         // 7. Already VERIFIED costs no budget and returns VERIFIED.
         KingStageBudget none0 = new KingStageBudget(5_000, 2_000, 1, 50);
         KingResourceVerifier.Outcome again = oy.verify(idY, "xray", NOW, null, none0);
@@ -197,6 +233,13 @@ public final class KingVerificationPathCheck {
         KingResourceVerifier.Outcome cancelled = ob.verify(idB2, "xray", NOW, () -> true, null);
         check(cancelled.status == KingResourceVerifier.Status.CANCELLED, "cancellation is reported");
         check("PENDING_VERIFICATION".equals(stateOf(ob, idB2)), "cancellation does not record a failure");
+        KingResourceVerifier.Outcome callbackError = ob.verify(idB2, "xray", NOW, () -> {
+            throw new AssertionError("cancellation source failed");
+        }, null);
+        check(callbackError.status == KingResourceVerifier.Status.CANCELLED,
+                "cancellation callback Error fails closed");
+        check("PENDING_VERIFICATION".equals(stateOf(ob, idB2)),
+                "cancellation callback Error preserves the pending state");
         KingResourceVerifier.Outcome clean = ob.verify(idB2, "xray", NOW, null, null);
         check(clean.status == KingResourceVerifier.Status.VERIFIED, "retry after cancellation verifies");
 

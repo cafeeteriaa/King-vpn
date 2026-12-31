@@ -11,6 +11,7 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +29,18 @@ public final class KingEvidenceRepository {
 
     private final LinkedHashMap<String, ArrayDeque<KingTransportMeasurement>> runs = new LinkedHashMap<>();
     private int skippedOnLoad = 0;
+    /** Changes on every accepted mutation, including replacements after a per-key queue reaches its cap. */
+    private long revision = 0L;
+
+    public synchronized long revision() {
+        return revision;
+    }
+
+    private void bumpRevision() {
+        // A wrapping generation is safer than saturation: the selection cache has a short TTL,
+        // so a changed signed revision always invalidates its current entry even at Long.MAX_VALUE.
+        revision++;
+    }
 
     /** Same key the failover planner uses: config, a NUL separator, and the normalized core. */
     public static String keyOf(String configKey, String coreId) {
@@ -45,6 +58,7 @@ public final class KingEvidenceRepository {
             runs.put(key, queue);
         }
         queue.addLast(m);
+        bumpRevision();
         while (queue.size() > KingEvidencePolicy.MAX_RUNS_PER_KEY) {
             queue.removeFirst();
         }
@@ -52,6 +66,25 @@ public final class KingEvidenceRepository {
             Iterator<String> oldest = runs.keySet().iterator();
             oldest.next();
             oldest.remove();
+        }
+    }
+
+    /**
+     * Records a complete batch while holding the repository monitor for the whole operation.
+     * Inputs are validated before the first mutation, so readers never observe a partial batch.
+     */
+    public synchronized void recordAll(List<KingTransportMeasurement> measurements) {
+        if (measurements == null) {
+            throw new IllegalArgumentException("measurements are required");
+        }
+        List<KingTransportMeasurement> batch = new ArrayList<>(measurements);
+        for (KingTransportMeasurement measurement : batch) {
+            if (measurement == null) {
+                throw new IllegalArgumentException("measurement batch contains null");
+            }
+        }
+        for (KingTransportMeasurement measurement : batch) {
+            record(measurement);
         }
     }
 
@@ -68,6 +101,62 @@ public final class KingEvidenceRepository {
             }
         }
         return out;
+    }
+
+    /**
+     * Fresh measurements for one pair and one execution run, oldest first.
+     * The returned snapshot is detached from the repository queue and cannot mutate stored history.
+     */
+    public synchronized List<KingTransportMeasurement> windowForRun(
+            String configKey, String coreId, String runId, long nowMs) {
+        if (configKey == null || configKey.trim().isEmpty()
+                || coreId == null || coreId.trim().isEmpty()
+                || runId == null || runId.trim().isEmpty()) {
+            throw new IllegalArgumentException("config, core and runId are required");
+        }
+        List<KingTransportMeasurement> out = new ArrayList<>();
+        ArrayDeque<KingTransportMeasurement> queue = runs.get(keyOf(configKey, coreId));
+        if (queue == null) return out;
+        for (KingTransportMeasurement measurement : queue) {
+            if (runId.equals(measurement.runId)
+                    && KingEvidencePolicy.isFresh(measurement.observedAtMs, nowMs)) {
+                out.add(measurement);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Takes one atomic, detached evidence snapshot for all candidates in a selection batch.
+     * Every candidate is evaluated against the same repository state; concurrent records are
+     * visible either to the whole snapshot or to the next one, never to only part of this batch.
+     */
+    public synchronized Map<String, List<KingTransportMeasurement>> snapshotForRun(
+            List<KingFailoverPlanner.Candidate> candidates, String runId, long nowMs) {
+        if (candidates == null || runId == null || runId.trim().isEmpty()) {
+            throw new IllegalArgumentException("candidates and runId are required");
+        }
+        Map<String, List<KingTransportMeasurement>> snapshot = new LinkedHashMap<>();
+        for (KingFailoverPlanner.Candidate candidate : candidates) {
+            if (candidate == null || candidate.config == null || candidate.config.trim().isEmpty()
+                    || candidate.coreId == null || candidate.coreId.trim().isEmpty()) {
+                throw new IllegalArgumentException("candidate config and core are required");
+            }
+            String key = keyOf(candidate.config, candidate.coreId);
+            if (snapshot.containsKey(key)) continue;
+            ArrayDeque<KingTransportMeasurement> queue = runs.get(key);
+            List<KingTransportMeasurement> selected = new ArrayList<>();
+            if (queue != null) {
+                for (KingTransportMeasurement measurement : queue) {
+                    if (runId.equals(measurement.runId)
+                            && KingEvidencePolicy.isFresh(measurement.observedAtMs, nowMs)) {
+                        selected.add(measurement);
+                    }
+                }
+            }
+            snapshot.put(key, Collections.unmodifiableList(selected));
+        }
+        return Collections.unmodifiableMap(snapshot);
     }
 
     public synchronized int keyCount() {
@@ -103,12 +192,14 @@ public final class KingEvidenceRepository {
                 it.remove();
             }
         }
+        if (removed > 0) bumpRevision();
         return removed;
     }
 
     public synchronized void save(File file) throws IOException {
         File tmp = new File(file.getPath() + ".tmp");
-        try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
+        try (FileOutputStream stream = new FileOutputStream(tmp);
+             BufferedWriter w = new BufferedWriter(new OutputStreamWriter(stream, StandardCharsets.UTF_8))) {
             w.write(HEADER);
             w.newLine();
             for (ArrayDeque<KingTransportMeasurement> q : runs.values()) {
@@ -117,13 +208,10 @@ public final class KingEvidenceRepository {
                     w.newLine();
                 }
             }
+            w.flush();
+            stream.getFD().sync();
         }
-        if (file.exists() && !file.delete()) {
-            throw new IOException("cannot replace evidence file");
-        }
-        if (!tmp.renameTo(file)) {
-            throw new IOException("cannot move evidence file into place");
-        }
+        KingAtomicFile.replace(tmp, file);
     }
 
     /** Loads a saved file. A missing file gives an empty store; malformed lines are counted and skipped. */

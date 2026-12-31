@@ -49,8 +49,14 @@ class RunLedgerJavaCheck(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("OK " + name, run.stdout)
 
+    def test_run_identity_uniqueness_and_exhaustion_contract(self):
+        self._run_check("KingRunIdsCheck")
+
     def test_run_ledger_lifecycle_and_expiry_contract(self):
         self._run_check("KingRunLedgerCheck")
+
+    def test_shadow_run_owner_cancels_replaced_and_failed_runs(self):
+        self._run_check("KingShadowRunOwnerCheck")
 
     def test_run_measurement_commits_with_end_timestamp(self):
         self._run_check("KingRunMeasurementCheck")

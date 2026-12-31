@@ -53,6 +53,7 @@ public final class KingCursorCodec {
 
     /** Issues a cursor that resumes after {@code anchor} in the listing of {@code core} at {@code revision}. */
     public String issue(String registryInstance, String core, long revision, String anchor, long nowMs) {
+        if (revision < 0L || nowMs < 0L) throw new IllegalArgumentException("negative cursor time or revision");
         requireSafe(registryInstance);
         requireSafe(core);
         requireSafe(anchor);
@@ -64,6 +65,9 @@ public final class KingCursorCodec {
 
     /** Checks a cursor against this codec and the registry instance, core and clock it is being used with. */
     public Decoded verify(String token, String registryInstance, String core, long nowMs) {
+        if (nowMs < 0L || registryInstance == null || core == null) {
+            return new Decoded(Status.CORRUPTED, null, 0L, "invalid cursor verification context");
+        }
         if (token == null || token.isEmpty() || token.length() > MAX_TOKEN_CHARS) {
             return new Decoded(Status.CORRUPTED, null, 0L, "malformed cursor");
         }
@@ -97,9 +101,13 @@ public final class KingCursorCodec {
         } catch (NumberFormatException e) {
             return new Decoded(Status.CORRUPTED, null, 0L, "malformed cursor");
         }
+        if (revision < 0L || issuedAt < 0L || issuedAt > nowMs) {
+            return new Decoded(Status.CORRUPTED, null, 0L, "cursor contains an invalid time or revision");
+        }
         if (!registryInstance.equals(f[2]) || !core.equals(f[3])) {
             return new Decoded(Status.REGISTRY_MISMATCH, null, 0L, "cursor belongs to another listing");
         }
+        // issuedAt is known to be non-negative and not in the future, so subtraction cannot overflow.
         if (nowMs - issuedAt > TTL_MS) {
             return new Decoded(Status.EXPIRED, null, 0L, "cursor expired");
         }

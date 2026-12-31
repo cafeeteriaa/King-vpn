@@ -58,6 +58,10 @@ public final class KingSelectionPipelineCheck {
     }
 
     public static void main(String[] args) {
+        check(KingSelectionPipeline.saturatedIncrement(0) == 1,
+                "pipeline counter increments normally");
+        check(KingSelectionPipeline.saturatedIncrement(Integer.MAX_VALUE) == Integer.MAX_VALUE,
+                "pipeline counter saturates instead of overflowing");
         String mixed = "{\"outbounds\":[" + vlessOut("proxy-a", "a.example") + "," + trojanOut("proxy-b", "b.example")
                 + ",{\"type\":\"direct\",\"tag\":\"direct\"}],\"route\":{\"final\":\"proxy-a\"}}";
         String uri = "vless://" + UUID + "@c.example:443?security=tls#c";
@@ -113,12 +117,49 @@ public final class KingSelectionPipelineCheck {
         check(t0.fromCache, "same request cached");
         check(!p.run("xray", 500, NOW + KingSelectionPipeline.CACHE_TTL_MS, null).fromCache,
                 "cache expires after its TTL");
+        check(((Long) p.diagnosticsSnapshot().get("cacheExpiredEvictions")) >= 1L,
+                "expired cache entries are evicted and counted during housekeeping");
+        check(((Integer) p.diagnosticsSnapshot().get("cacheEntries")) <= 16,
+                "cache housekeeping preserves the hard LRU entry bound");
+        KingSelectionPipeline clockRollbackCache = new KingSelectionPipeline(new KingResourceRegistry(),
+                new KingEvidenceRepository());
+        check(clockRollbackCache.run("xray", 10, NOW + 100, null).status.equals("EMPTY"),
+                "clock rollback fixture populates an empty-result cache entry");
+        KingSelectionPipeline.Result afterClockRollback = clockRollbackCache.run("xray", 10, NOW + 99, null);
+        check(afterClockRollback.status.equals("EMPTY") && !afterClockRollback.fromCache
+                        && ((Long) clockRollbackCache.diagnosticsSnapshot().get("cacheExpiredEvictions")) == 1L,
+                "monotonic clock regression evicts future-dated cache entries instead of reusing them");
 
         // Cancellation: a cancelled run reports CANCELLED with nothing, and is never cached.
         KingSelectionPipeline.Result c1 = p.run("xray", 400, NOW + 1, () -> true);
         check(c1.status.equals("CANCELLED") && c1.ordered.isEmpty(), "cancelled run returns nothing");
         KingSelectionPipeline.Result c2 = p.run("xray", 400, NOW + 1, null);
         check(c2.status.equals("OK") && !c2.fromCache, "a cancelled run is not cached");
+        KingSelectionPipeline callbackFailurePipeline = new KingSelectionPipeline(r, ev);
+        KingSelectionPipeline.Result callbackFailure = callbackFailurePipeline.run("xray", 400, NOW + 2, () -> {
+            throw new IllegalStateException("cancellation source unavailable");
+        });
+        check(callbackFailure.status.equals("CANCELLED") && callbackFailure.ordered.isEmpty(),
+                "cancellation callback failure stops selection fail-closed");
+        check("CANCELLED".equals(callbackFailurePipeline.diagnosticsSnapshot().get("lastStatus")),
+                "cancellation callback failure is retained in diagnostics");
+        boolean fatalCallbackPropagated = false;
+        try {
+            callbackFailurePipeline.run("xray", 400, NOW + 2, () -> { throw new LinkageError("fatal runtime failure"); });
+        } catch (LinkageError expected) {
+            fatalCallbackPropagated = true;
+        }
+        check(fatalCallbackPropagated, "fatal JVM errors from cancellation callbacks are not swallowed");
+        KingResourceRegistry oneEvidenceResource = new KingResourceRegistry();
+        String oneEvidenceId = oneEvidenceResource.add("vless://" + UUID + "@late-cancel.example:443?security=tls#late",
+                "xray", KingResourceRegistry.Kind.ONLINE, "file", NOW).resourceIds.get(0);
+        check(oneEvidenceResource.markVerified(oneEvidenceId, FULL, NOW),
+                "late cancellation fixture resource is verified");
+        final int[] lateCancellationPolls = {0};
+        KingSelectionPipeline.Result cancelledDuringEvidence = new KingSelectionPipeline(oneEvidenceResource,
+                new KingEvidenceRepository()).run("xray", 400, NOW + 3, () -> ++lateCancellationPolls[0] >= 5);
+        check(cancelledDuringEvidence.status.equals("CANCELLED") && cancelledDuringEvidence.ordered.isEmpty(),
+                "cancellation raised during evidence evaluation prevents ranked results from being published");
 
         // Empty: nothing selectable yet.
         KingResourceRegistry none = new KingResourceRegistry();
@@ -130,10 +171,22 @@ public final class KingSelectionPipelineCheck {
         // Inputs: unknown core and invalid limit are refused.
         expectIae(() -> p.run("no_such_core", 10, NOW, null), "unknown core refused");
         expectIae(() -> p.run("xray", 0, NOW, null), "limit 0 refused");
-        expectIae(() -> p.run("xray", 501, NOW, null), "limit above 500 refused");
+        check(p.run("xray", 501, NOW, null).status.equals("OK"), "batch sizes above the former 500 ceiling are accepted");
+        expectIae(() -> p.run("xray", 10, -1L, null), "negative timestamp refused before registry mutation");
+
+        // A cancelled caller must not receive a successful cached result.
+        KingSelectionPipeline cancellationCache = new KingSelectionPipeline(r, ev);
+        KingSelectionPipeline.Result cacheWarm = cancellationCache.run("xray", 500, NOW, null);
+        check(cacheWarm.status.equals("OK"), "cache cancellation fixture warms an OK result");
+        KingSelectionPipeline.Result cancelledCache = cancellationCache.run("xray", 500, NOW + 1, () -> true);
+        check(cancelledCache.status.equals("CANCELLED") && !cancelledCache.fromCache
+                        && cancelledCache.ordered.isEmpty(),
+                "cancellation takes precedence over an otherwise valid cache hit");
+        check(((Long) cancellationCache.diagnosticsSnapshot().get("cancelledRuns")) == 1L,
+                "cancelled cache request is counted as cancelled");
         expectIae(() -> new KingSelectionPipeline(null, ev), "null registry refused");
 
-        // Candidate cap: 2100 outbounds in one resource; 2000 go to ranking, the rest are counted.
+        // Candidate scale: all 2100 outbounds in one resource reach ranking (below the explicit resource-safe ceiling).
         StringBuilder sb = new StringBuilder("{\"outbounds\":[");
         for (int i = 0; i < 2100; i++) {
             if (i > 0) sb.append(',');
@@ -146,14 +199,11 @@ public final class KingSelectionPipelineCheck {
         check(big.markVerified(bid, FULL, NOW), "big resource verified");
         KingSelectionPipeline.Result capped = new KingSelectionPipeline(big, new KingEvidenceRepository())
                 .run("xray", 10, NOW, null);
-        check(capped.selectable == KingSelectionPipeline.MAX_CANDIDATES, "candidates capped at the pipeline limit");
-        check(capped.rejected.get("CANDIDATE_CAP") == 100, "excess candidates counted, not dropped silently");
-        // Corrected contract: the 2000 candidates handed to ranking are all ranked. The earlier assertion here
-        // (ordered.size() == MAX_BACKUPS + 1) encoded the defect that the eight-backup planner cap silently dropped
-        // every candidate after the ninth. Ranking now receives the full window.
-        check(capped.ordered.size() == KingSelectionPipeline.MAX_CANDIDATES,
-                "ranking receives every candidate up to the pipeline limit, not a prefix of nine");
-        check(capped.rejected.get("WINDOW_CAP") == null, "no window drop inside the pipeline limit");
+        check(capped.selectable == 2100, "all 2100 candidates are evaluated");
+        check(capped.rejected.get("CANDIDATE_CAP") == null, "no artificial candidate cap drops candidates");
+        check(capped.ordered.size() == 2100,
+                "ranking receives all 2100 candidates, not an arbitrary prefix");
+        check(capped.rejected.get("WINDOW_CAP") == null, "no window drop for 2100 candidates");
         check(!capped.truncated, "one resource with 2100 outbounds is fully read");
 
         // Regression: resources beyond the first 500-entry page are evaluated, not dropped by listing order.
@@ -241,6 +291,45 @@ public final class KingSelectionPipelineCheck {
                 .run("xray", 5, NOW, null);
         check(settled.status.equals("OK") && settled.selectable == 4 && settled.ordered.size() == 4,
                 "after the change the next run ranks the four verified resources");
+
+
+        java.util.Map<String, Object> diagnosticSnapshot = p.diagnosticsSnapshot();
+        check(((Integer) diagnosticSnapshot.get("schemaVersion")) == 1,
+                "pipeline diagnostics schema version is exposed");
+        check(((Long) diagnosticSnapshot.get("totalRuns")) >= 1L,
+                "pipeline diagnostics count executions");
+        check(((Long) diagnosticSnapshot.get("totalDurationMs"))
+                        >= ((Long) diagnosticSnapshot.get("maxDurationMs")),
+                "pipeline total duration is not below maximum duration");        check("FAILED".equals(diagnosticSnapshot.get("lastStatus")),
+                "pipeline diagnostics retain the most recent failed invocation");
+        check(((Long) diagnosticSnapshot.get("failedRuns")) >= 3L,
+                "invalid pipeline invocations are counted as failures");
+        check(((Long) diagnosticSnapshot.get("totalResourcesSeen")) >= 1L
+                        && ((Long) diagnosticSnapshot.get("totalSelectable")) >= 1L,
+                "pipeline diagnostics aggregate evaluated work");
+        check(((Long) diagnosticSnapshot.get("lastRunDurationMs")) >= 0L,
+                "pipeline diagnostics expose the latest run duration");        java.util.Map<?, ?> rejectedTotals = (java.util.Map<?, ?>) diagnosticSnapshot.get("rejectedTotals");
+        check(((Long) rejectedTotals.get("NOT_PROXY")) >= 1L,
+                "pipeline diagnostics aggregate rejection reasons across runs");
+        boolean rejectionSnapshotImmutable = false;
+        try { ((java.util.Map) rejectedTotals).put("MUTATED", 1L); }
+        catch (UnsupportedOperationException expected) { rejectionSnapshotImmutable = true; }
+        check(rejectionSnapshotImmutable, "aggregated rejection diagnostics are immutable");
+        boolean diagnosticsImmutable = false;
+        try { diagnosticSnapshot.put("totalRuns", 0L); }
+        catch (UnsupportedOperationException expected) { diagnosticsImmutable = true; }
+        check(diagnosticsImmutable, "pipeline diagnostics are immutable");
+        List<KingFailoverPlanner.Candidate> mutableResultOrder = new ArrayList<>();
+        KingSelectionPipeline.Result immutableResult = new KingSelectionPipeline.Result(
+                "OK", mutableResultOrder, 0, 0, 0, new java.util.HashMap<String, Integer>(),
+                false, false);
+        mutableResultOrder.add(null);
+        check(immutableResult.ordered.isEmpty(),
+                "pipeline result defensively snapshots the ranked order");
+        boolean immutableResultOrder = false;
+        try { immutableResult.ordered.add(null); }
+        catch (UnsupportedOperationException expected) { immutableResultOrder = true; }
+        check(immutableResultOrder, "pipeline result order is immutable");
 
         System.out.println("KingSelectionPipelineCheck OK: " + checks + " checks");
     }

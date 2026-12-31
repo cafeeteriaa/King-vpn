@@ -96,6 +96,22 @@ public final class KingRecoveryQueueCheck {
         check(q.size() == 1, "idempotent enqueue keeps one item");
         check(q.get(a).nextAttemptAt == r.view(a).nextRetryAt, "item follows the registry retry time");
 
+        // ---- Negative clocks are rejected before mutating queue or registry state ----
+        String negativeTimeId = tempFailed(r, "negative-time");
+        KingRecoveryQueue negativeTimeQueue = new KingRecoveryQueue(r, null, 3);
+        check(negativeTimeQueue.enqueue(negativeTimeId, -1L) == KingRecoveryQueue.EnqueueStatus.INVALID_TIME
+                        && negativeTimeQueue.size() == 0,
+                "negative enqueue clock is rejected without adding an item");
+        check(negativeTimeQueue.enqueue(negativeTimeId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "valid enqueue remains available after invalid time");
+        int[] negativeTimeProbes = new int[1];
+        KingRecoveryQueue.DrainResult negativeDrain = drain(negativeTimeQueue, -1L,
+                (id, now) -> { negativeTimeProbes[0]++; return KingRecoveryQueue.Attempt.recovered(FULL); }, budget());
+        check("INVALID_TIME".equals(negativeDrain.status) && negativeTimeProbes[0] == 0
+                        && negativeTimeQueue.get(negativeTimeId).attempts == 0
+                        && "TEMPORARILY_FAILED".equals(r.view(negativeTimeId).state),
+                "negative drain clock is rejected without charging attempts or changing registry state");
+
         // ---- Backoff: nothing is probed before the due time ----
         int[] probes = new int[1];
         KingRecoveryQueue.Probe counting = (id, now) -> {
@@ -112,6 +128,9 @@ public final class KingRecoveryQueueCheck {
         check("RECOVERED".equals(r.view(a).state), "registry records RECOVERED");
         check(q.get(a) == null, "completed item leaves the queue");
         check(q.evidence().get(q.evidence().size() - 1).testId.equals("tid"), "recovery evidence keeps the test id");
+        check(r.expire(FULL.observedAtMs + KingEvidencePolicy.TTL_MS) == 1
+                        && "DEGRADED".equals(r.view(a).state),
+                "recovery preserves the original evidence timestamp instead of refreshing stale measurements");
 
         // ---- Evidence gate: a recovery without complete evidence is a failure ----
         String b = tempFailed(r, "b");
@@ -143,6 +162,18 @@ public final class KingRecoveryQueueCheck {
         check(q.get(g) != null && "PROBE_EXCEPTION".equals(q.get(g).reason), "exception keeps the item queued");
         check(!"REJECTED".equals(r.view(g).state), "exception never rejects the resource");
 
+        // ---- Registry state wins when it changes during a probe ----
+        String g2 = tempFailed(r, "g2");
+        KingRecoveryQueue qg2 = new KingRecoveryQueue(r, null, 3);
+        check(qg2.enqueue(g2, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "concurrent-state fixture enqueued");
+        KingRecoveryQueue.DrainResult raced = drain(qg2, qg2.get(g2).nextAttemptAt, (id, now) -> {
+            check(r.markInvalid(id, "OWNER_INVALIDATED"), "registry can invalidate during probe");
+            return KingRecoveryQueue.Attempt.failed("LATE_NETWORK_ERROR");
+        }, budget());
+        check(raced.probed == 1 && qg2.get(g2) == null && "REJECTED".equals(r.view(g2).state),
+                "late probe failure cannot requeue a resource already rejected by the registry");
+
         KingRecoveryQueue qc = new KingRecoveryQueue(r, null, 3); // own queue: earlier items must not be probed here
         // ---- Retry budget: exhausted after maxAttempts, never probed again ----
         String c = tempFailed(r, "c");
@@ -164,6 +195,12 @@ public final class KingRecoveryQueueCheck {
         check(cProbes[0] == 3 && after.probed == 0, "exhausted item is never probed again");
         check("TEMPORARILY_FAILED".equals(r.view(c).state), "exhaustion does not reject the resource");
         check(qc.enqueue(c, NOW) == KingRecoveryQueue.EnqueueStatus.EXHAUSTED, "exhausted item is not re-queued silently");
+        check(r.markVerified(c, FULL, NOW + 1), "terminal reconciliation fixture becomes verified");
+        KingRecoveryQueue.DrainResult cancelledReconcile = qc.drain(Long.MAX_VALUE / 4, () -> true,
+                (id, now) -> { throw new AssertionError("cancelled reconciliation must not probe"); }, budget());
+        check("CANCELLED".equals(cancelledReconcile.status)
+                        && qc.get(c).status == KingRecoveryQueue.Status.EXHAUSTED,
+                "cancelled drain does not reconcile or mutate exhausted queue entries");
 
         KingRecoveryQueue qh = new KingRecoveryQueue(r, null, 3);
         // ---- Cancellation between items ----
@@ -188,6 +225,36 @@ public final class KingRecoveryQueueCheck {
         check(untouched == 1, "the item not reached stays queued with no attempt charged");
         check(qh.enqueue(h1, NOW) == KingRecoveryQueue.EnqueueStatus.ALREADY_QUEUED, "cancelled items stay queued");
 
+        // A broken cancellation source is treated as cancellation before any recovery reservation or probe.
+        String callbackId = tempFailed(r, "cancel-callback");
+        KingRecoveryQueue callbackQueue = new KingRecoveryQueue(r, null, 3);
+        check(callbackQueue.enqueue(callbackId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "callback failure fixture is queued");
+        long callbackDue = callbackQueue.get(callbackId).nextAttemptAt;
+        KingRecoveryQueue.DrainResult callbackRuntime = callbackQueue.drain(callbackDue,
+                () -> { throw new IllegalStateException("cancel callback failed"); },
+                (id, now) -> { throw new AssertionError("probe must not run"); }, budget());
+        check("CANCELLED".equals(callbackRuntime.status) && callbackQueue.get(callbackId).attempts == 0,
+                "runtime cancellation callback failure stops before charging an attempt");
+        boolean fatalRecoveryCallbackPropagated = false;
+        try {
+            callbackQueue.drain(callbackDue, () -> { throw new LinkageError("fatal cancellation failure"); },
+                    (id, now) -> { throw new AssertionError("probe must not run"); }, budget());
+        } catch (LinkageError expected) {
+            fatalRecoveryCallbackPropagated = true;
+        }
+        KingRecoveryQueue.DrainResult afterFatalCallback = callbackQueue.drain(callbackDue, null,
+                (id, now) -> KingRecoveryQueue.Attempt.failed("AFTER_FATAL"), budget());
+        check(fatalRecoveryCallbackPropagated && afterFatalCallback.probed == 1
+                        && callbackQueue.get(callbackId).attempts == 1,
+                "fatal JVM errors propagate and the recovery queue can be drained again");
+        KingRecoveryQueue.DrainResult callbackError = callbackQueue.drain(callbackDue,
+                () -> { throw new AssertionError("cancel callback error"); },
+                (id, now) -> { throw new AssertionError("probe must not run"); }, budget());
+        check("CANCELLED".equals(callbackError.status) && callbackQueue.get(callbackId).attempts == 0
+                        && "TEMPORARILY_FAILED".equals(r.view(callbackId).state),
+                "Error in cancellation callback also fails closed without changing recovery state");
+
         // ---- Work budget bounds one drain ----
         String k1 = tempFailed(r, "k1");
         String k2 = tempFailed(r, "k2");
@@ -198,6 +265,18 @@ public final class KingRecoveryQueueCheck {
         KingRecoveryQueue.DrainResult capped = drain(qb, dueK,
                 always(KingRecoveryQueue.Attempt.failed("NET")), new KingStageBudget(10, 10, 10, 1));
         check("BUDGET_EXHAUSTED".equals(capped.status) && capped.probed == 1, "work budget stops the drain");
+        check(!"RECOVERY_PENDING".equals(r.view(k1).state)
+                        && !"RECOVERY_PENDING".equals(r.view(k2).state),
+                "budget exhaustion never strands an unprobed resource in RECOVERY_PENDING");
+        check(qb.get(k1).attempts + qb.get(k2).attempts == 1,
+                "only the resource that actually reached a probe consumes an attempt");
+        KingResourceRegistry abortRegistry = new KingResourceRegistry();
+        String abortId = tempFailed(abortRegistry, "abort-recovery");
+        check(abortRegistry.startRecovery(abortId, NOW + 100_000L),
+                "recovery reservation rollback fixture enters pending");
+        check(abortRegistry.abortRecoveryStart(abortId)
+                        && "TEMPORARILY_FAILED".equals(abortRegistry.view(abortId).state),
+                "aborting a non-durable recovery reservation restores retryable state");
 
         // ---- Reentrancy: a drain inside a probe is refused, and nothing deadlocks ----
         String m = tempFailed(r, "m");
@@ -238,18 +317,264 @@ public final class KingRecoveryQueueCheck {
                 "restart recovery completes the stranded item");
         check(restarted.size() == 0 && resumed.checkpointSaved, "completed item is removed and the checkpoint is saved");
 
+        // ---- A crash after reserving the final retry must not grant an extra probe ----
+        KingResourceRegistry lastRegistry = new KingResourceRegistry();
+        String lastId = tempFailed(lastRegistry, "last-crash");
+        File lastCheckpoint = new File(dir, "last-attempt.chk");
+        KingRecoveryQueue lastQueue = new KingRecoveryQueue(lastRegistry, lastCheckpoint, 1);
+        check(lastQueue.enqueue(lastId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "last-attempt crash fixture enqueued");
+        boolean lastCrash = false;
+        try {
+            drain(lastQueue, lastQueue.get(lastId).nextAttemptAt,
+                    (id, now) -> { throw new Error("crash on final reserved attempt"); }, budget());
+        } catch (Error e) {
+            lastCrash = true;
+        }
+        check(lastCrash && lastQueue.get(lastId).attempts == 1,
+                "final attempt reservation survives a crash");
+        KingRecoveryQueue lastRestart = new KingRecoveryQueue(lastRegistry, lastCheckpoint, 1);
+        int[] forbiddenProbe = new int[1];
+        KingRecoveryQueue.DrainResult lastResume = drain(lastRestart, Long.MAX_VALUE,
+                (id, now) -> { forbiddenProbe[0]++; return KingRecoveryQueue.Attempt.failed("NET"); }, budget());
+        check(forbiddenProbe[0] == 0 && lastResume.exhausted == 1,
+                "restart exhausts the consumed final attempt without probing again");
+        check(lastRestart.get(lastId) != null
+                        && lastRestart.get(lastId).status == KingRecoveryQueue.Status.EXHAUSTED,
+                "crashed final attempt remains exhausted, never silently reset");
+        check("TEMPORARILY_FAILED".equals(lastRegistry.view(lastId).state),
+                "crashed final attempt returns registry from RECOVERY_PENDING to TEMPORARILY_FAILED");
+
+        // A terminal registry verdict takes precedence over a stale exhausted queue checkpoint.
+        String terminalId = tempFailed(lastRegistry, "terminal");
+        File terminalCheckpoint = new File(dir, "terminal.chk");
+        KingRecoveryQueue terminalQueue = new KingRecoveryQueue(lastRegistry, terminalCheckpoint, 1);
+        check(terminalQueue.enqueue(terminalId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "terminal precedence fixture enqueued");
+        check(terminalQueue.drain(terminalQueue.get(terminalId).nextAttemptAt, null,
+                (id, now) -> KingRecoveryQueue.Attempt.failed("NET"), budget()).probed == 1,
+                "terminal precedence fixture consumes its final attempt");
+        check(lastRegistry.markInvalid(terminalId, "OWNER_INVALIDATED"),
+                "registry can reject resource after final attempt reservation");
+        KingRecoveryQueue terminalResume = new KingRecoveryQueue(lastRegistry, terminalCheckpoint, 1);
+        KingRecoveryQueue.DrainResult terminalResult = drain(terminalResume, Long.MAX_VALUE,
+                (id, now) -> { throw new AssertionError("terminal resource must not be probed"); }, budget());
+        check(terminalResult.dropped == 1 && terminalResume.get(terminalId) == null,
+                "restart drops terminal rejected resource instead of reporting retry exhaustion (dropped="
+                        + terminalResult.dropped + ", item=" + terminalResume.get(terminalId)
+                        + ", registry=" + lastRegistry.view(terminalId).state + ")");
+
+
+        // ---- Registry exceptions during failure settlement remain retryable ----
+        KingResourceRegistry flakyRegistry = new KingResourceRegistry();
+        KingRecoveryQueue flakyQueue = new KingRecoveryQueue(flakyRegistry, null, 3, (KingCheckpointMac) null,
+                (id, reason, nowMs) -> {
+                throw new IllegalStateException("simulated registry storage fault");
+        });
+        String flakyId = tempFailed(flakyRegistry, "flaky-registry");
+        check(flakyQueue.enqueue(flakyId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "registry-fault fixture enqueued");
+        KingRecoveryQueue.DrainResult flakyResult = drain(flakyQueue, flakyQueue.get(flakyId).nextAttemptAt,
+                always(KingRecoveryQueue.Attempt.failed("NETWORK")), budget());
+        check(flakyResult.failed == 1 && "OK".equals(flakyResult.status),
+                "registry exception is contained during failure settlement");
+        check(flakyQueue.get(flakyId) != null
+                        && flakyQueue.get(flakyId).status == KingRecoveryQueue.Status.QUEUED
+                        && "REGISTRY_TRANSITION_FAILED".equals(flakyQueue.get(flakyId).reason),
+                "registry exception leaves the item queued for reconciliation");
+
+        // ---- Complete evidence must also be fresh at settlement time ----
+        String staleId = tempFailed(r, "stale-evidence");
+        KingRecoveryQueue staleEvidenceQueue = new KingRecoveryQueue(r, null, 3);
+        check(staleEvidenceQueue.enqueue(staleId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "stale-evidence fixture enqueued");
+        long staleDue = staleEvidenceQueue.get(staleId).nextAttemptAt;
+        KingCapabilityState.Evidence staleEvidence =
+                new KingCapabilityState.Evidence(true, true, true, true, "stale", NOW - KingEvidencePolicy.TTL_MS - 1L);
+        KingRecoveryQueue.DrainResult staleEvidenceResult = drain(staleEvidenceQueue, staleDue,
+                always(KingRecoveryQueue.Attempt.recovered(staleEvidence)), budget());
+        check(staleEvidenceResult.failed == 1 && staleEvidenceResult.recovered == 0,
+                "stale complete evidence is treated as a failed recovery");
+        check("TEMPORARILY_FAILED".equals(r.view(staleId).state),
+                "stale evidence never promotes the registry resource");
+
+        String futureId = tempFailed(r, "future-evidence");
+        KingRecoveryQueue futureEvidenceQueue = new KingRecoveryQueue(r, null, 3);
+        check(futureEvidenceQueue.enqueue(futureId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "future-evidence fixture enqueued");
+        long futureDue = futureEvidenceQueue.get(futureId).nextAttemptAt;
+        KingCapabilityState.Evidence futureEvidence =
+                new KingCapabilityState.Evidence(true, true, true, true, "future", futureDue + 1L);
+        KingRecoveryQueue.DrainResult futureEvidenceResult = drain(futureEvidenceQueue, futureDue,
+                always(KingRecoveryQueue.Attempt.recovered(futureEvidence)), budget());
+        check(futureEvidenceResult.failed == 1 && futureEvidenceResult.recovered == 0,
+                "future-dated evidence is treated as a failed recovery");
+        check("TEMPORARILY_FAILED".equals(r.view(futureId).state),
+                "future-dated evidence never promotes the registry resource");
+
         // ---- Corrupt checkpoint is refused, not guessed at ----
         File bad = new File(dir, "bad.chk");
         Files.write(bad.toPath(), "garbage\nnot a queue\n".getBytes(StandardCharsets.UTF_8));
         KingRecoveryQueue refused = new KingRecoveryQueue(rc, bad, 3);
         check(refused.checkpointRefused() && refused.size() == 0, "unreadable checkpoint leaves an empty queue");
+        File oversized = new File(dir, "oversized.chk");
+        byte[] oversizedBytes = new byte[KingRecoveryQueue.MAX_CHECKPOINT_BYTES + 1];
+        Files.write(oversized.toPath(), oversizedBytes);
+        KingRecoveryQueue oversizedRefused = new KingRecoveryQueue(rc, oversized, 3);
+        check(oversizedRefused.checkpointRefused() && oversizedRefused.size() == 0,
+                "oversized checkpoint is refused before parsing");
+
+
+        // ---- Authenticated checkpoints are all-or-nothing after MAC verification ----
+        byte[] authKey = new byte[32];
+        java.util.Arrays.fill(authKey, (byte) 0x5A);
+        File authenticatedMalformed = new File(dir, "authenticated-malformed.chk");
+        String authenticatedBody = KingRecoveryQueue.HEADER_AUTH + "\n"
+                + "r-aaaaaaaaaaaaaaaaaaaaaaaa\tQUEUED\t1\t12345\tNET\n"
+                + "r-bbbbbbbbbbbbbbbbbbbbbbbb\tQUEUED\t-1\t23456\tNET\n";
+        String authenticatedFile = authenticatedBody + "MAC\t"
+                + KingRecoveryQueue.mac(authKey, authenticatedBody) + "\n";
+        Files.write(authenticatedMalformed.toPath(), authenticatedFile.getBytes(StandardCharsets.UTF_8));
+        KingRecoveryQueue authenticatedRefused =
+                new KingRecoveryQueue(r, authenticatedMalformed, 3, authKey);
+        check(authenticatedRefused.checkpointRefused() && authenticatedRefused.size() == 0,
+                "authenticated checkpoint with an invalid row is refused atomically");
+
+        // ---- Invalid UTF-8 is refused instead of replacement-decoded into checkpoint text ----
+        File invalidUtf8 = new File(dir, "invalid-utf8.chk");
+        byte[] invalidUtf8Bytes = (KingRecoveryQueue.HEADER + "\n").getBytes(StandardCharsets.UTF_8);
+        byte[] corruptUtf8 = new byte[invalidUtf8Bytes.length + 3];
+        System.arraycopy(invalidUtf8Bytes, 0, corruptUtf8, 0, invalidUtf8Bytes.length);
+        corruptUtf8[invalidUtf8Bytes.length] = (byte) 0xC3;
+        corruptUtf8[invalidUtf8Bytes.length + 1] = (byte) 0x28;
+        corruptUtf8[invalidUtf8Bytes.length + 2] = (byte) 0x0A;
+        Files.write(invalidUtf8.toPath(), corruptUtf8);
+        KingRecoveryQueue invalidUtf8Queue = new KingRecoveryQueue(r, invalidUtf8, 3);
+        check(invalidUtf8Queue.checkpointRefused() && invalidUtf8Queue.size() == 0,
+                "malformed UTF-8 checkpoint is refused without partial restoration");
+
+        // ---- Invalid checkpoint rows cannot inject negative deadlines or replace an earlier identity ----
+        File malformedRows = new File(dir, "malformed-rows.chk");
+        String duplicateId = "r-aaaaaaaaaaaaaaaaaaaaaaaa";
+        String malformedBody = KingRecoveryQueue.HEADER + "\n"
+                + duplicateId + "\tQUEUED\t1\t12345\tNET\n"
+                + duplicateId + "\tQUEUED\t2\t23456\tNET\n"
+                + "r-bbbbbbbbbbbbbbbbbbbbbbbb\tQUEUED\t0\t-1\tNET\n";
+        Files.write(malformedRows.toPath(), malformedBody.getBytes(StandardCharsets.UTF_8));
+        KingRecoveryQueue malformedQueue = new KingRecoveryQueue(r, malformedRows, 3);
+        check(malformedQueue.size() == 1 && malformedQueue.skippedOnLoad() == 2,
+                "duplicate ids and negative retry deadlines are skipped");
+        check(malformedQueue.get(duplicateId).attempts == 1
+                        && malformedQueue.get(duplicateId).nextAttemptAt == 12345L,
+                "first valid retry record is not overwritten by a duplicate");
 
         // ---- Checkpoint write failure is reported; memory state stays authoritative ----
         File unwritable = new File(new File(dir, "missing-dir"), "q.chk");
         KingRecoveryQueue memOnly = new KingRecoveryQueue(r, unwritable, 3);
         String p1 = tempFailed(r, "p1");
-        check(memOnly.enqueue(p1, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED, "enqueue works without storage");
-        check(memOnly.checkpointFailed() && memOnly.size() == 1, "write failure is reported, state kept in memory");
+        check(memOnly.enqueue(p1, NOW) == KingRecoveryQueue.EnqueueStatus.STORAGE_FAILED,
+                "enqueue refuses to acknowledge an item without durable storage");
+        check(memOnly.checkpointFailed() && memOnly.size() == 0,
+                "failed enqueue rolls back the in-memory item instead of creating a volatile recovery");
+
+
+        // ---- A checkpoint with no explicit parent uses its absolute sibling path ----
+        String relativeId = tempFailed(r, "relative-checkpoint");
+        File relativeCheckpoint = new File(dir, "relative.chk");
+        KingRecoveryQueue relativeQueue = new KingRecoveryQueue(r, relativeCheckpoint, 3);
+        check(relativeQueue.enqueue(relativeId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED
+                        && relativeCheckpoint.isFile(),
+                "checkpoint is durably written beside a relative target");
+
+        // ---- Interrupted atomic replacement restores the previous durable checkpoint ----
+        KingResourceRegistry backupRegistry = new KingResourceRegistry();
+        String backupId = tempFailed(backupRegistry, "backup-recovery");
+        File backupTarget = new File(dir, "interrupted.chk");
+        File backupFile = new File(backupTarget.getPath() + ".bak");
+        String backupBody = KingRecoveryQueue.HEADER + "\n"
+                + backupId + "\tQUEUED\t0\t" + backupRegistry.view(backupId).nextRetryAt + "\t\n";
+        Files.write(backupFile.toPath(), backupBody.getBytes(StandardCharsets.UTF_8));
+        KingRecoveryQueue backupRestored = new KingRecoveryQueue(backupRegistry, backupTarget, 3);
+        check(backupTarget.isFile() && !backupFile.exists()
+                        && backupRestored.get(backupId) != null
+                        && backupRestored.get(backupId).attempts == 0,
+                "restart restores the old checkpoint when replacement crashed after backup rename");
+
+        // ---- Authenticated checkpoint backup is restored before HMAC verification ----
+        KingResourceRegistry authenticatedBackupRegistry = new KingResourceRegistry();
+        String authenticatedBackupId = tempFailed(authenticatedBackupRegistry, "authenticated-backup-recovery");
+        File authenticatedBackupTarget = new File(dir, "authenticated-interrupted.chk");
+        File authenticatedBackupFile = new File(authenticatedBackupTarget.getPath() + ".bak");
+        byte[] authenticatedBackupKey = new byte[32];
+        java.util.Arrays.fill(authenticatedBackupKey, (byte) 0x37);
+        String authenticatedBackupBody = KingRecoveryQueue.HEADER_AUTH + "\n"
+                + authenticatedBackupId + "\tQUEUED\t0\t"
+                + authenticatedBackupRegistry.view(authenticatedBackupId).nextRetryAt + "\t\n";
+        String authenticatedBackupCheckpoint = authenticatedBackupBody + "MAC\t"
+                + KingRecoveryQueue.mac(authenticatedBackupKey, authenticatedBackupBody) + "\n";
+        Files.write(authenticatedBackupFile.toPath(),
+                authenticatedBackupCheckpoint.getBytes(StandardCharsets.UTF_8));
+        KingRecoveryQueue authenticatedBackupRestored = new KingRecoveryQueue(
+                authenticatedBackupRegistry, authenticatedBackupTarget, 3, authenticatedBackupKey);
+        check(authenticatedBackupTarget.isFile() && !authenticatedBackupFile.exists()
+                        && !authenticatedBackupRestored.checkpointRefused()
+                        && authenticatedBackupRestored.get(authenticatedBackupId) != null,
+                "authenticated backup is restored before strict HMAC checkpoint loading");
+
+        // ---- Atomic replacement rejects cross-directory and missing staging files before touching target ----
+        File protectedTarget = new File(dir, "protected.chk");
+        Files.write(protectedTarget.toPath(), "preserve-me".getBytes(StandardCharsets.UTF_8));
+        File absentStage = new File(dir, "does-not-exist.tmp");
+        boolean missingStageRejected = false;
+        try {
+            KingAtomicFile.replace(absentStage, protectedTarget);
+        } catch (java.io.IOException expected) {
+            missingStageRejected = true;
+        }
+        check(missingStageRejected, "missing staged file is rejected");
+        check("preserve-me".equals(new String(Files.readAllBytes(protectedTarget.toPath()), StandardCharsets.UTF_8)),
+                "missing staged file cannot move or damage the existing target");
+        File otherDir = new File(dir, "other");
+        check(otherDir.mkdir(), "create second staging directory");
+        File crossDirectoryStage = new File(otherDir, "cross.tmp");
+        Files.write(crossDirectoryStage.toPath(), "cross".getBytes(StandardCharsets.UTF_8));
+        boolean crossDirectoryRejected = false;
+        try {
+            KingAtomicFile.replace(crossDirectoryStage, protectedTarget);
+        } catch (java.io.IOException expected) {
+            crossDirectoryRejected = true;
+        }
+        check(crossDirectoryRejected, "cross-directory staging is rejected before replacement");
+        check("preserve-me".equals(new String(Files.readAllBytes(protectedTarget.toPath()), StandardCharsets.UTF_8)),
+                "cross-directory staging cannot damage the existing target");
+
+        // ---- Atomic replacement uses independent staged files and preserves complete target contents ----
+        File atomicTarget = new File(dir, "atomic-target.chk");
+        File atomicStageA = File.createTempFile("king-", ".tmp", dir);
+        File atomicStageB = File.createTempFile("king-", ".tmp", dir);
+        check(!atomicStageA.equals(atomicStageB), "concurrent writers receive distinct staging paths");
+        Files.write(atomicTarget.toPath(), "old-state".getBytes(StandardCharsets.UTF_8));
+        Files.write(atomicStageA.toPath(), "new-state-a".getBytes(StandardCharsets.UTF_8));
+        Files.write(atomicStageB.toPath(), "new-state-b".getBytes(StandardCharsets.UTF_8));
+        KingAtomicFile.replace(atomicStageA, atomicTarget);
+        check("new-state-a".equals(new String(Files.readAllBytes(atomicTarget.toPath()), StandardCharsets.UTF_8)),
+                "atomic replacement installs a complete staged payload");
+        KingAtomicFile.replace(atomicStageB, atomicTarget);
+        check("new-state-b".equals(new String(Files.readAllBytes(atomicTarget.toPath()), StandardCharsets.UTF_8)),
+                "a second independent writer cannot corrupt the first writer's staging bytes");
+
+        // ---- Retry deadlines saturate at the maximum timestamp instead of wrapping ----
+        String edgeId = tempFailed(r, "edge");
+        KingRecoveryQueue edgeQueue = new KingRecoveryQueue(r, null, 3);
+        check(edgeQueue.enqueue(edgeId, NOW) == KingRecoveryQueue.EnqueueStatus.ENQUEUED,
+                "boundary retry fixture enqueued");
+        KingRecoveryQueue.DrainResult edgeResult = drain(edgeQueue, Long.MAX_VALUE,
+                always(KingRecoveryQueue.Attempt.failed("NET")), budget());
+        check(edgeResult.failed == 1 && edgeQueue.get(edgeId) != null,
+                "boundary retry remains queued after transient failure");
+        check(edgeQueue.get(edgeId).nextAttemptAt == Long.MAX_VALUE
+                        && r.view(edgeId).nextRetryAt == Long.MAX_VALUE,
+                "queue and registry retry deadlines saturate");
 
         // ---- Sanitised reasons ----
         check(KingRecoveryQueue.sanitize("NET").equals("NET"), "codes pass through");
@@ -263,13 +588,14 @@ public final class KingRecoveryQueueCheck {
         // ---- Storage failure: the budget must be durable, so a probe does not run when the attempt cannot be saved ----
         String s1 = tempFailed(r, "s1");
         KingRecoveryQueue noDisk = new KingRecoveryQueue(r, unwritable, 3);
-        noDisk.enqueue(s1, NOW);
         int[] s1Probes = new int[1];
-        KingRecoveryQueue.DrainResult storage = drain(noDisk, noDisk.get(s1).nextAttemptAt,
+        check(noDisk.enqueue(s1, NOW) == KingRecoveryQueue.EnqueueStatus.STORAGE_FAILED,
+                "storage failure is surfaced at enqueue time");
+        KingRecoveryQueue.DrainResult storage = drain(noDisk, NOW + 100_000L,
                 (id, now) -> { s1Probes[0]++; return KingRecoveryQueue.Attempt.recovered(FULL); }, budget());
-        check("STORAGE_FAILED".equals(storage.status) && s1Probes[0] == 0,
-                "unrecorded attempt is not probed");
-        check(!"RECOVERED".equals(r.view(s1).state), "no recovery happens without a durable attempt");
+        check("OK".equals(storage.status) && s1Probes[0] == 0 && storage.probed == 0,
+                "a non-durable item never reaches the recovery probe");
+        check(!"RECOVERED".equals(r.view(s1).state), "no recovery happens without a durable enqueue");
 
         // ---- Resources that are not in a recovery state leave the queue, uncharged and unrejected ----
         String d1 = r.add(uri("d1"), "xray", KingResourceRegistry.Kind.ONLINE, "file", NOW).resourceIds.get(0);

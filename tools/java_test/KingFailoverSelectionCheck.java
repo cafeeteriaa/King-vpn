@@ -106,15 +106,15 @@ public final class KingFailoverSelectionCheck {
                 map(b1, new KingCapabilityRanking.Entry(badTr, KingCapabilityState.State.VERIFIED)));
         check(trFb.size() == 2 && trFb.get(1).config.equals("B1"), "failed transport kept as last resort");
 
-        // Planner rules carry over: duplicates collapse and the backup cap holds.
+        // Planner rules carry over: duplicates collapse, with no arbitrary backup-count cap.
         check(KingFailoverSelection.select(p, Arrays.asList(backup("P", "xray")), null).size() == 1,
                 "duplicate of primary collapses");
         List<KingFailoverPlanner.Candidate> many = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
             many.add(backup("M" + i, "xray"));
         }
-        check(KingFailoverSelection.select(p, many, null).size() == 1 + KingFailoverPlanner.MAX_BACKUPS,
-                "backup cap respected");
+        check(KingFailoverSelection.select(p, many, null).size() == 13,
+                "all 12 distinct backups are retained");
 
         // Fail-closed when the primary has no config.
         check(KingFailoverSelection.select(null, Arrays.asList(b1), null).isEmpty(), "null primary gives empty");
@@ -167,21 +167,19 @@ public final class KingFailoverSelectionCheck {
         // Fail-closed inputs and refused windows.
         check(KingFailoverPlanner.planWindow(null, wide, 5).ordered.isEmpty(), "window with null primary is empty");
         boolean refusedZero = false;
-        boolean refusedHigh = false;
         try {
             KingFailoverPlanner.planWindow(p, wide, 0);
         } catch (IllegalArgumentException e) {
             refusedZero = true;
         }
-        try {
-            KingFailoverPlanner.planWindow(p, wide, KingFailoverPlanner.MAX_WINDOW + 1);
-        } catch (IllegalArgumentException e) {
-            refusedHigh = true;
-        }
-        check(refusedZero && refusedHigh, "window outside 1..MAX_WINDOW refused");
-        // The live 3-argument select keeps the eight-backup cap (service parity).
-        check(KingFailoverSelection.select(p, wide, null).size() == 1 + KingFailoverPlanner.MAX_BACKUPS,
-                "live select keeps the service backup cap");
+        check(refusedZero, "zero-sized window refused");
+        KingFailoverPlanner.WindowedPlan unboundedWindow =
+                KingFailoverPlanner.planWindow(p, wide, Integer.MAX_VALUE);
+        check(unboundedWindow.ordered.size() == 41 && unboundedWindow.droppedByWindow == 0,
+                "candidate window accepts the full integer range without a fixed ceiling");
+        // The ordinary selection path also retains every distinct candidate, not just an eight-item prefix.
+        check(KingFailoverSelection.select(p, wide, null).size() == 41,
+                "live selection keeps all 40 distinct backups");
 
         // Output is read-only.
         checks++;

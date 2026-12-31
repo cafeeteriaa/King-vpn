@@ -8,8 +8,11 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.VpnService;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
+import android.os.StatFs;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -26,6 +29,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -81,6 +86,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     public static final String EXTRA_ADDR = "addr";
     public static final String EXTRA_PORT = "port";
     public static final String EXTRA_CORE_ID = "coreId";
+    public static final String EXTRA_SOURCE_KIND = "sourceKind";
+    public static final String EXTRA_SOURCE_ID = "sourceId";
     /** JSON array: [{"config":"...","remark":"...","addr":"...","port":"..."}, ...] */
     public static final String EXTRA_BACKUPS = "backups";
 
@@ -97,7 +104,6 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private static final int STARTUP_PROBE_TIMEOUT_MS = 2500;
     /** Soft failures in a row before we switch servers. */
     private static final int FAILS_BEFORE_SWITCH = 2;
-    private static final int MAX_BACKUPS = 8;
     /** Hard cap on a single bringUp() call; stuck servers are skipped. */
     private static final long BRING_UP_TIMEOUT_MS = 20_000L;
 
@@ -139,6 +145,12 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** The selected core adapter; Android VPN/TUN ownership stays in this service. */
     private final KingCoreAdapterRegistry coreRegistry = new KingCoreAdapterRegistry();
     private final KingXrayCoreAdapter xrayCore = new KingXrayCoreAdapter(this, this);
+    // Shadow-only resource owner: ingestion and diagnostics never alter the legacy live ordering.
+    private KingSelectionOwner selectionOwner = new KingSelectionOwner(false);
+    private KingSecureRegistryStore selectionStore;
+    private volatile String selectionStoreStatus = "NOT_OPENED";
+    private volatile KingSelectionOwner.IngestResult selectionIngestResult =
+            new KingSelectionOwner.IngestResult(0, 0, 0, new ArrayList<String>());
     private final KingAmneziaWgCoreAdapter amneziaWgCore = new KingAmneziaWgCoreAdapter(this);
     private final KingLeafCoreAdapter leafCore = new KingLeafCoreAdapter(this);
     private final KingSingBoxCoreRuntime singBoxRuntime = new KingSingBoxCoreRuntime(this);
@@ -162,8 +174,14 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
     // جدید: ONE scheduler for the whole service (was a new executor per tick, never closed)
     private volatile ScheduledExecutorService scheduler = null;
+    /** Serializes creation and task submission for the one service scheduler. */
+    private final Object schedulerLock = new Object();
     // جدید: the pending watchdog tick; cancelled when replaced
     private volatile ScheduledFuture<?> watchdogTask = null;
+    /** Default-network observer is lifecycle-bound and only accelerates the existing watchdog. */
+    private volatile ConnectivityManager networkManager = null;
+    private volatile ConnectivityManager.NetworkCallback networkCallback = null;
+    private final AtomicBoolean networkCheckPending = new AtomicBoolean(false);
     /** Attempt id of the start that is currently active; sent with every status message. */
     private volatile int activeAttemptId = 0;
     private int currentIdx = 0;
@@ -193,6 +211,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private final KingTunReleaseRetry tunRetry = new KingTunReleaseRetry(HUNG_NATIVE_MS);
     /** The single scheduled retry. Replaced, never duplicated. */
     private volatile ScheduledFuture<?> tunRetryTask = null;
+    /** Monotonic identity for scheduled retry tasks; stale runners cannot clear newer futures. */
+    private volatile long tunRetryScheduleSeq = 0L;
     /** Set in onDestroy; no new scheduler is created after it. */
     private volatile boolean serviceDestroyed = false;
     /**
@@ -233,6 +253,194 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** Last error message for Dart diagnostics (populated on failures). */
     private volatile String lastError = "";
 
+    /** Process telemetry sampled by the existing VPN watchdog; invalid values remain -1. */
+    private final KingProcessTelemetry processTelemetry = new KingProcessTelemetry();
+    private void sampleProcessResources() {
+        long ticksPerSecond;
+        try {
+            ticksPerSecond = android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK);
+        } catch (Throwable unavailable) {
+            ticksPerSecond = -1L;
+        }
+        processTelemetry.sample(
+                KingAndroidProcReader.INSTANCE, android.os.SystemClock.elapsedRealtime(), ticksPerSecond);
+    }
+
+    /** Opens the encrypted Xray resource store; failures never enable plaintext persistence. */
+    private void openSelectionStore() {
+        try {
+            java.io.File directory = getNoBackupFilesDir();
+            if (directory == null) throw new java.io.IOException("no-backup storage unavailable");
+            java.io.File encrypted = new java.io.File(directory, "king-xray-resources.enc");
+            java.io.File migrationState = new java.io.File(directory, "king-xray-resources.migration");
+            java.io.File legacy = new java.io.File(directory, "king-xray-resources.legacy");
+            KingSecureRegistryStore opened = KingSecureRegistryStore.open(
+                    encrypted, migrationState, legacy,
+                    new KingAndroidKeystoreProvider(), new java.security.SecureRandom());
+            selectionStore = opened;
+            selectionStoreStatus = opened.status().name();
+            KingResourceRegistry registry = opened.registry();
+            if (registry != null) {
+                selectionOwner = new KingSelectionOwner(registry, new KingEvidenceRepository(), false);
+            }
+        } catch (RuntimeException failure) {
+            selectionStoreStatus = "OPEN_FAILED";
+            Log.w(TAG, "encrypted Xray resource store unavailable; shadow persistence disabled", failure);
+        }
+    }
+
+    /**
+     * Registers the incoming start list in the unified resource owner as a shadow operation.
+     * This deliberately does not call choose(), verify(), or mutate the legacy failover order.
+     */
+    private void ingestSelectionShadow(Srv first, List<Srv> backups) {
+        try {
+            JSONArray payload = new JSONArray();
+            appendSelectionResource(payload, first);
+            if (backups != null) {
+                for (Srv backup : backups) appendSelectionResource(payload, backup);
+            }
+            selectionIngestResult = selectionOwner.ingest(payload.toString(), first.coreId,
+                    android.os.SystemClock.elapsedRealtime());
+            KingSecureRegistryStore store = selectionStore;
+            if (store != null && (selectionIngestResult.accepted > 0 || selectionIngestResult.merged > 0)
+                    && (store.status() == KingSecureRegistryStore.Status.EMPTY
+                    || store.status() == KingSecureRegistryStore.Status.READY)) {
+                store.save();
+                selectionStoreStatus = store.status().name();
+            }
+        } catch (Exception failure) {
+            if (selectionStore != null) selectionStoreStatus = "INGEST_OR_SAVE_FAILED";
+            Log.w(TAG, "selection shadow ingestion failed; legacy order remains authoritative", failure);
+        }
+    }
+
+    private static void appendSelectionResource(JSONArray payload, Srv server) {
+        if (server == null) return;
+        try {
+            JSONObject item = new JSONObject();
+            item.put("config", server.config);
+            item.put("coreId", server.coreId);
+            item.put("sourceKind", server.sourceKind);
+            item.put("sourceId", server.sourceId);
+            payload.put(item);
+        } catch (org.json.JSONException invalid) {
+            throw new IllegalArgumentException("unable to encode selection resource", invalid);
+        }
+    }
+
+    private Map<String, Object> selectionShadowSnapshot() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        KingSelectionOwner.IngestResult ingest = selectionIngestResult;
+        out.put("enabled", selectionOwner.isEnabled());
+        out.put("decisionPath", false);
+        out.put("storeStatus", selectionStoreStatus);
+        KingSecureRegistryStore store = selectionStore;
+        out.put("storeReason", store == null ? null : store.reason());
+        out.put("skippedStoredRecords", store == null ? 0 : store.skipped());
+        out.put("encryptedStoreAvailable", selectionStore != null
+                && (selectionStore.status() == KingSecureRegistryStore.Status.READY
+                || selectionStore.status() == KingSecureRegistryStore.Status.EMPTY));
+        out.put("persisted", selectionStore != null
+                && selectionStore.status() == KingSecureRegistryStore.Status.READY);
+        out.put("accepted", ingest.accepted);
+        out.put("merged", ingest.merged);
+        out.put("rejected", ingest.rejected);
+        out.put("rejectionReasons", ingest.reasons);
+        out.put("pipelineDiagnostics", selectionOwner.selectionDiagnosticsSnapshot());
+        out.put("gateDiagnostics", selectionOwner.selectionGateDiagnosticsSnapshot());
+        Map<String, Object> folders = new LinkedHashMap<>();
+        long observedAtMs = android.os.SystemClock.elapsedRealtime();
+        Map<KingResourceRegistry.Kind, KingResourceRegistry.FolderStats> health =
+                selectionOwner.folderHealth("xray", observedAtMs);
+        for (KingResourceRegistry.Kind kind : KingResourceRegistry.Kind.values()) {
+            KingResourceRegistry.FolderStats stats = health.get(kind);
+            if (stats == null) continue;
+            Map<String, Object> counts = new LinkedHashMap<>();
+            counts.put("total", stats.total);
+            counts.put("selectable", stats.selectable);
+            counts.put("verified", stats.verified);
+            counts.put("unverified", stats.unverified);
+            counts.put("failed", stats.failed);
+            counts.put("expired", stats.expired);
+            counts.put("discovered", stats.discovered);
+            counts.put("pendingVerification", stats.pendingVerification);
+            counts.put("degraded", stats.degraded);
+            counts.put("temporarilyFailed", stats.temporarilyFailed);
+            counts.put("recoveryPending", stats.recoveryPending);
+            folders.put(kind.name(), counts);
+        }
+        out.put("observedAtMs", observedAtMs);
+        out.put("folders", folders);
+        return out;
+    }
+
+    /** Snapshot for diagnostics; values are -1 when the OS did not provide valid evidence. */
+    public Map<String, Object> getResourceSnapshot() {
+        // A foreground diagnostics request gets a fresh procfs sample; the periodic watchdog
+        // remains an independent sampler and keeps its existing schedule.
+        sampleProcessResources();
+        KingProcessTelemetry.Snapshot s = processTelemetry.latest();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("available", s.observedAtMs > 0L);
+        out.put("observedAtMs", s.observedAtMs);
+        out.put("cpuPercent", s.cpuPercent);
+        out.put("cpuValid", s.cpuPercent >= 0.0);
+        out.put("cpuIntervalMs", s.cpuIntervalMs);
+        out.put("cpuIntervalValid", s.cpuIntervalMs > 0L);
+        out.put("rssKb", s.rssKb);
+        // Compatibility alias for the existing RAM telemetry vocabulary; same procfs evidence.
+        out.put("ramRssKb", s.rssKb);
+        out.put("rssValid", s.rssKb >= 0L);
+        out.put("ramRssValid", s.rssKb >= 0L);
+        out.put("virtualSizeKb", s.virtualSizeKb);
+        out.put("virtualSizeValid", s.virtualSizeKb >= 0L);
+        out.put("peakRssKb", s.peakRssKb);
+        out.put("peakRssValid", s.peakRssKb >= 0L);
+        out.put("swapKb", s.swapKb);
+        out.put("swapValid", s.swapKb >= 0L);
+        out.put("threadCount", s.threadCount);
+        out.put("threadValid", s.threadCount >= 0L);
+        out.put("openFdCount", s.openFdCount);
+        out.put("openFdValid", s.openFdCount >= 0L);
+        out.put("socketFdCount", s.socketFdCount);
+        out.put("socketFdValid", s.socketFdCount >= 0L);
+        long storageTotalBytes = KingProcStats.INVALID;
+        long storageAvailableBytes = KingProcStats.INVALID;
+        try {
+            StatFs storage = new StatFs(getFilesDir().getAbsolutePath());
+            storageTotalBytes = storage.getTotalBytes();
+            storageAvailableBytes = storage.getAvailableBytes();
+        } catch (RuntimeException | LinkageError unavailable) {
+            // Storage telemetry is diagnostic only; unavailable must not affect VPN startup.
+        }
+        out.put("appStorageTotalBytes", storageTotalBytes);
+        out.put("appStorageAvailableBytes", storageAvailableBytes);
+        out.put("appStorageValid", storageTotalBytes >= 0L && storageAvailableBytes >= 0L);
+        long nativeHeapAllocatedBytes = KingProcStats.INVALID;
+        long nativeHeapSizeBytes = KingProcStats.INVALID;
+        long nativeHeapFreeBytes = KingProcStats.INVALID;
+        try {
+            nativeHeapAllocatedBytes = android.os.Debug.getNativeHeapAllocatedSize();
+            nativeHeapSizeBytes = android.os.Debug.getNativeHeapSize();
+            nativeHeapFreeBytes = android.os.Debug.getNativeHeapFreeSize();
+        } catch (RuntimeException | LinkageError unavailable) {
+            // Native heap diagnostics are optional and must never affect VPN lifecycle.
+        }
+        out.put("nativeHeapAllocatedBytes", nativeHeapAllocatedBytes);
+        out.put("nativeHeapSizeBytes", nativeHeapSizeBytes);
+        out.put("nativeHeapFreeBytes", nativeHeapFreeBytes);
+        out.put("nativeHeapValid", nativeHeapAllocatedBytes >= 0L
+                && nativeHeapSizeBytes >= 0L && nativeHeapFreeBytes >= 0L);
+        // Xray runtime evidence is separate from process-wide procfs counters. It is
+        // diagnostic-only and never changes startup, selection, or recovery decisions.
+        out.put("xrayRuntime", xrayCore.runtimeSnapshot());
+        out.put("selectionShadow", selectionShadowSnapshot());
+        out.put("tunOwnership", LEDGER.snapshot(generation));
+        out.put("tunReleaseRetry", tunRetry.snapshot(android.os.SystemClock.elapsedRealtime()));
+        return out;
+    }
+
     /** Diagnostic accessor for the last failure message. */
     public String getLastError() { return lastError; }
 
@@ -263,19 +471,26 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private static class Srv {
-        final String config, remark, addr, port, coreId;
+        final String config, remark, addr, port, coreId, sourceKind, sourceId;
 
         Srv(String config, String remark, String addr, String port) {
             this(config, remark, addr, port, "xray");
         }
 
         Srv(String config, String remark, String addr, String port, String coreId) {
+            this(config, remark, addr, port, coreId, "ONLINE", "legacy-service");
+        }
+
+        Srv(String config, String remark, String addr, String port, String coreId,
+            String sourceKind, String sourceId) {
             this.config = config;
             this.remark = remark;
             this.addr = addr;
             this.port = port;
-            // Canonical alias handling is shared with the contract in KingCoreIds (behaviour-checked).
             this.coreId = KingCoreIds.normalize(coreId);
+            this.sourceKind = sourceKind == null || sourceKind.trim().isEmpty()
+                    ? "ONLINE" : sourceKind.trim().toUpperCase(Locale.ROOT);
+            this.sourceId = sourceId == null ? "legacy-service" : sourceId;
         }
 
         String scoreKey() {
@@ -288,9 +503,71 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     @Override
     public void onCreate() {
         super.onCreate();
+        openSelectionStore();
         worker = Executors.newSingleThreadExecutor();
         instance = this; // جدید
         wireCoreOnce(); // جدید: was setUpListener() on every start
+        registerNetworkCallback();
+    }
+
+    /** Register a default-network observer on API 24+; older devices retain periodic watchdog checks. */
+    private void registerNetworkCallback() {
+        if (Build.VERSION.SDK_INT < 24 || serviceDestroyed) return;
+        try {
+            ConnectivityManager manager =
+                    (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (manager == null) return;
+            ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network network) {
+                    queueNetworkHealthCheck("default network available");
+                }
+
+                @Override public void onLost(Network network) {
+                    queueNetworkHealthCheck("default network lost");
+                }
+            };
+            manager.registerDefaultNetworkCallback(callback);
+            networkManager = manager;
+            networkCallback = callback;
+        } catch (RuntimeException e) {
+            // Callback support is an acceleration only; periodic watchdog remains the fallback.
+            Log.w(TAG, "default-network callback unavailable; periodic watchdog remains active", e);
+        }
+    }
+
+    /** Coalesce callback bursts and run the existing health/failover path on the shared scheduler. */
+    private void queueNetworkHealthCheck(String reason) {
+        if (serviceDestroyed || stopping || !active) return;
+        if (!networkCheckPending.compareAndSet(false, true)) return;
+        try {
+            scheduleTask(() -> {
+                try {
+                    if (!serviceDestroyed && !stopping && active) {
+                        Log.i(TAG, "network change: " + reason + "; running health check");
+                        checkOnce();
+                    }
+                } finally {
+                    networkCheckPending.set(false);
+                }
+            }, 0);
+        } catch (RuntimeException e) {
+            networkCheckPending.set(false);
+            Log.w(TAG, "network-change health check could not be scheduled", e);
+        }
+    }
+
+    /** Unregister before service teardown so callbacks cannot revive the watchdog. */
+    private void unregisterNetworkCallback() {
+        ConnectivityManager manager = networkManager;
+        ConnectivityManager.NetworkCallback callback = networkCallback;
+        networkManager = null;
+        networkCallback = null;
+        if (manager == null || callback == null) return;
+        try {
+            manager.unregisterNetworkCallback(callback);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "default-network callback unregister failed", e);
+        }
     }
 
     @Override
@@ -343,7 +620,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 orEmpty(intent.getStringExtra(EXTRA_REMARK)),
                 orEmpty(intent.getStringExtra(EXTRA_ADDR)),
                 orEmpty(intent.getStringExtra(EXTRA_PORT)),
-                orEmpty(intent.getStringExtra(EXTRA_CORE_ID)));
+                orEmpty(intent.getStringExtra(EXTRA_CORE_ID)),
+                orEmpty(intent.getStringExtra(EXTRA_SOURCE_KIND)).isEmpty()
+                        ? "ONLINE" : intent.getStringExtra(EXTRA_SOURCE_KIND),
+                orEmpty(intent.getStringExtra(EXTRA_SOURCE_ID)).isEmpty()
+                        ? "start-payload" : intent.getStringExtra(EXTRA_SOURCE_ID));
         List<Srv> backups = parseBackups(intent.getStringExtra(EXTRA_BACKUPS), first.coreId);
         List<Srv> rawBackups = new ArrayList<>(backups); // shadow only: the order before the live sort
         sortByScoreDesc(backups);
@@ -394,6 +675,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** Worker side of ACTION_START: builds the list and connects. */
     private void startFlow(Srv first, List<Srv> backups, int attempt) {
+        ingestSelectionShadow(first, backups);
         synchronized (lock) {
             if (stopping) return; // a stop request arrived first
             // جدید: without the user's VPN consent, establish() fails for every server one by one.
@@ -410,21 +692,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             healthyStreak = 0;
             servers.clear();
             servers.add(first);
+            // Keep every distinct (config, core) target. A fixed backup-count cap silently
+            // discarded valid failover paths; the set removes duplicates without quadratic scans.
+            java.util.Set<String> seenTargets = new java.util.HashSet<>();
+            seenTargets.add(first.config + "\u0000" + first.coreId);
             for (Srv b : backups) {
-                if (servers.size() > MAX_BACKUPS) break;
-                // A failover target is the (config, core) pair, not config text alone.
-                // The same native profile may be intentionally retried by another compatible
-                // runtime after the selected core fails; do not discard that cross-core attempt.
-                if (!b.config.equals(first.config) || !b.coreId.equals(first.coreId)) {
-                    boolean duplicateRuntimeTarget = false;
-                    for (Srv existing : servers) {
-                        if (existing.config.equals(b.config) && existing.coreId.equals(b.coreId)) {
-                            duplicateRuntimeTarget = true;
-                            break;
-                        }
-                    }
-                    if (!duplicateRuntimeTarget) servers.add(b);
-                }
+                String targetKey = b.config + "\u0000" + b.coreId;
+                if (seenTargets.add(targetKey)) servers.add(b);
             }
             currentIdx = 0; // جدید: new list starts at 0; a stale index from the last session was saved before
             fails = 0;      // جدید
@@ -479,7 +753,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     /** Try each server starting at [first]; the first one that comes up wins. */
     private boolean connectFrom(int first) {
         int n = servers.size();
-        StringBuilder failureChain = new StringBuilder();
+        int failureCount = 0;
+        String firstFailure = null;
+        String lastFailure = null;
         for (int k = 0; k < n; k++) {
             if (stopping) return false; // جدید: a Stop stops the list walk at once; no next server starts
             int idx = (first + k) % n;
@@ -497,14 +773,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             }
             String reason = lastError == null || lastError.trim().isEmpty()
                     ? "startup failed without diagnostic" : lastError.trim();
-            if (failureChain.length() > 0) failureChain.append(" | ");
-            failureChain.append(s.coreId).append(" [").append(s.remark).append("]: ")
-                    .append(reason);
+            String detail = s.coreId + " [" + s.remark + "]: " + reason;
+            if (firstFailure == null) firstFailure = detail;
+            lastFailure = detail;
+            failureCount++;
             Log.w(TAG, "server/core attempt failed: " + s.remark + " via "
                     + s.coreId + "; " + reason);
         }
-        if (failureChain.length() > 0 && !stopping) {
-            lastError = "all " + n + " server/core attempts failed: " + failureChain;
+        if (failureCount > 0 && !stopping) {
+            lastError = "all " + failureCount + " of " + n + " server/core attempts failed; first="
+                    + firstFailure + (failureCount > 1 ? "; last=" + lastFailure : "");
         }
         return false;
     }
@@ -540,10 +818,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         attemptThread.start();
 
         synchronized (waitLock) {
-            long deadline = System.currentTimeMillis() + BRING_UP_TIMEOUT_MS;
+            long deadline = android.os.SystemClock.elapsedRealtime() + BRING_UP_TIMEOUT_MS;
             while (!done[0]) {
                 if (stopping) break; // جدید: a Stop cancels this wait at once instead of up to 20 s
-                long remaining = deadline - System.currentTimeMillis();
+                long remaining = deadline - android.os.SystemClock.elapsedRealtime();
                 if (remaining <= 0) break;
                 try {
                     waitLock.wait(Math.min(remaining, 100L)); // جدید: short slices so Stop is seen quickly
@@ -659,7 +937,20 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         // UNCERTAIN means the native outcome is unverified: the TUN stays owned until a
         // verified stop clears it, even if a single state query reports "not running".
-        final boolean uncertain = "UNCERTAIN".equals(core.lifecycleState());
+        // A lifecycle-query exception is also uncertainty, never evidence that the core stopped.
+        boolean uncertain;
+        try {
+            uncertain = "UNCERTAIN".equals(core.lifecycleState());
+        } catch (Throwable lifecycleError) {
+            uncertain = true;
+            synchronized (tunLock) {
+                closeTunAfterCoreStop = true;
+            }
+            LEDGER.reportNative(generation, KingTunGenerationLedger.NativeState.UNCERTAIN);
+            lastError = "could not read core lifecycle before stop";
+            Log.e(TAG, lastError + "; retaining TUN until stop is verified", lifecycleError);
+            requestTunRelease(lastError);
+        }
         if (uncertain) LEDGER.reportNative(generation, KingTunGenerationLedger.NativeState.UNCERTAIN);
         else if (running) LEDGER.reportNative(generation, KingTunGenerationLedger.NativeState.RUNNING);
         synchronized (tunLock) {
@@ -781,8 +1072,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             if (previous != core && previous != null
                     && (previous.isRunning() || "UNCERTAIN".equals(previous.lifecycleState()))) {
                 stopCoreNow();
-                long switchDeadline = System.currentTimeMillis() + 1500L;
-                while (previous.isRunning() && !coreStopping && System.currentTimeMillis() < switchDeadline) {
+                long switchDeadline = android.os.SystemClock.elapsedRealtime() + 1500L;
+                while (previous.isRunning() && !coreStopping && android.os.SystemClock.elapsedRealtime() < switchDeadline) {
                     try { Thread.sleep(50); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         break;
@@ -807,9 +1098,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             if (core.isRunning() || "UNCERTAIN".equals(core.lifecycleState())) {
                 stopCoreNow();
                 // Poll briefly until the core reports stopped (its flag may lag the call).
-                long until = System.currentTimeMillis() + 1500L;
+                long until = android.os.SystemClock.elapsedRealtime() + 1500L;
                 while (core.isRunning() && !coreStopping
-                        && System.currentTimeMillis() < until) {
+                        && android.os.SystemClock.elapsedRealtime() < until) {
                     try { Thread.sleep(50); } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         break;
@@ -887,6 +1178,11 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             } finally {
                 endNative();
             }
+            if (!ok) {
+                // A failed native start is terminal for this shadow run; do not leave
+                // an ACTIVE record behind when failover moves to another server.
+                recordShadowStartFailure();
+            }
             if (ok) {
                 boolean startupTraffic = verifyStartupTraffic();
                 recordShadowStartup(startupTraffic);
@@ -916,7 +1212,42 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         } finally {
             coreLock.unlock();
             inFlight.decrementAndGet();
+            shutdownSchedulerIfIdleAfterDestroy();
         }
+    }
+
+    /**
+     * A start may have crossed its final current-attempt check just before onDestroy
+     * fenced it. Keep the release scheduler until that in-flight path has exited and
+     * both descriptor and process ledger confirm that this generation owns nothing.
+     */
+    private void shutdownSchedulerIfIdleAfterDestroy() {
+        if (!serviceDestroyed || inFlight.get() != 0 || tunOwned()
+                || LEDGER.mayAttemptRelease(generation)) return;
+        ScheduledExecutorService s;
+        synchronized (schedulerLock) {
+            if (!serviceDestroyed || inFlight.get() != 0
+                    || LEDGER.mayAttemptRelease(generation)) return;
+            s = scheduler;
+            scheduler = null;
+        }
+        if (s != null) s.shutdown();
+    }
+
+    /**
+     * Stale-owner path: the process ledger has positively denied this generation ownership.
+     * Its local descriptor must not authorize a retry or keep an executor alive; only an
+     * already-running start can still need the scheduler.
+     */
+    private void shutdownSchedulerIfNoStartInFlightAfterDestroy() {
+        if (!serviceDestroyed || inFlight.get() != 0) return;
+        ScheduledExecutorService s;
+        synchronized (schedulerLock) {
+            if (!serviceDestroyed || inFlight.get() != 0) return;
+            s = scheduler;
+            scheduler = null;
+        }
+        if (s != null) s.shutdown();
     }
 
     /** True while this service still owns a TUN descriptor. */
@@ -931,8 +1262,10 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * relevant while the TUN is owned; the retry owner decides when it may be released.
      */
     private void requestTunRelease(String reason) {
-        if (!tunOwned()) return;
-        final long now = System.currentTimeMillis();
+        // The Java handle may already be absent while the process ledger still records this
+        // generation as owner. In that case we still need a verified native stop and ledger release.
+        if (!tunOwned() && !LEDGER.mayAttemptRelease(generation)) return;
+        final long now = android.os.SystemClock.elapsedRealtime();
         boolean started = tunRetry.request(now, reason);
         // BLOCKED is terminal for request(). The owner may re-arm it explicitly, from a live stop.
         if (!started && LEDGER.mayAttemptRelease(generation)) {
@@ -953,16 +1286,22 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private boolean scheduleTunRetry(long delayMs) {
         if (serviceDestroyed && !LEDGER.mayAttemptRelease(generation)) return false;
         try {
-            ScheduledExecutorService s = scheduler;
-            if (s == null || s.isShutdown()) {
-                if (serviceDestroyed) return false;
-                s = Executors.newSingleThreadScheduledExecutor();
-                scheduler = s;
+            synchronized (schedulerLock) {
+                // Scheduled task IDs are compared by delayed callbacks; never wrap and alias
+                // an old task after an extremely long-lived service process.
+                if (tunRetryScheduleSeq == Long.MAX_VALUE) return false;
+                ScheduledExecutorService s = scheduler;
+                if (s == null || s.isShutdown() || s.isTerminated()) {
+                    if (serviceDestroyed) return false;
+                    s = Executors.newSingleThreadScheduledExecutor();
+                    scheduler = s;
+                }
+                final long cycle = tunRetry.cycle();
+                final long scheduleId = ++tunRetryScheduleSeq;
+                ScheduledFuture<?> old = tunRetryTask;
+                if (old != null) old.cancel(false);
+                tunRetryTask = s.schedule(new TunRetryTask(cycle, scheduleId), Math.max(0L, delayMs), TimeUnit.MILLISECONDS);
             }
-            final long cycle = tunRetry.cycle();
-            ScheduledFuture<?> old = tunRetryTask;
-            if (old != null) old.cancel(false);
-            tunRetryTask = s.schedule(new TunRetryTask(cycle), Math.max(0L, delayMs), TimeUnit.MILLISECONDS);
             return true;
         } catch (java.util.concurrent.RejectedExecutionException rejected) {
             Log.e(TAG, "TUN release retry could not be scheduled", rejected);
@@ -977,8 +1316,12 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      */
     private final class TunRetryTask implements Runnable {
         private final long cycle;
-        TunRetryTask(long cycle) { this.cycle = cycle; }
-        public void run() { runTunRetry(cycle); }
+        private final long scheduleId;
+        TunRetryTask(long cycle, long scheduleId) {
+            this.cycle = cycle;
+            this.scheduleId = scheduleId;
+        }
+        public void run() { runTunRetry(cycle, scheduleId); }
     }
 
     /**
@@ -987,10 +1330,20 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * here, at the moment of release: stopCoreNow() verifies the native stop, and
      * closeTun() asks LEDGER, which re-checks the owner generation.
      */
-    private void runTunRetry(long cycle) {
-        if (cycle != tunRetry.cycle()) return; // a stale task from an earlier cycle
-        tunRetryTask = null;
-        if (!tunRetry.isPending()) return;
+    private void runTunRetry(long cycle, long scheduleId) {
+        synchronized (schedulerLock) {
+            if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;
+            // Clear only the future represented by this exact task. An older runner must
+            // never erase the handle for a replacement task scheduled in a newer cycle.
+            tunRetryTask = null;
+        }
+        if (!tunRetry.isPending()) {
+            // A retry can be abandoned after its task was queued. If the service was
+            // destroyed in the meantime, this callback is the final owner of the idle
+            // scheduler and must retire it instead of leaking the executor thread.
+            if (serviceDestroyed) shutdownSchedulerIfIdleAfterDestroy();
+            return;
+        }
         boolean locked = false;
         boolean released = false;
         boolean staleOwner = false;
@@ -1001,11 +1354,16 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         }
         if (locked) {
             try {
-                if (!tunOwned()) {
-                    released = true; // nothing left to release
-                } else if (!LEDGER.mayAttemptRelease(generation)) {
-                    staleOwner = true; // another generation owns the TUN; this one must not act
+                if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;
+                if (!LEDGER.mayAttemptRelease(generation)) {
+                    if (!tunOwned()) {
+                        released = true; // neither a descriptor nor ledger ownership remains
+                    } else {
+                        staleOwner = true; // a descriptor exists, but another generation owns it
+                    }
                 } else {
+                    // Ledger ownership, not the Java field, decides whether a release is owed.
+                    // closeTun() also reconciles an absent local FD after a verified native stop.
                     boolean verified = stopCoreNow();
                     if (verified) released = closeTun();
                 }
@@ -1020,14 +1378,22 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             lastError = "TUN retained: owned by another service generation";
             Log.e(TAG, lastError);
             if (serviceDestroyed) {
-                ScheduledExecutorService s = scheduler;
-                scheduler = null;
-                if (s != null) s.shutdown();
+                // This generation no longer owns the TUN; retain the scheduler only until
+                // any start already in flight has drained. Do not let a stale local FD keep
+                // an otherwise ownerless executor alive forever.
+                shutdownSchedulerIfNoStartInFlightAfterDestroy();
             }
             return;
         }
-        long now = System.currentTimeMillis();
-        KingTunReleaseRetry.Action action = tunRetry.onAttempt(now, locked, released);
+        long now = android.os.SystemClock.elapsedRealtime();
+        final KingTunReleaseRetry.Action action;
+        synchronized (schedulerLock) {
+            // Keep the generation check and state transition atomic with scheduling/re-arming.
+            // Otherwise a replacement cycle could be created after the check but before
+            // onAttempt(), allowing this stale runner to mutate the new cycle.
+            if (scheduleId != tunRetryScheduleSeq || cycle != tunRetry.cycle()) return;
+            action = tunRetry.onAttempt(now, locked, released);
+        }
         if (action == KingTunReleaseRetry.Action.RETRY_AFTER) {
             if (!scheduleTunRetry(tunRetry.delayUntilNextMs(now))) {
                 tunRetry.abandon("retry could not be scheduled; TUN retained");
@@ -1040,9 +1406,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         // After onDestroy the scheduler lives only while a retry is owed. Once the cycle ends,
         // it is shut down here, so no executor is left running.
         if (serviceDestroyed && action != KingTunReleaseRetry.Action.RETRY_AFTER) {
-            ScheduledExecutorService s = scheduler;
-            scheduler = null;
-            if (s != null) s.shutdown();
+            // A completed retry does not imply all starts have drained. Centralize the
+            // decision so inFlight, local TUN and process-ledger ownership are all checked.
+            shutdownSchedulerIfIdleAfterDestroy();
         }
     }
 
@@ -1053,21 +1419,29 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** جدید: schedules one task on the single shared scheduler, replacing any pending tick. */
     private void scheduleTask(Runnable task, int delaySec) {
-        stopWatchdog();
-        if (serviceDestroyed) return; // no new executor after onDestroy
-        ScheduledExecutorService s = scheduler;
-        if (s == null || s.isShutdown()) {
-            s = Executors.newSingleThreadScheduledExecutor();
-            scheduler = s;
+        synchronized (schedulerLock) {
+            if (serviceDestroyed) return; // no new executor after onDestroy
+            // Cancellation and replacement are atomic. Cancelling before taking this
+            // lock allowed concurrent callers to leave multiple watchdog futures queued.
+            ScheduledFuture<?> previous = watchdogTask;
+            watchdogTask = null;
+            if (previous != null) previous.cancel(false);
+            ScheduledExecutorService s = scheduler;
+            if (s == null || s.isShutdown() || s.isTerminated()) {
+                s = Executors.newSingleThreadScheduledExecutor();
+                scheduler = s;
+            }
+            watchdogTask = s.schedule(task, delaySec, TimeUnit.SECONDS);
         }
-        watchdogTask = s.schedule(task, delaySec, TimeUnit.SECONDS);
     }
 
     /** جدید: cancels the pending tick. The scheduler thread is reused, never leaked. */
     private void stopWatchdog() {
-        ScheduledFuture<?> f = watchdogTask;
-        watchdogTask = null;
-        if (f != null) f.cancel(false);
+        synchronized (schedulerLock) {
+            ScheduledFuture<?> f = watchdogTask;
+            watchdogTask = null;
+            if (f != null) f.cancel(false);
+        }
     }
 
     /**
@@ -1078,6 +1452,7 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * the actual probe.
      */
     private void checkOnce() {
+        sampleProcessResources();
         synchronized (lock) {
             if (!active || stopping) return;
             if (isStarting()) {
@@ -1224,12 +1599,19 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     }
 
     private boolean verifyStartupTraffic() {
-        String[] urls = nationalMode ? DOMESTIC_PROBE_URLS : INTERNATIONAL_PROBE_URLS;
-        int checks = Math.min(2, urls.length);
-        for (int i = 0; i < checks; i++) {
-            if (probeOneDirect(urls[i], STARTUP_PROBE_TIMEOUT_MS) == ProbeResult.OK) return true;
+        try {
+            String[] urls = nationalMode ? DOMESTIC_PROBE_URLS : INTERNATIONAL_PROBE_URLS;
+            int checks = Math.min(2, urls.length);
+            for (int i = 0; i < checks; i++) {
+                if (probeOneDirect(urls[i], STARTUP_PROBE_TIMEOUT_MS) == ProbeResult.OK) return true;
+            }
+            return false;
+        } catch (RuntimeException | Error probeFailure) {
+            // Keep the legacy startup decision and propagate the failure, but always
+            // close the observational run so a thrown probe cannot strand ACTIVE state.
+            recordShadowStartup(false);
+            throw probeFailure;
         }
-        return false;
     }
 
     private ProbeResult probeOneDirect(String url) {
@@ -1387,12 +1769,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             } catch (Exception ignored) {
             }
             stopSelf();
-            if (serviceDestroyed && !tunOwned()) {
-                // Nothing is owned and no retry can be needed: end the scheduler for good.
-                ScheduledExecutorService s = scheduler;
-                scheduler = null;
-                if (s != null) s.shutdown();
-            }
+            // The ledger also matters when the local ParcelFileDescriptor was lost.
+            // In-flight start paths get one final chance to unwind before scheduler teardown.
+            shutdownSchedulerIfIdleAfterDestroy();
             stopping = false;
             emit("STOPPED", "", -1); // جدید: با هیچ تلاشی تطابق ندارد
         }
@@ -1410,15 +1789,18 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
 
     /** Caller holds tunLock. */
     private boolean releaseTunLocked() {
-        if (tun == null) return true;
+        if (tun == null && !LEDGER.mayAttemptRelease(generation)) return true;
+        // A missing Java descriptor is not proof that the process-scoped ownership record
+        // was released. Reconcile the ledger only after the caller has verified native stop.
         KingTunGenerationLedger.Decision d = LEDGER.releaseTun(generation, true);
         if (d != KingTunGenerationLedger.Decision.ALLOWED) {
             lastError = "TUN retained: release refused by ownership ledger (" + d + ")";
             Log.e(TAG, lastError);
             return false;
         }
-        closeQuietly(tun);
+        ParcelFileDescriptor owned = tun;
         tun = null;
+        closeQuietly(owned);
         return true;
     }
 
@@ -1432,6 +1814,8 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                 o.put("addr", s.addr);
                 o.put("port", s.port);
                 o.put("coreId", s.coreId);
+                o.put("sourceKind", s.sourceKind);
+                o.put("sourceId", s.sourceId);
                 arr.put(o);
             }
             SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -1450,21 +1834,43 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
             String raw = sp.getString("list", "");
             if (raw == null || raw.isEmpty()) return false;
             JSONArray arr = new JSONArray(raw);
-            servers.clear();
+            // Restore transactionally: one damaged backup must not discard valid later targets.
+            List<Srv> restored = new ArrayList<>();
             for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.getJSONObject(i);
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    Log.w(TAG, "skipping malformed saved server at index " + i);
+                    continue;
+                }
+                String config = o.optString("config", "");
+                if (config == null || config.isEmpty()) {
+                    Log.w(TAG, "skipping saved server without config at index " + i);
+                    continue;
+                }
                 String savedCoreId = o.optString("coreId", "xray");
                 if (savedCoreId == null || savedCoreId.trim().isEmpty()) {
                     savedCoreId = "xray";
                 }
-                servers.add(new Srv(o.optString("config"), o.optString("remark"),
-                        o.optString("addr"), o.optString("port"), savedCoreId));
+                restored.add(new Srv(config, o.optString("remark"),
+                        o.optString("addr"), o.optString("port"), savedCoreId,
+                        o.optString("sourceKind", "ONLINE"),
+                        o.optString("sourceId", "restored-state")));
             }
-            currentIdx = Math.max(0, Math.min(sp.getInt("idx", 0), servers.size() - 1));
+            if (restored.isEmpty()) {
+                servers.clear();
+                return false;
+            }
+            // Read every persisted scalar before publishing the restored list. A type-corrupt
+            // preference must not leave a half-committed in-memory recovery state.
+            int savedIndex = sp.getInt("idx", 0);
+            boolean restoredNationalMode = sp.getBoolean("national", false);
+            servers.clear();
+            servers.addAll(restored);
+            currentIdx = Math.max(0, Math.min(savedIndex, servers.size() - 1));
             listExhaustedStreak = 0;
             healthyStreak = 0;
-            nationalMode = sp.getBoolean("national", false);
-            return !servers.isEmpty();
+            nationalMode = restoredNationalMode;
+            return true;
         } catch (Exception e) {
             Log.w(TAG, "loadState failed", e);
             return false;
@@ -1516,16 +1922,17 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
      * Set SHADOW_RUN_TRACKING to false to turn it off completely.
      */
     private static final boolean SHADOW_RUN_TRACKING = true;
-    private final KingRunLedger shadowRuns = new KingRunLedger();
-    private volatile KingRunLedger.Token shadowRun = null;
+    /** One active shadow run owner; every terminal path clears its token. */
+    private final KingShadowRunOwner shadowRunOwner = new KingShadowRunOwner();
 
     private void beginShadowRun(Srv s) {
         if (!SHADOW_RUN_TRACKING) return;
         try {
-            shadowRun = shadowRuns.begin(KingRunIds.resourceIdFor(s.config), s.config, s.coreId,
-                    STARTUP_PROBE_TIMEOUT_MS * 4L, System.currentTimeMillis());
+            // begin() cancels the previous active token before replacing it, including
+            // when failover moves to a different config/resource identity.
+            shadowRunOwner.begin(KingRunIds.resourceIdFor(s.config), s.config, s.coreId,
+                    STARTUP_PROBE_TIMEOUT_MS * 4L, android.os.SystemClock.elapsedRealtime());
         } catch (RuntimeException e) {
-            shadowRun = null;
             Log.w(TAG, "shadow run not started");
         }
     }
@@ -1533,21 +1940,30 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     private void recordShadowStartup(boolean startupTraffic) {
         if (!SHADOW_RUN_TRACKING) return;
         try {
-            KingRunLedger.Token t = shadowRun;
-            if (t == null) return;
-            KingRunLedger.Accept accept = shadowRuns.complete(t,
-                    startupTraffic ? "startup-probe-ok" : "startup-probe-failed", System.currentTimeMillis());
+            KingRunLedger.Accept accept = shadowRunOwner.complete(
+                    startupTraffic ? "startup-probe-ok" : "startup-probe-failed",
+                    android.os.SystemClock.elapsedRealtime());
             Log.i(TAG, "shadow run: startup_probe=" + (startupTraffic ? "ok" : "failed") + " recorded=" + accept);
         } catch (RuntimeException e) {
             Log.w(TAG, "shadow run record skipped");
         }
     }
 
+    private void recordShadowStartFailure() {
+        if (!SHADOW_RUN_TRACKING) return;
+        try {
+            KingRunLedger.Accept accept = shadowRunOwner.complete(
+                    "core-start-failed", android.os.SystemClock.elapsedRealtime());
+            Log.i(TAG, "shadow run: core_start=failed recorded=" + accept);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "shadow start-failure record skipped");
+        }
+    }
+
     private void cancelShadowRuns(String why) {
         if (!SHADOW_RUN_TRACKING) return;
         try {
-            int cancelled = shadowRuns.cancelAll();
-            shadowRun = null;
+            int cancelled = shadowRunOwner.cancelAll();
             Log.i(TAG, "shadow runs cancelled: " + cancelled + " (" + why + ")");
         } catch (RuntimeException e) {
             Log.w(TAG, "shadow run cancel skipped");
@@ -1595,8 +2011,13 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
         if (raw == null || raw.isEmpty()) return out;
         try {
             JSONArray arr = new JSONArray(raw);
-            for (int i = 0; i < arr.length() && out.size() < MAX_BACKUPS; i++) {
-                JSONObject o = arr.getJSONObject(i);
+            for (int i = 0; i < arr.length(); i++) {
+                // A malformed element must not discard valid failover entries after it.
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    Log.w(TAG, "skipping malformed backup entry at index " + i);
+                    continue;
+                }
                 String cfg = o.optString("config", "");
                 if (!cfg.isEmpty()) {
                     String backupCoreId = o.optString("coreId", "");
@@ -1604,7 +2025,9 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
                         backupCoreId = defaultCoreId;
                     }
                     out.add(new Srv(cfg, o.optString("remark"),
-                            o.optString("addr"), o.optString("port"), backupCoreId));
+                            o.optString("addr"), o.optString("port"), backupCoreId,
+                            o.optString("sourceKind", "ONLINE"),
+                            o.optString("sourceId", "backup-payload")));
                 }
             }
         } catch (Exception e) {
@@ -1623,44 +2046,93 @@ public class KingVpnService extends VpnService implements V2rayServicesListener 
     @Override
     public void onDestroy() {
         if (instance == this) instance = null; // جدید
+        // Fence every in-flight start before deciding whether a post-destroy release
+        // scheduler is needed. A start that already passed its current-attempt check
+        // is counted by inFlight and may still publish/need to release its TUN.
+        requestStop();
+        ensureTunReleaseScheduler();
         serviceDestroyed = true;
+        unregisterNetworkCallback();
         LEDGER.markDestroyed(generation);
         stopWatchdog();
-        requestStop();
-        ScheduledExecutorService sch = scheduler;
-        if (sch != null && LEDGER.mayAttemptRelease(generation)) {
-            // This generation still owns the TUN. Keep the scheduler even if no retry is queued yet:
-            // the unverified stop that stopEverything runs next must be able to schedule the owner's
-            // retry. The scheduler is shut down when the release finishes (runTunRetry or stopEverything).
-            lastError = "TUN retained at service destroy until the native stop is verified";
-        } else {
-            scheduler = null;
-            if (sch != null) sch.shutdownNow();
+        ScheduledExecutorService sch;
+        boolean releaseMayBeNeeded = LEDGER.mayAttemptRelease(generation);
+        // A start may have passed its current-attempt fence before onDestroy requested stop.
+        // It can still acquire the TUN and need a verified release retry after this snapshot.
+        // Keep the executor until both in-flight starts and ledger ownership have drained.
+        boolean cleanupMayBeNeeded = releaseMayBeNeeded || inFlight.get() != 0;
+        synchronized (schedulerLock) {
+            sch = scheduler;
+            if (sch == null && cleanupMayBeNeeded) {
+                // Recover a scheduler lost between the initial ownership check and teardown.
+                // The ledger is the authoritative generation owner; do not acquire tunLock here.
+                try {
+                    sch = Executors.newSingleThreadScheduledExecutor();
+                    scheduler = sch;
+                } catch (RuntimeException unavailable) {
+                    lastError = "TUN retained: release scheduler could not be restored during destroy";
+                    Log.e(TAG, lastError, unavailable);
+                }
+            }
+            if (!cleanupMayBeNeeded) scheduler = null;
+        }
+        if (sch != null && cleanupMayBeNeeded) {
+            // Keep the executor while a start is in flight or this generation owes a TUN release.
+            // shutdownSchedulerIfIdleAfterDestroy() retires it after both conditions clear.
+            if (releaseMayBeNeeded) {
+                lastError = "TUN retained at service destroy until the native stop is verified";
+            }
+        } else if (sch != null) {
+            sch.shutdownNow();
         }
         // The core must stop so its local ports are released. Run it on the worker; shutdown()
         // still runs queued tasks, so this does not block the main thread.
-        boolean fallbackStop = false;
+        ExecutorService finalWorker;
         synchronized (workerLock) {
-            ExecutorService ex = worker;
+            // Detach under the submission lock, but never enqueue a task that can acquire
+            // service locks while workerLock is held. This keeps the lock graph acyclic.
+            finalWorker = worker;
             worker = null;
-            if (ex != null) {
-                try {
-                    // Queue cleanup before shutdown while submissions are excluded by workerLock.
-                    ex.execute(this::stopEverything);
-                } catch (java.util.concurrent.RejectedExecutionException e) {
-                    Log.w(TAG, "worker rejected final cleanup; using fallback", e);
-                    fallbackStop = true;
-                } finally {
-                    ex.shutdown();
-                }
-            } else {
+        }
+        boolean fallbackStop = false;
+        if (finalWorker != null) {
+            try {
+                // All earlier submissions precede this cleanup on the single-thread executor.
+                finalWorker.execute(this::stopEverything);
+            } catch (java.util.concurrent.RejectedExecutionException e) {
+                Log.w(TAG, "worker rejected final cleanup; using fallback", e);
                 fallbackStop = true;
+            } finally {
+                finalWorker.shutdown();
             }
+        } else {
+            fallbackStop = true;
         }
         if (fallbackStop) runFallback(this::stopEverything);
         super.onDestroy();
     }
 
+
+    /**
+     * Ensures a live owner has an executor available for verified TUN release.
+     * This is called before serviceDestroyed is set, and never creates a second
+     * scheduler when the existing one is still usable.
+     */
+    private void ensureTunReleaseScheduler() {
+        // Do not nest schedulerLock inside tunLock: release requests can schedule while
+        // holding tunLock. The process ledger is authoritative even if this object lost its FD.
+        if (!tunOwned() && !LEDGER.mayAttemptRelease(generation) && inFlight.get() == 0) return;
+        synchronized (schedulerLock) {
+            ScheduledExecutorService current = scheduler;
+            if (current != null && !current.isShutdown() && !current.isTerminated()) return;
+            try {
+                scheduler = Executors.newSingleThreadScheduledExecutor();
+            } catch (RuntimeException unavailable) {
+                lastError = "TUN retained: release scheduler could not be restored";
+                Log.e(TAG, lastError, unavailable);
+            }
+        }
+    }
     private static String orEmpty(String s) {
         return s == null ? "" : s;
     }

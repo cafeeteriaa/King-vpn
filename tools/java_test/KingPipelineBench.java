@@ -1,7 +1,8 @@
 package com.kingvpn.king_vpn;
 
 /**
- * Benchmark for the selection pipeline at 5000 registry resources and 2000 candidates. Pure Java, run on the host JVM.
+ * Benchmark for the selection pipeline at 5000 registry resources. Every candidate within the configured safety ceiling
+ * must reach ranking. Pure Java, run on the host JVM.
  * These numbers describe this host only; they are not device measurements. Each cache-miss run uses a different batch
  * size so the pipeline cache cannot answer for it.
  */
@@ -48,10 +49,18 @@ public final class KingPipelineBench {
             max = Math.max(max, d);
         }
         check("OK".equals(last.status), "cold run status OK");
-        check(last.selectable == 2000 && last.ordered.size() == 2000, "2000 candidates ranked");
+        int expectedCandidates = Math.min(resources, KingSelectionPipeline.MAX_CANDIDATES);
+        if (last.selectable != expectedCandidates || last.ordered.size() != expectedCandidates) {
+            System.out.printf("candidate diagnostics: status=%s selectable=%d ordered=%d resourcesSeen=%d outboundsSeen=%d rejected=%s%n",
+                    last.status, last.selectable, last.ordered.size(), last.resourcesSeen, last.outboundsSeen,
+                    last.rejected);
+        }
+        check(last.selectable == expectedCandidates && last.ordered.size() == expectedCandidates,
+                expectedCandidates + " candidates ranked without an obsolete fixed cap");
         check(last.resourcesSeen == 5000 && !last.truncated, "all 5000 resources scanned, not truncated");
-        check(last.rejected.get("CANDIDATE_CAP") == 3000, "3000 over the candidate cap counted, not dropped silently");
-        System.out.printf("cold run (cache miss, 5000 resources, 2000 candidates): avg %.1f ms, min %.1f ms, max %.1f ms over %d runs%n",
+        check(last.rejected.get("CANDIDATE_CAP") == null || last.rejected.get("CANDIDATE_CAP") == 0,
+                "no candidates rejected below the configured safety ceiling");
+        System.out.printf("cold run (cache miss, 5000 resources, all candidates within configured ceiling): avg %.1f ms, min %.1f ms, max %.1f ms over %d runs%n",
                 total / 1e6 / batches.length, min / 1e6, max / 1e6, batches.length);
 
         // Cache hit.

@@ -47,8 +47,8 @@ class CapabilityStateContractTest(unittest.TestCase):
                 "if (evidence == null || !evidence.isComplete()) {",
                 "if (evidence == null) {"),
             "transient failure rejects": (
-                "transientFailures++;\n        return move(State.TEMPORARILY_FAILED, reason);",
-                "transientFailures++;\n        state = State.REJECTED;\n        return true;"),
+                "if (transientFailures < Integer.MAX_VALUE) transientFailures++;\n        return move(State.TEMPORARILY_FAILED, reason);",
+                "if (transientFailures < Integer.MAX_VALUE) transientFailures++;\n        state = State.REJECTED;\n        return true;"),
             "unbounded retry delay": (
                 "return Math.min(delay, MAX_RETRY_DELAY_MS);",
                 "return delay;"),

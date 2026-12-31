@@ -78,17 +78,41 @@ public final class KingTransportProbe {
         List<Double> latencies = new ArrayList<>();
         int lost = 0;
         fail = KingTransportMeasurement.Failure.NONE;
+        InetAddress selectedAddress = null;
         for (int i = 0; i < o.latencySamples; i++) {
-            long t0 = System.nanoTime();
-            try (Socket s = new Socket()) {
-                s.connect(new InetSocketAddress(target, port), o.connectTimeoutMs);
-                latencies.add((System.nanoTime() - t0) / 1e6);
-            } catch (SocketTimeoutException e) {
+            boolean connected = false;
+            KingTransportMeasurement.Failure sampleFailure = KingTransportMeasurement.Failure.CONNECT;
+            // Bound the complete address fallback to one connect-timeout budget;
+            // trying extra DNS answers must not multiply the caller's latency budget.
+            long deadlineNanos = System.nanoTime() + (long) o.connectTimeoutMs * 1_000_000L;
+            for (InetAddress candidate : addrs) {
+                if (candidate == null) continue;
+                long remainingNanos = deadlineNanos - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    sampleFailure = KingTransportMeasurement.Failure.TIMEOUT;
+                    break;
+                }
+                int remainingMs = (int) Math.max(1L, (remainingNanos + 999_999L) / 1_000_000L);
+                long t0 = System.nanoTime();
+                try (Socket s = new Socket()) {
+                    s.connect(new InetSocketAddress(candidate, port), remainingMs);
+                    latencies.add((System.nanoTime() - t0) / 1e6);
+                    selectedAddress = candidate;
+                    connected = true;
+                    break;
+                } catch (SocketTimeoutException e) {
+                    sampleFailure = KingTransportMeasurement.Failure.TIMEOUT;
+                } catch (IOException e) {
+                    // Try the next address returned for this same hostname before
+                    // classifying the logical probe as lost.
+                }
+            }
+            if (!connected) {
                 lost++;
-                fail = KingTransportMeasurement.Failure.TIMEOUT;
-            } catch (IOException e) {
-                lost++;
-                fail = KingTransportMeasurement.Failure.CONNECT;
+                if (sampleFailure == KingTransportMeasurement.Failure.TIMEOUT ||
+                        fail == KingTransportMeasurement.Failure.NONE) {
+                    fail = sampleFailure;
+                }
             }
         }
         if (latencies.isEmpty()) {
@@ -100,7 +124,7 @@ public final class KingTransportProbe {
         long nanos = 0L;
         if (o.transferBytes > 0L) {
             try (Socket s = new Socket()) {
-                s.connect(new InetSocketAddress(target, port), o.connectTimeoutMs);
+                s.connect(new InetSocketAddress(selectedAddress != null ? selectedAddress : target, port), o.connectTimeoutMs);
                 s.setSoTimeout(o.readTimeoutMs);
                 InputStream in = s.getInputStream();
                 byte[] buf = new byte[16384];

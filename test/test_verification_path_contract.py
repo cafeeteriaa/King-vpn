@@ -62,6 +62,14 @@ class VerificationPathStaticGuards(unittest.TestCase):
         self.assertEqual(offenders, [])
         self.assertIn("this.verifier = new KingResourceVerifier(registry, evidence);", read("KingSelectionOwner.java"))
 
+    def test_verification_transaction_is_serialized(self):
+        code = without_comments(read("KingResourceVerifier.java"))
+        self.assertRegex(
+            code,
+            r"private\s+synchronized\s+Outcome\s+verifyInternal\s*\(",
+            "state invalidation, evidence reads and promotion must be one serialized verifier transaction",
+        )
+
     def test_verifier_has_no_thread_or_timer(self):
         code = without_comments(read("KingResourceVerifier.java"))
         for token in ("Thread", "Executor", "Timer", "Handler", "schedule"):
@@ -74,12 +82,30 @@ class VerificationPathStaticGuards(unittest.TestCase):
         body = match.group(1)
         self.assertLess(body.index("isComplete()"), body.index("startVerification()"))
 
+    def test_new_run_invalidates_historical_verified_state_before_measurement(self):
+        registry = without_comments(read("KingResourceRegistry.java"))
+        verifier = without_comments(read("KingResourceVerifier.java"))
+        capability = without_comments(read("KingCapabilityState.java"))
+        self.assertIn("beginRunVerification(String id, String runId)", registry)
+        self.assertIn('e.cap.markDegraded("run-bound verification required: " + runId)', registry)
+        self.assertIn("registry.beginRunVerification(resourceId, runId)", verifier)
+        self.assertIn("registry.cancelRunVerification(resourceId, invalidatedSelectableState)", verifier)
+        self.assertIn("restoreSelectableState(State previousState)", capability)
+        self.assertIn("cancelRunVerification(String id, KingCapabilityState.State previousState)", registry)
+        self.assertIn("KingEvidenceEvaluator.evaluateBound", verifier)
+
     def test_evaluator_keeps_the_evidence_requirements(self):
         code = read("KingEvidenceEvaluator.java")
         self.assertIn('missing.add("runtime")', code)
         self.assertIn('missing.add("traffic")', code)
         self.assertIn('missing.add("dns-leak")', code)
         self.assertIn('missing.add("ip-leak")', code)
+
+    def test_registry_capacity_planning_uses_overflow_safe_arithmetic(self):
+        code = without_comments(read("KingResourceRegistry.java"))
+        self.assertIn("remainingSlots + requiredSlots <= (long) MAX_RESOURCES", code)
+        self.assertIn("requiredBytes <= MAX_RAW_BYTES - remainingBytes", code)
+        self.assertNotIn("totalRawBytes - reclaimBytes + requiredBytes", code)
 
     def test_gate_default_stays_off(self):
         self.assertIn("public static final boolean DEFAULT_ENABLED = false;", read("KingSelectionGate.java"))

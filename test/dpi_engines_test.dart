@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/main.dart' as app;
+import '../lib/config_forgery_engine.dart' as forge;
 
 app.Server _tlsWsServer() => app.Server(
       'vless://00000000-0000-0000-0000-000000000001@example.com:443'
@@ -172,25 +173,29 @@ void main() {
       ];
 
       for (final name in presets) {
-        final result = app.KingConfigProfileTransformationEngine.apply(
+        final result = forge.KingConfigProfileTransformationEngine.apply(
           _tlsConfig(),
-          app.KingConfigTransformationProfile(trafficProfile: name),
+          forge.KingConfigTransformationProfile(trafficProfile: name),
         );
         final report =
             result['kingConfigTransformationReport'] as Map<String, dynamic>;
         final presetStatus =
             report['Traffic Transformation Profiles'] as Map<String, dynamic>;
+        final expectedStatus =
+            const {'alpn-h2', 'alpn-h2-fragment'}.contains(name)
+                ? forge.KingConfigProfileTransformationEngine.unsupported
+                : forge.KingConfigProfileTransformationEngine.applied;
         expect(
           presetStatus['status'],
-          'APPLIED',
-          reason: 'preset $name did not serialize its concrete settings',
+          expectedStatus,
+          reason: 'preset $name did not report its transport-compatible result',
         );
       }
 
       final explicitOverride =
-          app.KingConfigProfileTransformationEngine.apply(
+          forge.KingConfigProfileTransformationEngine.apply(
         _tlsConfig(),
-        const app.KingConfigTransformationProfile(
+        const forge.KingConfigTransformationProfile(
           trafficProfile: 'tls-chrome',
           fingerprint: 'firefox',
         ),
@@ -199,9 +204,9 @@ void main() {
           as Map)['streamSettings']['tlsSettings'] as Map;
       expect(tls['fingerprint'], 'firefox');
 
-      final unknown = app.KingConfigProfileTransformationEngine.apply(
+      final unknown = forge.KingConfigProfileTransformationEngine.apply(
         _tlsConfig(),
-        const app.KingConfigTransformationProfile(
+        const forge.KingConfigTransformationProfile(
           trafficProfile: 'not-a-real-profile',
         ),
       );
@@ -1459,10 +1464,27 @@ void main() {
       };
       final issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
       expect(issues, contains('invalid_transport_field:proxy:ws:path'));
-      expect(issues, contains('invalid_transport_field:proxy:ws:headers.Host'));
+      expect(issues, contains('invalid_transport_field:proxy:ws:headers.entry'));
       expect(issues, contains('invalid_dns_server_address:0'));
       expect(issues, contains('invalid_dns_server_port:0'));
       expect(issues, contains('invalid_dns_server_field:0:domains'));
+    });
+
+    test('gRPC service name and authority reject malformed values', () {
+      final config = _tlsConfig();
+      final stream = config['outbounds'][0]['streamSettings'] as Map;
+      stream
+        ..['network'] = 'grpc'
+        ..remove('wsSettings')
+        ..['grpcSettings'] = <String, dynamic>{
+          'serviceName': ' ',
+          'authority': 'bad authority.example',
+        };
+      final issues = app.KingXrayConfigCompatibilityEngine.inspect(
+        jsonEncode(config),
+      );
+      expect(issues, contains('invalid_transport_field:proxy:grpc:serviceName'));
+      expect(issues, contains('invalid_transport_field:proxy:grpc:authority'));
     });
 
     test('transport header validation is case-insensitive and rejects injection', () {
@@ -1480,6 +1502,22 @@ void main() {
       };
       issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
       expect(issues, contains('invalid_transport_field:proxy:ws:headers.entry'));
+
+      // HTTP field values may contain HTAB, but no other C0 control or DEL.
+      for (final forbidden in [0x01, 0x08, 0x0B, 0x0C, 0x1F, 0x7F]) {
+        (stream['wsSettings'] as Map)['headers'] = <String, dynamic>{
+          'X-Control-Test': 'safe${String.fromCharCodes([forbidden])}value',
+        };
+        issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
+        expect(issues, contains('invalid_transport_field:proxy:ws:headers.entry'),
+            reason: 'control byte 0x${forbidden.toRadixString(16)} must be rejected');
+      }
+
+      (stream['wsSettings'] as Map)['headers'] = <String, dynamic>{
+        'X-Tab-Test': 'left${String.fromCharCodes([0x09])}right',
+      };
+      issues = app.KingXrayConfigCompatibilityEngine.inspect(jsonEncode(config));
+      expect(issues, isEmpty, reason: 'HTAB is permitted in an HTTP field value');
     });
 
     test('TLS compatibility checks identity, ALPN and version ranges', () {

@@ -28,14 +28,15 @@ final class KingStartBackoff {
 
     /** Milliseconds until the next start is allowed, or 0 when allowed now. */
     synchronized long retryAfterMs(long nowMs) {
-        return consecutiveFailures == 0 ? 0L : Math.max(0L, nextAllowedAtMs - nowMs);
+        return consecutiveFailures == 0 ? 0L : KingDeadlineMath.nonNegativeDifference(nextAllowedAtMs, nowMs);
     }
 
     synchronized void recordFailure(long nowMs, String reason) {
-        consecutiveFailures++;
+        // Keep the diagnostic counter monotonic; overflow must not reset the delay policy.
+        if (consecutiveFailures < Integer.MAX_VALUE) consecutiveFailures++;
         int shift = Math.min(consecutiveFailures - 1, MAX_SHIFT);
         long delay = Math.min(MAX_MS, BASE_MS << shift);
-        nextAllowedAtMs = nowMs + delay;
+        nextAllowedAtMs = KingDeadlineMath.addSaturated(nowMs, delay);
         lastReason = reason == null ? "" : reason;
     }
 
@@ -48,4 +49,16 @@ final class KingStartBackoff {
     synchronized int failures() { return consecutiveFailures; }
 
     synchronized String lastReason() { return lastReason; }
+
+    /** Immutable diagnostics captured under the same monitor as the policy state. */
+    synchronized java.util.Map<String, Object> snapshot(long nowMs) {
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("consecutiveFailures", consecutiveFailures);
+        out.put("baseDelayMs", BASE_MS);
+        out.put("maxDelayMs", MAX_MS);
+        out.put("nextAllowedAtMs", nextAllowedAtMs);
+        out.put("retryAfterMs", retryAfterMs(nowMs));
+        out.put("lastFailureReason", lastReason);
+        return java.util.Collections.unmodifiableMap(out);
+    }
 }
