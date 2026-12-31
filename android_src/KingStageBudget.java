@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * Per-stage work budget with real accounting. Each pipeline stage has its own ceiling; a charge that would exceed
  * the ceiling is refused (never partially applied), so the caller can stop cleanly and report the stage that was
- * exhausted. Pure Java, not thread-safe: a budget must not be shared by concurrent drains or pipeline runs.
+ * exhausted. Public accounting operations are synchronized so accidental sharing cannot overspend a stage.
  */
 public final class KingStageBudget {
 
@@ -55,7 +55,7 @@ public final class KingStageBudget {
     }
 
     /** Charges {@code n} units to the stage. Returns false, and charges nothing, when the ceiling would be exceeded. */
-    public boolean tryCharge(Stage stage, int n) {
+    public synchronized boolean tryCharge(Stage stage, int n) {
         if (stage == null || n < 0) throw new IllegalArgumentException("stage and non-negative amount are required");
         int current = used.get(stage);
         if ((long) current + n > limits.get(stage)) {
@@ -67,32 +67,32 @@ public final class KingStageBudget {
     }
 
     /** Rolls back a charge when the operation could not actually start. */
-    public void refund(Stage stage, int n) {
+    public synchronized void refund(Stage stage, int n) {
         if (stage == null || n < 0) throw new IllegalArgumentException("stage and non-negative amount are required");
         int current = used.get(stage);
         if (n > current) throw new IllegalArgumentException("refund exceeds charged amount");
         used.put(stage, current - n);
     }
 
-    public int remaining(Stage stage) {
+    public synchronized int remaining(Stage stage) {
         return limits.get(stage) - used.get(stage);
     }
 
-    public int limit(Stage stage) {
+    public synchronized int limit(Stage stage) {
         return limits.get(stage);
     }
 
-    public int used(Stage stage) {
+    public synchronized int used(Stage stage) {
         return used.get(stage);
     }
 
     /** Number of refused charges for the stage: how often the budget actually stopped work. */
-    public int refusals(Stage stage) {
+    public synchronized int refusals(Stage stage) {
         return refused.get(stage);
     }
 
     /** Clears usage for a new run; limits and refusal counts are kept as observed history. */
-    public void resetUsage() {
+    public synchronized void resetUsage() {
         for (Stage s : Stage.values()) used.put(s, 0);
     }
 }
