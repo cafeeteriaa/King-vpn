@@ -209,6 +209,28 @@ public final class KingSelectionGateCheck {
             immutableAtomicSnapshot = true;
         }
         check(immutableAtomicSnapshot, "atomic evidence snapshot map is immutable");
+        boolean immutableAtomicValues = false;
+        try {
+            atomicSnapshot.get(KingEvidenceRepository.keyOf(uri("v1"), "xray")).clear();
+        } catch (UnsupportedOperationException expected) {
+            immutableAtomicValues = true;
+        }
+        check(immutableAtomicValues, "atomic evidence snapshot values are immutable");
+        java.util.Map<String, List<KingTransportMeasurement>> deduplicatedSnapshot =
+                ev.snapshotForRun(java.util.Arrays.asList(
+                        KingFailoverPlanner.Candidate.create("v1", "v1", uri("v1"), "443", "xray"),
+                        KingFailoverPlanner.Candidate.create("v1-copy", "v1-copy", uri("v1"), "8443", "xray")),
+                        "current-run", NOW + 20);
+        check(deduplicatedSnapshot.size() == 1,
+                "atomic evidence snapshot deduplicates identical config/core keys");
+        boolean rejectedNullCandidate = false;
+        try {
+            ev.snapshotForRun(java.util.Arrays.asList((KingFailoverPlanner.Candidate) null),
+                    "current-run", NOW + 20);
+        } catch (IllegalArgumentException expected) {
+            rejectedNullCandidate = true;
+        }
+        check(rejectedNullCandidate, "atomic evidence snapshot rejects null candidates");
         List<KingTransportMeasurement> absentRun =
                 ev.windowForRun(uri("v1"), "xray", "not-recorded", NOW + 20);
         check(absentRun.isEmpty(), "unknown run returns an empty scoped snapshot");
