@@ -523,3 +523,12 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Supply a correctly encoded 32-byte WireGuard peer public key in the policy fixture so the endpoint assertion reaches the intended validation path.
 - Update the deadline contract test to assert wrap-safe monotonic deadline creation and nanosecond-precision waiting used by the current adapter.
 - Extend branch/path triggers for the affected Xray JVM regressions. Production protocol behavior is not weakened.
+
+
+## Session 074 — Correct IPv4 literal parsing in Xray endpoint and CIDR validation (2026-12-31)
+
+- Branch: `fix/xray-wireguard-peer-validation-20261231`; parent HEAD: `ce216f51681edea4a9dcf9f3153284202ab5938b`.
+- Fix the IPv4 literal splitter to use a literal-dot regular expression. The previous over-escaped expression treated the dotted quad as one token, rejecting valid IPv4 WireGuard endpoints and CIDR ranges and failing to reliably reach octet-range validation.
+- Add JVM regression coverage for valid IPv4 WireGuard endpoint/CIDR input and out-of-range IPv4 octets.
+- Preserve IPv6, DNS-hostname, port-boundary, protocol and runtime behavior; no existing execution path is removed.
+- Existing Android, Xray native and plugin regression workflows are wired to this branch. Device and live-network behavior remain unverified.

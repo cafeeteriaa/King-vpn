@@ -988,6 +988,10 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects blank WireGuard allowed-IP entries");
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"peer-key\",\"endpoint\":\"peer.example:51820\",\"allowedIPs\":[\"0.0.0.0/0\",\"::/0\"]}]}}]}")),
                 "Xray preflight accepts populated WireGuard peer configuration");
+        check("".equals(KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"192.0.2.10:51820\\",\\"allowedIPs\\":[\\"192.0.2.0/24\\"]}]}}]}")),
+                "Xray preflight accepts IPv4 WireGuard endpoints and CIDR ranges");
+        check(!KingXrayConfigPreflight.validate("{\\"outbounds\\":[{\\"protocol\\":\\"wireguard\\",\\"settings\\":{\\"peers\\":[{\\"publicKey\\":\\"peer-key\\",\\"endpoint\\":\\"256.1.2.3:51820\\",\\"allowedIPs\\":[\\"256.1.2.0/24\\"]}]}}]}").isEmpty(),
+                "Xray preflight rejects out-of-range IPv4 WireGuard endpoints and CIDR ranges");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"trojan\",\"settings\":{\"servers\":[{\"address\":\"vpn.example\",\"port\":443,\"password\":\"  \"}]}}]}").isEmpty(),
                 "Xray preflight rejects blank outbound server passwords");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"shadowsocks\",\"settings\":{\"servers\":[{\"address\":\"vpn.example\",\"port\":8388,\"method\":\"\"}]}}]}").isEmpty(),

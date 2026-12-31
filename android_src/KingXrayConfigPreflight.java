@@ -1950,7 +1950,7 @@ public final class KingXrayConfigPreflight {
     }
 
     private static boolean isValidIpv4Literal(String address) {
-        String[] octets = address.split("\\\\.", -1);
+        String[] octets = address.split("\\.", -1);
         if (octets.length != 4) return false;
         for (String octet : octets) {
             if (octet.isEmpty() || octet.length() > 3) return false;
