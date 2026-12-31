@@ -21,6 +21,10 @@ public final class KingCoreLifecycleCheck {
                         && Boolean.TRUE.equals(lc.diagnosticsSnapshot().get("canReleaseTun"))
                         && Boolean.FALSE.equals(lc.diagnosticsSnapshot().get("hasActiveAttempt")),
                 "idle diagnostic snapshot reports a releasable inactive runtime");
+        expect(Boolean.TRUE.equals(lc.diagnosticsSnapshot().get("canStart")),
+                "idle snapshot exposes start admission");
+        expect(Boolean.FALSE.equals(lc.diagnosticsSnapshot().get("requiresNativeVerification")),
+                "idle snapshot does not require native verification");
         expect(lc.beginStart(), "start from idle");
         long a1 = lc.currentAttempt();
         expect(((Number) lc.diagnosticsSnapshot().get("stateRevision")).longValue() == 1L,
@@ -133,6 +137,10 @@ public final class KingCoreLifecycleCheck {
         expect(unc.startFailed(unc.currentAttempt(), false, "start hung"), "uncertain from start hang");
         expect(!unc.confirmNativeStopped(true), "evidence of running blocks recovery");
         expect(!unc.canReleaseTun(), "TUN retained after evidence of running");
+        expect(Boolean.FALSE.equals(unc.diagnosticsSnapshot().get("canStart")),
+                "uncertain snapshot does not advertise start admission");
+        expect(Boolean.TRUE.equals(unc.diagnosticsSnapshot().get("requiresNativeVerification")),
+                "uncertain snapshot requires native verification");
         expect(!unc.beginStart(), "start refused while uncertain");
         expect(unc.confirmNativeStopped(false), "recovery only with stopped evidence");
         expect(unc.beginStart(), "start allowed after evidence-based recovery");

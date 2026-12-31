@@ -139,6 +139,9 @@ public final class KingCoreLifecycle {
         out.put("transitionCount", transitionCount);
         out.put("lastReason", lastReason);
         out.put("canReleaseTun", canReleaseTun());
+        out.put("canStart", state == State.IDLE || state == State.STOPPED || state == State.FAILED);
+        out.put("requiresNativeVerification", state == State.UNCERTAIN);
+        out.put("attemptIdExhausted", lastIssuedAttempt == Long.MAX_VALUE);
         out.put("hasActiveAttempt", state == State.STARTING || state == State.RUNNING
                 || state == State.STOPPING || state == State.UNCERTAIN);
         out.put("isTransitioning", state == State.STARTING || state == State.STOPPING);

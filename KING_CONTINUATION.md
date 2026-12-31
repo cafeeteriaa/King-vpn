@@ -574,3 +574,10 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Supply the required WireGuard interface secret key in endpoint-focused fixtures so tests reach the intended endpoint/port validation rather than failing at the earlier interface-key requirement.
 - Retain the explicit missing-private-key rejection fixture unchanged.
 - No production capability is removed, weakened or restricted.
+
+
+## Session 079 — Expose lifecycle recovery diagnostics (2026-12-31)
+
+- Add derived snapshot fields for start admission, native-verification requirement and attempt-ID exhaustion.
+- Extend lifecycle JVM regression coverage for idle and uncertain states.
+- Diagnostic fields do not change lifecycle transitions, TUN release ownership or native execution behavior.
