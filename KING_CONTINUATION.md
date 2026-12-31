@@ -460,3 +460,15 @@ Run and inspect exact-head Xray Plugin Import Regression, Xray Native Android Bu
 
 ### First next action
 Run exact-head Xray Plugin Import Regression, Native Android Build, and Android CI. Continue with the next reproducible Xray runtime/recovery defect after the numeric, TLS and packaging regressions clear.
+
+
+## Session 067 — Add exact JSON numeric regression coverage (2026-12-31)
+
+- Branch: `fix/xray-json-number-contract-20261231`; parent HEAD: `f711f3dfd4bb4c48da151c1ef9a687b97fd0f4f9`.
+- Add JVM assertions for the Xray JSON number contract: Number compatibility, exact unsigned-32-bit conversion, preservation of decimal lexemes and fractional conversion.
+- Keep all existing Xray routing, TLS, Reality, transport, scanner, NAT and resource behavior intact.
+- Exact-head validation is pending; this branch is separate from the branch whose CI is currently running.
+- No native, device or live-network behavior is claimed by these source-level assertions.
+
+### First next action
+Run the three existing Xray/Android workflows for this branch and continue fixing reproducible Xray package defects without changing existing feature coverage.

@@ -125,6 +125,18 @@ public final class KingXrayPolicyCheck {
         check(!p3.start(SESSION, 17), "P3 retry is still refused while UNCERTAIN");
         check("UNCERTAIN".equals(p3.lifecycleState()), "P3 UNCERTAIN persists until fresh evidence");
 
+        // JSON numeric nodes retain exact decimal text while participating in Java Number contracts.
+        KingJsonNumber maxMark = new KingJsonNumber("4294967295");
+        check(maxMark instanceof Number, "JSON numeric node implements Number");
+        check(maxMark.longValue() == 4294967295L, "JSON uint32 maximum converts to exact long");
+        check(new java.math.BigDecimal(maxMark.toString()).compareTo(
+                new java.math.BigDecimal("4294967295")) == 0,
+                "JSON uint32 maximum retains its exact decimal lexeme");
+        KingJsonNumber fractional = new KingJsonNumber("1.500");
+        check(fractional.doubleValue() == 1.5d, "fractional JSON number converts to double");
+        check("1.500".equals(fractional.toString()),
+                "fractional JSON number preserves original scale and lexeme");
+
         // ---- Xray routing metadata must not publish an unusable empty ruleTag ----
         check(KingXrayConfigPreflight.validate(
                 "{\"routing\":{\"rules\":[{\"ruleTag\":\"route-main\"}]}}").isEmpty(),
