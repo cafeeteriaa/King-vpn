@@ -372,6 +372,22 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight accepts IPv6 CIDR routing source selectors");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"10.0.0.999/24\"]}]}}").isEmpty(),
                 "Xray preflight rejects malformed routing source CIDR selectors");
+        check(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"0.0.0.0/0\",\"255.255.255.255/32\"]}]}}").isEmpty(),
+                "Xray routing source accepts IPv4 prefix boundaries");
+        check(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"::/0\",\"ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128\"]}]}}").isEmpty(),
+                "Xray routing source accepts IPv6 prefix boundaries");
+        check(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"::ffff:192.0.2.1/128\"]}]}}").isEmpty(),
+                "Xray routing source accepts IPv4-mapped IPv6 CIDR");
+        check(KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"ip\":[\"10.0.0.0/8\",\"2001:db8::/32\"]}]}}").isEmpty(),
+                "Xray routing IP selectors accept IPv4 and IPv6 CIDRs");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"10.0.0.1/33\"]}]}}").isEmpty(),
+                "Xray routing source rejects IPv4 prefixes above 32");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"2001:db8::1/129\"]}]}}").isEmpty(),
+                "Xray routing source rejects IPv6 prefixes above 128");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"source\":[\"2001:db8::gg/64\"]}]}}").isEmpty(),
+                "Xray routing source rejects malformed IPv6 literals");
+        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"user\":[\"alice/32\"]}]}}").isEmpty(),
+                "Xray routing user selectors continue to reject CIDR notation");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"\"}]}}").isEmpty(),
                 "Xray preflight rejects an empty routing outbound target");
 

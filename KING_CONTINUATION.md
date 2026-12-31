@@ -690,3 +690,11 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Align the dedicated policy harness with Xray source selectors: valid IPv4/IPv6 CIDRs are accepted; malformed CIDRs are rejected.
 - Add adapter preflight regressions for IPv6 source CIDRs and malformed IPv4 source CIDRs.
 - Assert that the runtime snapshot exposes the pending-native peak metric.
+
+
+## Session 094 — Expand Xray routing address-family boundary contracts (2026-12-31)
+
+- Branch: `feat/xray-routing-source-cidr-tests-20261231`; parent HEAD: `cfb0c2cad346d0cfefb9ac47b7ed5cd07c3d6dda`.
+- Add routing-source regression coverage for IPv4 and IPv6 prefix boundaries, IPv4-mapped IPv6, malformed IPv6, and out-of-range prefix lengths.
+- Add matching routing `ip` selector coverage and preserve the distinction that routing `user` selectors do not accept CIDR notation.
+- Tests only; production validation and all existing runtime/protocol/TUN paths remain unchanged.
