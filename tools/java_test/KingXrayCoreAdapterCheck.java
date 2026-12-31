@@ -933,6 +933,8 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects duplicate TLS pins across padded and unpadded Base64 forms");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB\"]}}}]}").isEmpty(),
                 "Xray preflight rejects non-canonical Base64 pad bits in TLS pins");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"_////////////////////////////////////////8=\"]}}}]}").isEmpty(),
+                "Xray preflight rejects mixed standard and URL-safe Base64 alphabets in TLS pins");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[42]}}}]}").isEmpty(),
                 "Xray preflight rejects non-string TLS pins without throwing");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"  \"]}}}]}").isEmpty(),
