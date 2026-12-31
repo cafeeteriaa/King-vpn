@@ -2,7 +2,7 @@ name: King VPN Android CI
 
 on:
   push:
-    branches: [main, master, feat/king-unified-network-engine-20261202]
+    branches: [main, master, feat/king-unified-network-engine-20261202, fix/xray-selection-owner-java-20261231]
   pull_request:
   workflow_dispatch:
 

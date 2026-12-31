@@ -56,6 +56,16 @@ class SelectionOwnerStaticGuards(unittest.TestCase):
         self.assertNotIn("payload has too many entries", owner)
         self.assertNotIn("payload entry config too large", owner)
 
+    def test_increment_saturated_method_has_real_java_line_boundaries(self):
+        owner = read("KingSelectionOwner.java")
+        self.assertIn(
+            "private static int incrementSaturated(int value) {\\n"
+            "        return value == Integer.MAX_VALUE ? Integer.MAX_VALUE : value + 1;\\n"
+            "    }",
+            owner,
+        )
+        self.assertNotIn(r"private static int incrementSaturated(int value) {\\n", owner)
+
     def test_owner_creates_no_thread_or_scheduler(self):
         owner = re.sub(r"/\*.*?\*/|//[^\n]*", "", read("KingSelectionOwner.java"), flags=re.S)
         for token in ("Thread", "Executor", "Timer", "Handler", "schedule"):

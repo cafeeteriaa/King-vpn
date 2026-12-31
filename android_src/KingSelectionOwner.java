@@ -141,7 +141,11 @@ public final class KingSelectionOwner {
         return new IngestResult(counts[0], counts[1], counts[2], reasons);
     }
 
-    private static int incrementSaturated(int value) {\n        return value == Integer.MAX_VALUE ? Integer.MAX_VALUE : value + 1;\n    }\n\n    private static void validateIngestItem(Object item, String defaultCore) {
+    private static int incrementSaturated(int value) {
+        return value == Integer.MAX_VALUE ? Integer.MAX_VALUE : value + 1;
+    }
+
+    private static void validateIngestItem(Object item, String defaultCore) {
         if (!(item instanceof Map)) {
             throw new IllegalArgumentException("payload entry must be an object");
         }

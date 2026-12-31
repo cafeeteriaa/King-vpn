@@ -433,3 +433,16 @@ Run and inspect exact-head Plugin Import Regression, Native Android Build, and A
 
 ### First next action
 Run exact-head Plugin Regression, Native Android Build, and Android CI. If JVM compilation clears, fix the generated Android copy-closure omission for `KingXrayConfigPreflight`, then address remaining source-guard failures from their logs. Do not start sing-box before Xray completion.
+
+## Session 065 — Repair malformed Java method boundaries in selection owner (2026-12-31)
+
+- Repository: `cafeeteriaa/King-vpn`.
+- Branch: `fix/xray-selection-owner-java-20261231`.
+- Parent HEAD: `59f7789948cb44348fbc264aed43936c4a32e06a` (latest development HEAD at branch creation).
+- Change: restore actual Java line breaks in `KingSelectionOwner.incrementSaturated`; the source had literal backslash-n text between method statements, which is invalid Java. Add a focused source guard and include this branch/source/test in the Xray and Android CI workflow triggers. No feature, endpoint, port, scanner range, or IP Clean/NAT capability is removed or narrowed.
+- Tests: not executed locally; exact-head GitHub Actions are required for Java compilation and runtime validation.
+- CI: existing development-branch runs were left untouched; no run was cancelled. Exact-head runs on this fix branch pending.
+- Open: verify selection-owner Java compilation and runtime contract; continue Xray Package 4 production wiring/recovery only after exact-head evidence. Device/network validation remains `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`.
+
+### First next action
+Run and inspect exact-head Xray Plugin Import Regression, Xray Native Android Build, and King VPN Android CI for this branch; inspect the selection-owner Java compile result first.

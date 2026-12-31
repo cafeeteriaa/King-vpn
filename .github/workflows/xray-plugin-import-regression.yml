@@ -5,6 +5,7 @@ on:
     branches:
       - fix/xray-plugin-import-relocation
       - dev/xray-completion-20261218
+      - fix/xray-selection-owner-java-20261231
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"
@@ -28,6 +29,10 @@ on:
       - "test/test_tun_retry_java.py"
       - "test/test_tun_generation_java.py"
       - "test/test_xray_deadline_contract.py"
+      - "android_src/KingSelectionOwner.java"
+      - "tools/java_test/KingSelectionOwnerCheck.java"
+      - "test/test_selection_owner_contract.py"
+      - ".github/workflows/xray-plugin-import-regression.yml"
       - "test/test_xray_deadline_contract.py"
       - "test/test_session19_contract.py"
       - "android_src/KingXrayCoreAdapter.java"

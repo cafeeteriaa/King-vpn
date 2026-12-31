@@ -5,6 +5,7 @@ on:
     branches:
       - fix/xray-plugin-import-relocation
       - dev/xray-completion-20261218
+      - fix/xray-selection-owner-java-20261231
     paths:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
@@ -23,6 +24,10 @@ on:
       - "android_src/KingVpnService.java"
       - "android_src/KingTunGenerationLedger.java"
       - "android_src/KingTunReleaseRetry.java"
+      - "android_src/KingSelectionOwner.java"
+      - "tools/java_test/KingSelectionOwnerCheck.java"
+      - "test/test_selection_owner_contract.py"
+      - ".github/workflows/xray-native-build.yml"
       - "android_src/KingProcessTelemetry.java"
       - "android_src/KingProcStats.java"
       - "android_src/KingAndroidProcReader.java"
