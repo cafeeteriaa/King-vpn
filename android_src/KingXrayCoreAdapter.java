@@ -87,6 +87,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final java.util.concurrent.atomic.AtomicLong startRequests = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong stopRequests = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong stateQueryRequests = new java.util.concurrent.atomic.AtomicLong();
+    /** Serializes native-call telemetry publication and snapshot capture as one coherent sample. */
+    private final Object nativeMetricsLock = new Object();
     private final java.util.concurrent.atomic.AtomicLong nativeCallCount = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong nativeCallDurationTotalMs = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong diagnosticSnapshotSequence = new java.util.concurrent.atomic.AtomicLong();
@@ -327,20 +329,36 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("stateQueryRequests", stateQueryRequests.get());
         // Read the aggregate inputs once so the published average is derived from the
         // exact same captured values exposed alongside it in this immutable snapshot.
-        long measuredNativeCalls = nativeCallCount.get();
-        long measuredNativeDurationMs = nativeCallDurationTotalMs.get();
+        long measuredNativeCalls;
+        long measuredNativeDurationMs;
+        long measuredNativeDurationMaxMs;
+        long measuredNativeTrueResults;
+        long measuredNativeFalseResults;
+        long measuredNativeExceptions;
+        long measuredLastNativeCallDurationMs;
+        String measuredLastNativeCallOutcome;
+        synchronized (nativeMetricsLock) {
+            measuredNativeCalls = nativeCallCount.get();
+            measuredNativeDurationMs = nativeCallDurationTotalMs.get();
+            measuredNativeDurationMaxMs = nativeCallDurationMaxMs.get();
+            measuredNativeTrueResults = nativeCallTrueResults.get();
+            measuredNativeFalseResults = nativeCallFalseResults.get();
+            measuredNativeExceptions = nativeCallExceptions.get();
+            measuredLastNativeCallDurationMs = lastNativeCallDurationMs.get();
+            measuredLastNativeCallOutcome = lastNativeCallOutcome.get();
+        }
         out.put("nativeCallCount", measuredNativeCalls);
         out.put("nativeCallDurationTotalMs", measuredNativeDurationMs);
         // Distinguish an aggregate pinned at the saturation ceiling for telemetry consumers.
         out.put("nativeCallDurationTotalAtLimit", measuredNativeDurationMs == Long.MAX_VALUE);
-        out.put("nativeCallDurationMaxMs", nativeCallDurationMaxMs.get());
+        out.put("nativeCallDurationMaxMs", measuredNativeDurationMaxMs);
         out.put("nativeCallDurationAverageMs", measuredNativeCalls == 0L
                 ? 0L : measuredNativeDurationMs / measuredNativeCalls);
-        out.put("nativeCallTrueResults", nativeCallTrueResults.get());
-        out.put("nativeCallFalseResults", nativeCallFalseResults.get());
-        out.put("nativeCallExceptions", nativeCallExceptions.get());
-        out.put("lastNativeCallOutcome", lastNativeCallOutcome.get());
-        out.put("lastNativeCallDurationMs", lastNativeCallDurationMs.get());
+        out.put("nativeCallTrueResults", measuredNativeTrueResults);
+        out.put("nativeCallFalseResults", measuredNativeFalseResults);
+        out.put("nativeCallExceptions", measuredNativeExceptions);
+        out.put("lastNativeCallOutcome", measuredLastNativeCallOutcome);
+        out.put("lastNativeCallDurationMs", measuredLastNativeCallDurationMs);
         out.put("diagnostic", diagnostic());
         return java.util.Collections.unmodifiableMap(out);
     }
@@ -396,12 +414,16 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 final long startedAtNanos = System.nanoTime();
                 try {
                     final boolean result = call.call();
-                    incrementSaturated(result ? nativeCallTrueResults : nativeCallFalseResults);
-                    lastNativeCallOutcome.set(result ? "TRUE" : "FALSE");
+                    synchronized (nativeMetricsLock) {
+                        incrementSaturated(result ? nativeCallTrueResults : nativeCallFalseResults);
+                        lastNativeCallOutcome.set(result ? "TRUE" : "FALSE");
+                    }
                     return result;
                 } catch (Exception failure) {
-                    incrementSaturated(nativeCallExceptions);
-                    lastNativeCallOutcome.set("EXCEPTION");
+                    synchronized (nativeMetricsLock) {
+                        incrementSaturated(nativeCallExceptions);
+                        lastNativeCallOutcome.set("EXCEPTION");
+                    }
                     throw failure;
                 } catch (Error failure) {
                     incrementSaturated(nativeCallExceptions);
@@ -410,11 +432,13 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 } finally {
                     final long elapsedNanos = Math.max(0L, System.nanoTime() - startedAtNanos);
                     final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(elapsedNanos);
-                    lastNativeCallDurationMs.set(elapsedMs);
-                    incrementSaturated(nativeCallCount);
-                    nativeCallDurationTotalMs.updateAndGet(value ->
-                            saturatedNonNegativeAdd(value, elapsedMs));
-                    nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max);
+                    synchronized (nativeMetricsLock) {
+                        lastNativeCallDurationMs.set(elapsedMs);
+                        incrementSaturated(nativeCallCount);
+                        nativeCallDurationTotalMs.updateAndGet(value ->
+                                saturatedNonNegativeAdd(value, elapsedMs));
+                        nativeCallDurationMaxMs.accumulateAndGet(elapsedMs, Math::max);
+                    }
                     if (pendingReleased.compareAndSet(false, true)) releasePendingSlot(pendingNative);
                 }
             }

@@ -525,6 +525,16 @@ public final class KingXrayCoreAdapterCheck {
                         durationSnapshot.get("nativeCallDurationTotalAtLimit")),
                 "runtime snapshot explicitly signals when the duration aggregate is at its saturation limit");
         long durationAverage = ((Number) durationSnapshot.get("nativeCallDurationAverageMs")).longValue();
+        long durationMax = ((Number) durationSnapshot.get("nativeCallDurationMaxMs")).longValue();
+        long trueResults = ((Number) durationSnapshot.get("nativeCallTrueResults")).longValue();
+        long falseResults = ((Number) durationSnapshot.get("nativeCallFalseResults")).longValue();
+        long nativeExceptions = ((Number) durationSnapshot.get("nativeCallExceptions")).longValue();
+        check(trueResults <= durationCalls && falseResults <= durationCalls
+                        && nativeExceptions <= durationCalls
+                        && trueResults + falseResults + nativeExceptions == durationCalls,
+                "runtime snapshot publishes native outcome counters from one coherent metrics revision");
+        check(durationMax <= durationTotal,
+                "runtime snapshot maximum native duration does not exceed its captured total");
         check(durationAverage == (durationCalls == 0L ? 0L : durationTotal / durationCalls),
                 "runtime snapshot average is derived from its exposed aggregate values");
 

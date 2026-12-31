@@ -19,6 +19,7 @@ on:
       - feat/xray-native-activity-contract-20261231
       - feat/xray-native-operation-telemetry-20261231
       - feat/xray-duration-saturation-signal-20261231
+      - feat/xray-native-duration-snapshot-coherence-20261231
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"

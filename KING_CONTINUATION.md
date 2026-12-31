@@ -624,3 +624,11 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Add the diagnostic-only `nativeCallDurationTotalAtLimit` snapshot field, derived from the already captured total duration value.
 - Add a JVM assertion that the saturation signal exactly matches whether the published aggregate equals `Long.MAX_VALUE`.
 - No counter, lifecycle, native-call, scheduling, retry, or TUN ownership behavior is changed.
+
+
+## Session 086 — Publish coherent Xray native-call telemetry snapshots
+
+- Serialize native-call outcome, duration and aggregate counter updates under one dedicated telemetry lock.
+- Capture all native-call telemetry fields under that same lock before constructing the immutable runtime snapshot.
+- Extend JVM contract checks for outcome-counter conservation and max-versus-total consistency.
+- The lock is confined to telemetry bookkeeping; native calls, worker waits, operation admission, retry policy and TUN ownership remain outside it.
