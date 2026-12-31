@@ -320,6 +320,28 @@ public final class KingSelectionGateCheck {
             immutableOwnerSnapshot = true;
         }
         check(immutableOwnerSnapshot, "selection owner evidence snapshots are immutable");
+        int beforeInvalidBatch = owner.evidence().runCount();
+        boolean rejectedPartialBatch = false;
+        try {
+            owner.recordMeasurements(java.util.Arrays.asList(
+                    new KingTransportMeasurement(uri("batch-a"), "xray", "batch-run", NOW + 31,
+                            KingTransportMeasurement.Failure.NONE, 12.0, 0L, 0L, 1, 0,
+                            true, true, true, true, Boolean.TRUE, Boolean.TRUE),
+                    null));
+        } catch (IllegalArgumentException expected) {
+            rejectedPartialBatch = true;
+        }
+        check(rejectedPartialBatch && owner.evidence().runCount() == beforeInvalidBatch,
+                "invalid evidence batch is rejected before any mutation");
+        owner.recordMeasurements(java.util.Arrays.asList(
+                new KingTransportMeasurement(uri("batch-a"), "xray", "batch-run", NOW + 32,
+                        KingTransportMeasurement.Failure.NONE, 12.0, 0L, 0L, 1, 0,
+                        true, true, true, true, Boolean.TRUE, Boolean.TRUE),
+                new KingTransportMeasurement(uri("batch-b"), "xray", "batch-run", NOW + 32,
+                        KingTransportMeasurement.Failure.NONE, 13.0, 0L, 0L, 1, 0,
+                        true, true, true, true, Boolean.TRUE, Boolean.TRUE)));
+        check(owner.evidence().runCount() == beforeInvalidBatch + 2,
+                "selection owner records a complete evidence batch");
 
         System.out.println("OK KingSelectionGateCheck " + checks + " checks");
     }
