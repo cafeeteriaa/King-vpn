@@ -185,8 +185,9 @@ public final class KingSelectionGateCheck {
         check(immutableGateStats, "gate diagnostics snapshot is immutable");
 
         // 12. Run-bound selection cannot reuse a passing measurement from an earlier execution.
+        KingSelectionGate boundGate = new KingSelectionGate(p, ev, true);
         KingSelectionGate.Decision oldRunOnly =
-                on.chooseRunBound("xray", 408, NOW + 20, null, legacyOrder, null, "current-run");
+                boundGate.chooseRunBound("xray", 408, NOW + 20, null, legacyOrder, null, "current-run");
         check(oldRunOnly.source == KingSelectionGate.Source.LEGACY_FALLBACK
                         && "NO_ELIGIBLE".equals(oldRunOnly.reason)
                         && oldRunOnly.order == legacyOrder,
@@ -202,7 +203,7 @@ public final class KingSelectionGateCheck {
                     true, true, true, true, Boolean.TRUE, Boolean.TRUE));
         }
         KingSelectionGate.Decision currentRun =
-                on.chooseRunBound("xray", 409, NOW + 20, null, legacyOrder, null, "current-run");
+                boundGate.chooseRunBound("xray", 409, NOW + 20, null, legacyOrder, null, "current-run");
         check(currentRun.source == KingSelectionGate.Source.PIPELINE,
                 "current-run evidence enables the run-bound pipeline");
         check(contains(currentRun.order, uri("v1")) && contains(currentRun.order, uri("v2")),
@@ -210,7 +211,7 @@ public final class KingSelectionGateCheck {
 
         boolean rejectedRunId = false;
         try {
-            on.chooseRunBound("xray", 410, NOW + 20, null, legacyOrder, null, "");
+            boundGate.chooseRunBound("xray", 410, NOW + 20, null, legacyOrder, null, "");
         } catch (IllegalArgumentException expected) {
             rejectedRunId = true;
         }
