@@ -65,7 +65,7 @@ public final class KingResourceVerifier {
      */
     public Outcome verify(String resourceId, String core, String runId, long nowMs, Cancellation cancel,
                           KingStageBudget budget) {
-        if (runId == null || runId.isEmpty()) throw new IllegalArgumentException("runId is required");
+        if (!isValidRunId(runId)) throw new IllegalArgumentException("runId must be non-empty and contain no whitespace or control characters");
         return verifyInternal(resourceId, core, runId, nowMs, cancel, budget);
     }
 
@@ -174,6 +174,15 @@ public final class KingResourceVerifier {
             return out(Status.STATE_REFUSED, resourceId, planned.size(), verified, reasons);
         }
         return out(Status.PENDING_EVIDENCE, resourceId, planned.size(), verified, reasons);
+    }
+
+    private static boolean isValidRunId(String runId) {
+        if (runId == null || runId.isEmpty()) return false;
+        for (int i = 0; i < runId.length(); i++) {
+            char ch = runId.charAt(i);
+            if (Character.isWhitespace(ch) || Character.isISOControl(ch)) return false;
+        }
+        return true;
     }
 
     private static boolean isCancelled(Cancellation cancel) {
