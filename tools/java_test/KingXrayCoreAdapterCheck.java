@@ -108,7 +108,7 @@ public final class KingXrayCoreAdapterCheck {
         check(fresh.lifecycleState().equals("RUNNING"), "successful start is RUNNING");
         check(fresh.nativeEvidenceSnapshot().state == KingXrayEvidenceLedger.State.RUNNING,
                 "adapter records native RUNNING evidence");
-        check(fresh.nativeEvidenceSnapshot().belongsTo(fresh.nativeEvidenceSnapshot().generation),
+        check(fresh.nativeEvidenceSnapshot().belongsTo(fresh.nativeEvidenceGeneration()),
                 "adapter evidence is associated with its active generation");
         check(!fresh.start(session, 17), "start while RUNNING refused");
         check(fresh.lifecycleState().equals("RUNNING"), "refused start leaves RUNNING intact");

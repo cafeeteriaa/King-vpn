@@ -191,6 +191,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
 
     /** Immutable latest native observation; UNKNOWN is not proof of a stopped runtime. */
     KingXrayEvidenceLedger.Snapshot nativeEvidenceSnapshot() { return nativeEvidence.snapshot(); }
+    long nativeEvidenceGeneration() { return nativeEvidenceGeneration; }
 
     /** Fresh, generation-matched STOPPED evidence only; this adapter does not own the TUN. */
     boolean hasFreshStoppedEvidence(long maxAgeNanos) {
@@ -262,6 +263,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
      */
     @Override
     public boolean isRunning() {
+        final long evidenceEpoch = nativeEvidenceGeneration;
         if (mutatingPending()) {
             lastDiagnostic = "Xray state unknown: native start or stop in flight";
             throw new IllegalStateException(lastDiagnostic);
@@ -278,22 +280,28 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         }
         try {
             boolean running = await(query, queryDeadlineMs);
-            nativeEvidence.record(nativeEvidenceGeneration,
+            nativeEvidence.record(evidenceEpoch,
                     running ? KingXrayEvidenceLedger.State.RUNNING : KingXrayEvidenceLedger.State.STOPPED,
                     System.nanoTime(), "native running-state query");
             return running;
         } catch (TimeoutException timeout) {
-            nativeEvidence.record(nativeEvidenceGeneration, KingXrayEvidenceLedger.State.UNKNOWN,
+            nativeEvidence.record(evidenceEpoch, KingXrayEvidenceLedger.State.UNKNOWN,
                     System.nanoTime(), "native running-state query deadline exceeded");
             lastDiagnostic = "Xray running-state query deadline exceeded: state unknown";
             throw new IllegalStateException(lastDiagnostic, timeout);
         } catch (RuntimeException failure) {
+            nativeEvidence.record(evidenceEpoch, KingXrayEvidenceLedger.State.UNKNOWN,
+                    System.nanoTime(), "native running-state query failed");
             lastDiagnostic = describe("Xray running-state query failed", failure);
             throw failure;
         } catch (Error failure) {
+            nativeEvidence.record(evidenceEpoch, KingXrayEvidenceLedger.State.UNKNOWN,
+                    System.nanoTime(), "native running-state query failed");
             lastDiagnostic = describe("Xray running-state query failed", failure);
             throw failure;
         } catch (Exception failure) {
+            nativeEvidence.record(evidenceEpoch, KingXrayEvidenceLedger.State.UNKNOWN,
+                    System.nanoTime(), "native running-state query failed");
             lastDiagnostic = describe("Xray running-state query failed", failure);
             throw new IllegalStateException(lastDiagnostic, failure);
         }
