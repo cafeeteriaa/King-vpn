@@ -356,6 +356,8 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray TLS preflight accepts a 32-byte hexadecimal certificate pin");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"edge.example\",\"pinnedPeerCertSha256\":[\"not-a-certificate-pin\"]}}}]}").isEmpty(),
                 "Xray TLS preflight rejects malformed certificate pins");
+        check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"pinnedPeerCertSha256\":[\"0000000000000000000000000000000000000000000000000000000000000000\",\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"]}}}}]}").isEmpty(),
+                "Xray TLS preflight rejects duplicate certificate pins across hexadecimal and Base64 encodings");
 
 
         check("".equals(KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"edge.example\",\"port\":443,\"users\":[{\"id\":\"00000000-0000-0000-0000-000000000001\",\"encryption\":\"none\"}]}]}}]}")),
