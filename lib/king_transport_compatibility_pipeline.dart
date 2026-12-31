@@ -130,6 +130,46 @@ class KingTransportCompatibilityPipeline {
     }
   }
 
+  /// Checks common Xray routing fields while retaining forward-compatible
+  /// extension keys and rule payloads unknown to this bridge.
+  static bool _validRouting(Map routing) {
+    final strategy = routing['domainStrategy'];
+    if (strategy != null &&
+        !const {'AsIs', 'IPIfNonMatch', 'IPOnDemand'}.contains(strategy)) {
+      return false;
+    }
+    final matcher = routing['domainMatcher'];
+    if (matcher != null && !const {'linear', 'hybrid'}.contains(matcher)) {
+      return false;
+    }
+    final rules = routing['rules'];
+    if (rules != null) {
+      if (rules is! List) return false;
+      for (final rule in rules) {
+        if (rule is! Map) return false;
+        for (final key in const ['type', 'outboundTag', 'balancerTag']) {
+          final value = rule[key];
+          if (value != null && (value is! String || value.isEmpty ||
+              value.length > 256 ||
+              value.runes.any((r) => r < 32 || r == 127))) return false;
+        }
+        for (final key in const [
+          'domain', 'ip', 'port', 'network', 'protocol', 'inboundTag',
+          'attrs', 'source', 'user',
+        ]) {
+          final value = rule[key];
+          if (value != null && value is! List && value is! String) return false;
+          if (value is List && value.any((item) =>
+              item is! String || item.isEmpty || item.length > 2048 ||
+              item.runes.any((r) => r < 32 || r == 127))) return false;
+          if (value is String && (value.length > 8192 ||
+              value.runes.any((r) => r < 32 || r == 127))) return false;
+        }
+      }
+    }
+    return true;
+  }
+
   /// Validates Xray socket options without discarding unknown extension keys.
   /// These options tune the existing outbound dialer; they do not claim that a
   /// route is reachable or that a network filter has been bypassed.
@@ -497,7 +537,7 @@ class KingTransportCompatibilityPipeline {
 
     final routing = safeProfile['routing'];
     if (routing != null) {
-      if (routing is! Map || routing['rules'] != null && routing['rules'] is! List) {
+      if (routing is! Map || !_validRouting(routing)) {
         return fail('routing', invalid, 'Routing must be an object with an optional rules list');
       }
       candidate['routing'] = _deepMerge(
