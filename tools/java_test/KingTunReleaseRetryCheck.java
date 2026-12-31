@@ -32,6 +32,9 @@ public final class KingTunReleaseRetryCheck {
         check(((Long) initialSnapshot.get("nextAtMs")) == 100L
                         && ((Long) initialSnapshot.get("remainingWindowMs")) == window,
                 "retry snapshot exposes next due time and remaining window");
+        check(Boolean.TRUE.equals(initialSnapshot.get("nextAttemptDue"))
+                        && Boolean.FALSE.equals(initialSnapshot.get("windowExpired")),
+                "retry snapshot distinguishes an immediately due attempt from an expired window");
         check("RETRY_AFTER".equals(initialSnapshot.get("lastAction")),
                 "retry snapshot records the action that opened the cycle");
         r.abandon("reset test setup");
