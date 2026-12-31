@@ -548,3 +548,12 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Correct Java string escaping in the IPv4 WireGuard endpoint/CIDR regression cases so the JVM harness compiles.
 - Supply the required WireGuard interface secret key in the policy acceptance fixture, keeping the assertion focused on peer public-key and endpoint acceptance.
 - Preserve all protocol and runtime paths; no feature is disabled or removed.
+
+
+## Session 076 — Add average native-call duration telemetry (2026-12-31)
+
+- Branch: `fix/xray-jvm-preflight-fixtures-20261231`; parent HEAD: `85e7c9dfe95d953e69543387bb322b8a694e6097`.
+- Extend the Xray runtime diagnostic snapshot with a derived average native-call duration in milliseconds, using the existing saturating total-duration and call-count counters.
+- Return zero before the first completed native call; no extra mutable counter or runtime scheduling path is introduced.
+- Add a JVM regression assertion for the non-negative average metric and wire this branch into the existing Android, native and plugin regression workflows.
+- This is additive telemetry only; it does not change native call deadlines, protocol admission, TUN ownership or lifecycle decisions.

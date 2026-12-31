@@ -12,6 +12,7 @@ on:
       - fix/xray-worker-launch-accounting-20261231
       - fix/xray-json-unicode-edgecases-20261231
       - fix/xray-wireguard-peer-validation-20261231
+      - fix/xray-jvm-preflight-fixtures-20261231
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"
