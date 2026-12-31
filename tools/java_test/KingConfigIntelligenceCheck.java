@@ -140,6 +140,24 @@ public final class KingConfigIntelligenceCheck {
             rejected = true;
         }
         check(rejected, "raw control character rejected");
+        check("\uD83D\uDE00".equals(KingJsonParser.parse("\"\\uD83D\\uDE00\"")),
+                "JSON parser accepts a valid escaped surrogate pair");
+        check("\uD83D\uDE00".equals(KingJsonParser.parse("\"" + "\uD83D\uDE00" + "\"")),
+                "JSON parser preserves a valid raw supplementary Unicode character");
+        for (String invalidUnicode : Arrays.asList(
+                "\"\\uD83D\"", "\"\\uDE00\"",
+                "\"\\uD83D\\u0041\"", "\"\\uD83D\\uD800\"")) {
+            boolean invalidRejected = false;
+            try { KingJsonParser.parse(invalidUnicode); }
+            catch (IllegalArgumentException expected) { invalidRejected = true; }
+            check(invalidRejected, "JSON parser rejects unpaired or malformed escaped surrogates");
+        }
+        String rawUnpaired = "\"" + String.valueOf((char) 0xD800) + "\"";
+        boolean rawUnpairedRejected = false;
+        try { KingJsonParser.parse(rawUnpaired); }
+        catch (IllegalArgumentException expected) { rawUnpairedRejected = true; }
+        check(rawUnpairedRejected, "JSON parser rejects unpaired raw UTF-16 surrogates");
+
 
         // Compatibility table: every entry is a canonical core identity.
         for (KingConfigModel.Protocol p : KingConfigModel.Protocol.values()) {

@@ -154,6 +154,16 @@ public final class KingJsonParser {
             if (c == '"') break;
             if (c < 0x20) throw new IllegalArgumentException("control character in string");
             if (c != '\\') {
+                if (Character.isHighSurrogate(c)) {
+                    if (pos >= s.length() || !Character.isLowSurrogate(s.charAt(pos))) {
+                        throw new IllegalArgumentException("unpaired high surrogate in json string");
+                    }
+                    sb.append(c).append(s.charAt(pos++));
+                    continue;
+                }
+                if (Character.isLowSurrogate(c)) {
+                    throw new IllegalArgumentException("unpaired low surrogate in json string");
+                }
                 sb.append(c);
                 continue;
             }
@@ -169,14 +179,23 @@ public final class KingJsonParser {
                 case 'r': sb.append('\r'); break;
                 case 't': sb.append('\t'); break;
                 case 'u':
-                    if (pos + 4 > s.length()) throw new IllegalArgumentException("bad unicode escape");
-                    int code = 0;
-                    for (int i = 0; i < 4; i++) {
-                        int d = asciiHexValue(s.charAt(pos++));
-                        if (d < 0) throw new IllegalArgumentException("bad unicode escape");
-                        code = code * 16 + d;
+                    char decoded = readUnicodeCodeUnit();
+                    if (Character.isHighSurrogate(decoded)) {
+                        if (pos + 2 > s.length() || s.charAt(pos) != '\\'
+                                || s.charAt(pos + 1) != 'u') {
+                            throw new IllegalArgumentException("high surrogate must be followed by a low surrogate escape");
+                        }
+                        pos += 2;
+                        char low = readUnicodeCodeUnit();
+                        if (!Character.isLowSurrogate(low)) {
+                            throw new IllegalArgumentException("high surrogate must be followed by a low surrogate");
+                        }
+                        sb.append(decoded).append(low);
+                    } else if (Character.isLowSurrogate(decoded)) {
+                        throw new IllegalArgumentException("unpaired low surrogate in json escape");
+                    } else {
+                        sb.append(decoded);
                     }
-                    sb.append((char) code);
                     break;
                 default:
                     throw new IllegalArgumentException("unknown escape");
@@ -213,6 +232,18 @@ public final class KingJsonParser {
         if (!s.startsWith(word, pos)) throw new IllegalArgumentException("bad literal");
         pos += word.length();
         return value;
+    }
+
+    /** Reads exactly one four-hex-digit UTF-16 code unit after a unicode escape. */
+    private char readUnicodeCodeUnit() {
+        if (pos + 4 > s.length()) throw new IllegalArgumentException("bad unicode escape");
+        int code = 0;
+        for (int i = 0; i < 4; i++) {
+            int digit = asciiHexValue(s.charAt(pos++));
+            if (digit < 0) throw new IllegalArgumentException("bad unicode escape");
+            code = code * 16 + digit;
+        }
+        return (char) code;
     }
 
     private static int asciiHexValue(char c) {

@@ -506,3 +506,11 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Add an adapter-local saturating monotonic sequence to each runtime diagnostic snapshot. This lets telemetry consumers distinguish successive snapshots even when the injected monotonic clock has coarse resolution.
 - Add JVM regression assertions for positive initial sequence and monotonic progression across snapshots.
 - Existing runtime state, native admission, deadlines, lifecycle ownership, protocol and routing behavior remain unchanged.
+
+
+## Session 072 — Enforce JSON Unicode surrogate correctness (2026-12-31)
+
+- Branch: `fix/xray-worker-launch-accounting-20261231`; parent HEAD: `1935a393397bf09b17dec042e1884522d427668a`.
+- Harden `KingJsonParser` string decoding: accept valid supplementary Unicode characters and escaped surrogate pairs, reject isolated high/low surrogates and malformed escaped pairs.
+- Add JVM regression coverage for valid escaped/raw supplementary characters and malformed escaped/raw surrogate sequences.
+- Keep JSON depth, duplicate-key, numeric lexeme, config parsing and protocol behavior intact; no existing capability is removed.
