@@ -135,6 +135,30 @@ public final class KingEvidenceEvaluator {
         return out;
     }
 
+    /**
+     * Builds selection evidence using only measurements from the requested live run.
+     * Previous-run samples remain stored for diagnostics and history, but cannot authorize
+     * a candidate in a different run.
+     */
+    public static Map<String, KingCapabilityRanking.Entry> toSelectionEvidenceBound(
+            KingEvidenceRepository repo, long nowMs, List<KingFailoverPlanner.Candidate> candidates,
+            String runId) {
+        if (repo == null || candidates == null || runId == null || runId.isEmpty()) {
+            throw new IllegalArgumentException("repository, candidates and runId are required");
+        }
+        Map<String, KingCapabilityRanking.Entry> out = new HashMap<>();
+        for (KingFailoverPlanner.Candidate candidate : candidates) {
+            List<KingTransportMeasurement> window =
+                    repo.window(candidate.config, candidate.coreId, nowMs);
+            Result result = evaluateBound(candidate.config, candidate.coreId, runId, window);
+            if (!window.isEmpty()) {
+                out.put(KingFailoverSelection.keyOf(candidate),
+                        new KingCapabilityRanking.Entry(result.sample, result.state));
+            }
+        }
+        return out;
+    }
+
     private static KingServerRanker.Sample unmeasured(String id) {
         return new KingServerRanker.Sample(id, null, null, null, null, null, null, false, false, false, false);
     }
