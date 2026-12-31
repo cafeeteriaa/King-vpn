@@ -207,6 +207,21 @@ class KingTransportCompatibilityPipeline {
     return true;
   }
 
+  /// Validates Xray outbound mux controls while preserving unknown fields.
+  static bool _validMux(Map mux) {
+    final enabled = mux['enabled'];
+    if (enabled != null && enabled is! bool) return false;
+    for (final key in const ['concurrency', 'xudpConcurrency']) {
+      final value = mux[key];
+      if (value != null &&
+          (value is! int || value < -1 || value > 1024)) return false;
+    }
+    final udp443 = mux['xudpProxyUDP443'];
+    if (udp443 != null &&
+        !const {'reject', 'allow', 'skip'}.contains(udp443)) return false;
+    return true;
+  }
+
   /// Validates Xray socket options without discarding unknown extension keys.
   /// These options tune the existing outbound dialer; they do not claim that a
   /// route is reachable or that a network filter has been bypassed.
@@ -434,7 +449,7 @@ class KingTransportCompatibilityPipeline {
 
     // This compatibility bridge has an explicit, narrow contract. Never
     // return APPLIED while silently ignoring a requested top-level capability.
-    const supportedProfileKeys = {'transport', 'tls', 'reality', 'sockopt', 'dns', 'routing'};
+    const supportedProfileKeys = {'transport', 'tls', 'reality', 'sockopt', 'mux', 'dns', 'routing'};
     final unsupportedKeys = profile.keys
         .where((key) => key is! String || !supportedProfileKeys.contains(key))
         .map((key) => key.toString())
@@ -558,6 +573,21 @@ class KingTransportCompatibilityPipeline {
       stream['sockopt'] = mergedSockopt;
     }
     stages['transport'] = applied;
+
+    final muxPatch = safeProfile['mux'];
+    if (muxPatch != null) {
+      if (muxPatch is! Map || !_validMux(muxPatch)) {
+        return fail('transport', invalid, 'Mux settings failed strict type or range validation');
+      }
+      final currentMux = selected['mux'] is Map
+          ? selected['mux'] as Map
+          : <String, dynamic>{};
+      final mergedMux = _deepMerge(currentMux, muxPatch);
+      if (!_validMux(mergedMux)) {
+        return fail('transport', invalid, 'Merged mux settings are invalid');
+      }
+      selected['mux'] = mergedMux;
+    }
 
     final dns = safeProfile['dns'];
     if (dns != null) {
