@@ -397,6 +397,20 @@ public final class KingResourceRegistry {
     }
 
     /**
+     * Restores a prior selectable state after a run-bound verification exits without a verdict.
+     * Evidence timestamps and retry metadata are untouched; only the temporary invalidation is rolled back.
+     */
+    public synchronized boolean cancelRunVerification(String id, KingCapabilityState.State previousState) {
+        if (previousState != KingCapabilityState.State.VERIFIED
+                && previousState != KingCapabilityState.State.RECOVERED) return false;
+        Entry e = byId.get(id);
+        if (e == null || !e.cap.restoreSelectableState(previousState)) return false;
+        e.event("run-verification-cancelled");
+        bumpRevision();
+        return true;
+    }
+
+    /**
      * Records VERIFIED. Evidence is checked first: incomplete evidence changes nothing. Complete evidence on a
      * DISCOVERED resource starts verification first, so no path skips the evidence gate.
      */
