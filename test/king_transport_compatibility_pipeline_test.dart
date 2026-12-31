@@ -482,6 +482,51 @@ void main() {
     }
   });
 
+  test('validates common Xray routing rules and preserves extension fields', () {
+    final result = KingTransportCompatibilityPipeline.run(source(), {
+      'routing': {
+        'domainStrategy': 'IPIfNonMatch',
+        'domainMatcher': 'hybrid',
+        'rules': [
+          {
+            'type': 'field',
+            'domain': ['domain:example.com', 'geosite:category-ads-all'],
+            'ip': ['geoip:private'],
+            'network': ['tcp', 'udp'],
+            'port': '443,1000-2000',
+            'outboundTag': 'proxy',
+            'futureRuleExtension': {'keep': true},
+          },
+        ],
+      },
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'APPLIED');
+    final routing = (result['config'] as Map)['routing'] as Map;
+    expect(routing['domainMatcher'], 'hybrid');
+    expect(routing['rules'][0]['futureRuleExtension'], {'keep': true});
+    expect(result['runtimeVerified'], false);
+  });
+
+  test('rejects malformed Xray routing fields without partial DNS changes', () {
+    final original = source();
+    for (final patch in [
+      {'domainStrategy': 'unsafe-mode'},
+      {'domainMatcher': 'unknown'},
+      {'rules': 'not-a-list'},
+      {'rules': [42]},
+      {'rules': [{'outboundTag': 'bad\\nTag'}]},
+      {'rules': [{'domain': [1, 2, 3]}]},
+    ]) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'routing': patch,
+        'dns': {'servers': ['9.9.9.9']},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: patch.toString());
+      expect(result['config'], original, reason: patch.toString());
+      expect(result['baselineSha256'], result['resultSha256']);
+    }
+  });
+
   test('composes validated Xray socket options and preserves extensions', () {
     final result = KingTransportCompatibilityPipeline.run(source(), {
       'sockopt': {
