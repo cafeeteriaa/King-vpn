@@ -130,6 +130,20 @@ class KingTransportCompatibilityPipeline {
     }
   }
 
+  static bool _validReality(Map reality) {
+    final serverName = reality['serverName'];
+    if (serverName != null && (serverName is! String || !_validTlsHost(serverName))) return false;
+    final fingerprint = reality['fingerprint'];
+    if (fingerprint != null && (fingerprint is! String || fingerprint.isEmpty || fingerprint.length > 64 || !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(fingerprint))) return false;
+    final publicKey = reality['publicKey'];
+    if (publicKey != null && (publicKey is! String || publicKey.isEmpty || publicKey.length > 256 || RegExp(r'\s').hasMatch(publicKey))) return false;
+    final shortId = reality['shortId'];
+    if (shortId != null && (shortId is! String || shortId.length > 16 || shortId.length.isOdd || !RegExp(r'^[A-Fa-f0-9]*$').hasMatch(shortId))) return false;
+    final spiderX = reality['spiderX'];
+    if (spiderX != null && (spiderX is! String || !spiderX.startsWith('/') || spiderX.length > 2048 || spiderX.runes.any((r) => r < 32 || r == 127))) return false;
+    return true;
+  }
+
   static bool _validTls(Map tls) {
     final serverName = tls['serverName'];
     if (serverName != null &&
@@ -305,7 +319,7 @@ class KingTransportCompatibilityPipeline {
 
     // This compatibility bridge has an explicit, narrow contract. Never
     // return APPLIED while silently ignoring a requested top-level capability.
-    const supportedProfileKeys = {'transport', 'tls', 'dns', 'routing'};
+    const supportedProfileKeys = {'transport', 'tls', 'reality', 'dns', 'routing'};
     final unsupportedKeys = profile.keys
         .where((key) => key is! String || !supportedProfileKeys.contains(key))
         .map((key) => key.toString())
@@ -398,6 +412,19 @@ class KingTransportCompatibilityPipeline {
         return fail('tls_trust', invalid, 'Merged TLS settings are invalid');
       }
       stream['tlsSettings'] = mergedTls;
+    }
+    final realityPatch = safeProfile['reality'];
+    if (realityPatch != null) {
+      if (realityPatch is! Map || !_validReality(realityPatch)) {
+        return fail('tls_trust', invalid, 'Reality settings failed strict validation');
+      }
+      if (stream['security']?.toString() != 'reality') {
+        return fail('tls_trust', unsupported, 'Reality options require an outbound whose stream security is already reality');
+      }
+      final currentReality = stream['realitySettings'] is Map ? stream['realitySettings'] as Map : <String, dynamic>{};
+      final mergedReality = _deepMerge(currentReality, realityPatch);
+      if (!_validReality(mergedReality)) return fail('tls_trust', invalid, 'Merged Reality settings are invalid');
+      stream['realitySettings'] = mergedReality;
     }
     stages['tls_trust'] = applied;
 
