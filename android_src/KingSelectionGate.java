@@ -82,6 +82,25 @@ public final class KingSelectionGate {
     /** Same as choose, with an optional stage budget charged by the pipeline scan. Null means no budget. */
     public Decision choose(String core, int batchSize, long nowMs, KingSelectionPipeline.Cancellation cancel,
                            List<KingFailoverPlanner.Candidate> legacyOrder, KingStageBudget budget) {
+        return chooseInternal(core, batchSize, nowMs, cancel, legacyOrder, budget, null);
+    }
+
+    /**
+     * Run-bound variant: only measurements recorded with {@code runId} may authorize
+     * candidates. The ordinary choose overload retains its existing compatibility behavior.
+     */
+    public Decision chooseRunBound(String core, int batchSize, long nowMs,
+                                   KingSelectionPipeline.Cancellation cancel,
+                                   List<KingFailoverPlanner.Candidate> legacyOrder,
+                                   KingStageBudget budget, String runId) {
+        if (runId == null || runId.isEmpty()) throw new IllegalArgumentException("runId is required");
+        return chooseInternal(core, batchSize, nowMs, cancel, legacyOrder, budget, runId);
+    }
+
+    private Decision chooseInternal(String core, int batchSize, long nowMs,
+                                    KingSelectionPipeline.Cancellation cancel,
+                                    List<KingFailoverPlanner.Candidate> legacyOrder,
+                                    KingStageBudget budget, String runId) {
         if (legacyOrder == null) throw new IllegalArgumentException("legacy order is required");
         if (!enabled) {
             return record(new Decision(Source.LEGACY_FLAG_OFF, "flag off", legacyOrder, 0));
@@ -109,8 +128,9 @@ public final class KingSelectionGate {
         }
         if (isCancelled(cancel)) return fallback("CANCELLED", legacyOrder);
         try {
-            Map<String, KingCapabilityRanking.Entry> ev =
-                    KingEvidenceEvaluator.toSelectionEvidence(evidence, nowMs, r.ordered);
+            Map<String, KingCapabilityRanking.Entry> ev = runId == null
+                    ? KingEvidenceEvaluator.toSelectionEvidence(evidence, nowMs, r.ordered)
+                    : KingEvidenceEvaluator.toSelectionEvidenceBound(evidence, nowMs, r.ordered, runId);
             if (isCancelled(cancel)) return fallback("CANCELLED", legacyOrder);
             List<KingFailoverPlanner.Candidate> eligible = new ArrayList<>(r.ordered.size());
             int removed = 0;
