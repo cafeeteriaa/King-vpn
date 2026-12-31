@@ -128,6 +128,11 @@ public final class KingRecoveryQueueCheck {
         check("RECOVERED".equals(r.view(a).state), "registry records RECOVERED");
         check(q.get(a) == null, "completed item leaves the queue");
         check(q.evidence().get(q.evidence().size() - 1).testId.equals("tid"), "recovery evidence keeps the test id");
+        check(q.evidenceFor(a).size() == 1
+                        && q.evidenceFor(a).get(0).testId.equals("tid"),
+                "resource-scoped recovery history returns only matching immutable records");
+        check(q.evidenceFor("invalid-id").isEmpty() && q.evidenceFor(null).isEmpty(),
+                "invalid resource identifiers return an empty recovery history");
         check(r.expire(FULL.observedAtMs + KingEvidencePolicy.TTL_MS) == 1
                         && "DEGRADED".equals(r.view(a).state),
                 "recovery preserves the original evidence timestamp instead of refreshing stale measurements");

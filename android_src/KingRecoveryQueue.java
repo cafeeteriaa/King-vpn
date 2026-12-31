@@ -684,6 +684,21 @@ public final class KingRecoveryQueue {
         return Collections.unmodifiableList(new ArrayList<>(evidence));
     }
 
+    /**
+     * Returns the bounded recovery history for one resource without exposing the queue's
+     * internal deque. Records are immutable and the returned list is detached.
+     */
+    public synchronized List<Record> evidenceFor(String resourceId) {
+        if (resourceId == null || !ID.matcher(resourceId).matches()) {
+            return Collections.emptyList();
+        }
+        List<Record> out = new ArrayList<>();
+        for (Record record : evidence) {
+            if (resourceId.equals(record.resourceId)) out.add(record);
+        }
+        return Collections.unmodifiableList(out);
+    }
+
     public synchronized int size() {
         return items.size();
     }
