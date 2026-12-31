@@ -88,7 +88,7 @@ public final class KingEvidenceEvaluator {
      */
     public static Result evaluateBound(String configKey, String coreId, String runId,
                                        List<KingTransportMeasurement> window) {
-        if (runId == null || runId.isEmpty()) {
+        if (runId == null || runId.trim().isEmpty()) {
             throw new IllegalArgumentException("runId is required");
         }
         if (configKey == null || configKey.isEmpty() || coreId == null || window == null) {
@@ -143,7 +143,7 @@ public final class KingEvidenceEvaluator {
     public static Map<String, KingCapabilityRanking.Entry> toSelectionEvidenceBound(
             KingEvidenceRepository repo, long nowMs, List<KingFailoverPlanner.Candidate> candidates,
             String runId) {
-        if (repo == null || candidates == null || runId == null || runId.isEmpty()) {
+        if (repo == null || candidates == null || runId == null || runId.trim().isEmpty()) {
             throw new IllegalArgumentException("repository, candidates and runId are required");
         }
         Map<String, KingCapabilityRanking.Entry> out = new HashMap<>();
