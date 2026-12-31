@@ -114,6 +114,19 @@ public final class KingCapabilityState {
         return false;
     }
 
+    /**
+     * Rolls back a run-bound verification invalidation when that run is cancelled or
+     * cannot obtain its evidence budget. This is deliberately limited to the two
+     * previously selectable states and never creates VERIFIED/RECOVERED from another state.
+     */
+    public synchronized boolean restoreSelectableState(State previousState) {
+        if (state != State.DEGRADED
+                || (previousState != State.VERIFIED && previousState != State.RECOVERED)) return false;
+        state = previousState;
+        lastReason = "run-bound verification cancelled; prior selectable state restored";
+        return true;
+    }
+
     public synchronized boolean markDegraded(String reason) {
         return move(State.DEGRADED, reason);
     }
