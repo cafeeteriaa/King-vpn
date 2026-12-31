@@ -259,7 +259,7 @@ public final class KingXrayPolicyCheck {
                         "servers[0].address must be a non-empty string"),
                 "Trojan server without address is rejected");
         check(KingXrayConfigPreflight.validate(
-                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"endpoint\":\"edge.example:443\"}]}}]}").isEmpty(),
+                "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"secretKey\":\"private-key\",\"peers\":[{\"publicKey\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"endpoint\":\"edge.example:443\"}]}}]}").isEmpty(),
                 "WireGuard peer with public key and endpoint is accepted");
         check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"protocol\":\"wireguard\",\"settings\":{\"peers\":[{\"publicKey\":\"key\"}]}}]}").contains(

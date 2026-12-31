@@ -45,6 +45,7 @@ on:
       - "tools/java_test/KingCoreLifecycleCheck.java"
       - "test/test_core_lifecycle_contract.py"
       - "android_src/KingXrayCoreAdapter.java"
+      - "tools/java_test/KingXrayPolicyCheck.java"
       - "tools/java_test/KingXrayCoreAdapterCheck.java"
       - "android_src/KingXrayConfigPreflight.java"
       - "android_src/KingAndroidProcReader.java"

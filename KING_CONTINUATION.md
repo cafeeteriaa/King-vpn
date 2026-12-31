@@ -532,3 +532,11 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Add JVM regression coverage for valid IPv4 WireGuard endpoint/CIDR input and out-of-range IPv4 octets.
 - Preserve IPv6, DNS-hostname, port-boundary, protocol and runtime behavior; no existing execution path is removed.
 - Existing Android, Xray native and plugin regression workflows are wired to this branch. Device and live-network behavior remain unverified.
+
+
+## Session 075 — Repair Xray JVM regression fixtures (2026-12-31)
+
+- Branch: `fix/xray-wireguard-peer-validation-20261231`; parent HEAD: `74401394dcb897b7e1a0de1620cc24dfe598720c`.
+- Correct Java string escaping in the IPv4 WireGuard endpoint/CIDR regression cases so the JVM harness compiles.
+- Supply the required WireGuard interface secret key in the policy acceptance fixture, keeping the assertion focused on peer public-key and endpoint acceptance.
+- Preserve all protocol and runtime paths; no feature is disabled or removed.
