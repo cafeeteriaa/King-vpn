@@ -77,12 +77,13 @@ public final class KingEvidenceRepository {
         if (measurements == null) {
             throw new IllegalArgumentException("measurements are required");
         }
-        for (KingTransportMeasurement measurement : measurements) {
+        List<KingTransportMeasurement> batch = new ArrayList<>(measurements);
+        for (KingTransportMeasurement measurement : batch) {
             if (measurement == null) {
                 throw new IllegalArgumentException("measurement batch contains null");
             }
         }
-        for (KingTransportMeasurement measurement : measurements) {
+        for (KingTransportMeasurement measurement : batch) {
             record(measurement);
         }
     }
