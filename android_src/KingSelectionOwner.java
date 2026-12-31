@@ -77,6 +77,22 @@ public final class KingSelectionOwner {
     }
 
     /**
+     * Records an immutable measurement through the single owner of selection evidence.
+     * Keeping this write here ensures the pipeline cache observes the repository revision.
+     */
+    public void recordMeasurement(KingTransportMeasurement measurement) {
+        if (measurement == null) throw new IllegalArgumentException("measurement is required");
+        evidence.record(measurement);
+    }
+
+    /** Returns a detached, fresh evidence snapshot for one config/core/run tuple. */
+    public List<KingTransportMeasurement> evidenceForRun(
+            String config, String core, String runId, long nowMs) {
+        return java.util.Collections.unmodifiableList(
+                evidence.windowForRun(config, core, runId, nowMs));
+    }
+
+    /**
      * Parses a start payload and registers its entries. The payload is validated completely before the first
      * registry change: a malformed payload, a non-list or an entry without a config is refused
      * and leaves the registry untouched. Entries the registry itself rejects are counted, not silently dropped.
