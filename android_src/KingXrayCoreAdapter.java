@@ -66,6 +66,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final Service service;
     private final V2rayServicesListener listener;
     private final KingCoreLifecycle lifecycle = new KingCoreLifecycle();
+    /** Native observations are generation-scoped and never inferred from deadlines or failures. */
+    private final KingXrayEvidenceLedger nativeEvidence = new KingXrayEvidenceLedger();
+    private volatile long nativeEvidenceGeneration = 0L;
     private final KingStartBackoff backoff = new KingStartBackoff();
     private final ReentrantLock startLock = new ReentrantLock();
     private final ReentrantLock stopLock = new ReentrantLock();
@@ -186,6 +189,15 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     /** Number of native worker threads created by this adapter. */
     int workersStarted() { return workersStarted.get(); }
 
+    /** Immutable latest native observation; UNKNOWN is not proof of a stopped runtime. */
+    KingXrayEvidenceLedger.Snapshot nativeEvidenceSnapshot() { return nativeEvidence.snapshot(); }
+
+    /** Fresh, generation-matched STOPPED evidence only; this adapter does not own the TUN. */
+    boolean hasFreshStoppedEvidence(long maxAgeNanos) {
+        return nativeEvidence.authorizesTunRelease(nativeEvidenceGeneration,
+                System.nanoTime(), maxAgeNanos);
+    }
+
     /** Restart backoff failure count, for diagnostics and tests. */
     int restartFailures() { return backoff.failures(); }
 
@@ -265,8 +277,14 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             query = inFlightQuery;
         }
         try {
-            return await(query, queryDeadlineMs);
+            boolean running = await(query, queryDeadlineMs);
+            nativeEvidence.record(nativeEvidenceGeneration,
+                    running ? KingXrayEvidenceLedger.State.RUNNING : KingXrayEvidenceLedger.State.STOPPED,
+                    System.nanoTime(), "native running-state query");
+            return running;
         } catch (TimeoutException timeout) {
+            nativeEvidence.record(nativeEvidenceGeneration, KingXrayEvidenceLedger.State.UNKNOWN,
+                    System.nanoTime(), "native running-state query deadline exceeded");
             lastDiagnostic = "Xray running-state query deadline exceeded: state unknown";
             throw new IllegalStateException(lastDiagnostic, timeout);
         } catch (RuntimeException failure) {
@@ -364,6 +382,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 return false;
             }
             attempt = lifecycle.currentAttempt();
+            nativeEvidenceGeneration = nativeEvidence.beginGeneration();
         } finally {
             publishLock.unlock();
         }
@@ -413,6 +432,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         try {
             final boolean started = await(task, startDeadlineMs);
             if (started) {
+                nativeEvidence.record(nativeEvidenceGeneration, KingXrayEvidenceLedger.State.RUNNING,
+                        System.nanoTime(), "native startCore returned true");
                 if (lifecycle.startSucceeded(attempt)) {
                     backoff.recordSuccess();
                     lastDiagnostic = "";
@@ -542,6 +563,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 if (failure instanceof Error) throw (Error) failure;
                 throw new IllegalStateException(lastDiagnostic, failure);
             }
+            nativeEvidence.record(nativeEvidenceGeneration,
+                    stillRunning ? KingXrayEvidenceLedger.State.RUNNING : KingXrayEvidenceLedger.State.STOPPED,
+                    System.nanoTime(), "native stopCore followed by running-state query");
             if (stillRunning) {
                 lastDiagnostic = "Xray stop not verified: native core still running";
                 lifecycle.stopTimedOut(lastDiagnostic);
