@@ -69,6 +69,24 @@ public final class KingEvidenceRepository {
         }
     }
 
+    /**
+     * Records a complete batch while holding the repository monitor for the whole operation.
+     * Inputs are validated before the first mutation, so readers never observe a partial batch.
+     */
+    public synchronized void recordAll(List<KingTransportMeasurement> measurements) {
+        if (measurements == null) {
+            throw new IllegalArgumentException("measurements are required");
+        }
+        for (KingTransportMeasurement measurement : measurements) {
+            if (measurement == null) {
+                throw new IllegalArgumentException("measurement batch contains null");
+            }
+        }
+        for (KingTransportMeasurement measurement : measurements) {
+            record(measurement);
+        }
+    }
+
     /** Fresh runs for one pair, oldest first. Stale or future-dated runs are excluded. */
     public synchronized List<KingTransportMeasurement> window(String configKey, String coreId, long nowMs) {
         List<KingTransportMeasurement> out = new ArrayList<>();
