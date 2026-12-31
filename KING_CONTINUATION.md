@@ -596,3 +596,10 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Publish derived `nativeWorkPending` and `nativeOperationsInFlight` fields alongside the exact captured pending count.
 - Extend the initial-state JVM contract to verify zero pending work and zero in-flight operations.
 - Diagnostic-only addition; worker admission, cancellation, deadlines and TUN ownership are unchanged.
+
+
+## Session 082 — Publish a compact Xray native activity label (2026-12-31)
+
+- Derive the immutable snapshot field `nativeActivity` from the already captured in-flight start, stop and query flags.
+- Report only IDLE, START, STOP, QUERY or MULTIPLE; the label is diagnostic and does not participate in operation admission or scheduling.
+- Extend the initial snapshot regression contract to require IDLE when no native operation is in flight.

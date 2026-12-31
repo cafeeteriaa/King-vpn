@@ -279,6 +279,13 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("pendingNativeOps", capturedPendingNativeOps);
         out.put("nativeWorkPending", capturedPendingNativeOps > 0);
         out.put("nativeOperationsInFlight", capturedNativeOperationsInFlight);
+        // A compact, derived label makes native activity readable without inferring it
+        // from counters that may include completed or rejected operations.
+        final String nativeActivity = capturedNativeOperationsInFlight == 0 ? "IDLE"
+                : startInFlight ? "START"
+                : stopInFlight ? "STOP"
+                : queryInFlight ? "QUERY" : "MULTIPLE";
+        out.put("nativeActivity", nativeActivity);
         out.put("nativeStartInFlight", startInFlight);
         out.put("nativeStopInFlight", stopInFlight);
         out.put("nativeQueryInFlight", queryInFlight);

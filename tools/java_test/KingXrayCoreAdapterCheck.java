@@ -549,7 +549,8 @@ public final class KingXrayCoreAdapterCheck {
                         && Boolean.FALSE.equals(initialRuntime.get("listenerBound"))
                         && ((Integer) initialRuntime.get("pendingNativeOps")) == 0
                         && Boolean.FALSE.equals(initialRuntime.get("nativeWorkPending"))
-                        && ((Integer) initialRuntime.get("nativeOperationsInFlight")) == 0,
+                        && ((Integer) initialRuntime.get("nativeOperationsInFlight")) == 0
+                        && "IDLE".equals(initialRuntime.get("nativeActivity")),
                 "runtime snapshot reports truthful initial Xray ownership, lifecycle and native work");
         boolean runtimeSnapshotImmutable = false;
         try { initialRuntime.put("lifecycleState", "RUNNING"); }
