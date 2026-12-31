@@ -39,8 +39,8 @@ class XrayDeadlineContract(unittest.TestCase):
         self.assertIn("await(task, startDeadlineMs)", adapter)
         self.assertIn("await(query, queryDeadlineMs)", adapter)
         self.assertIn("private static long remainingMs(long deadlineNanos)", adapter)
-        self.assertIn("System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(stopDeadlineMs)", adapter)
-        self.assertIn("await(stopping, remaining)", adapter)
+        self.assertIn("deadlineAfterMillis(System.nanoTime(), stopDeadlineMs)", adapter)
+        self.assertIn("awaitUntil(stopping, untilNanos)", adapter)
         self.assertIn("System.nanoTime() / 1_000_000L", adapter)
         self.assertNotIn("System.currentTimeMillis()", adapter)
         self.assertIn("if (isRunning()) {", adapter)  # pre-start check goes through the deadline-bound query

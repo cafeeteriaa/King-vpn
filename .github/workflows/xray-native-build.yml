@@ -10,6 +10,7 @@ on:
       - fix/xray-preflight-numeric-boundaries-20261231
       - fix/xray-lifecycle-diagnostic-snapshot-20261231
       - fix/xray-worker-launch-accounting-20261231
+      - fix/xray-json-unicode-edgecases-20261231
     paths:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
@@ -23,6 +24,9 @@ on:
       - "android_src/KingStorageMigration.java"
       - "test/test_android_keystore_provider_contract.py"
       - "android_src/KingXrayConfigPreflight.java"
+      - "tools/java_test/KingXrayPolicyCheck.java"
+      - "tools/java_test/KingXrayCoreAdapterCheck.java"
+      - "test/test_xray_deadline_contract.py"
       - "android_src/KingJsonParser.java"
       - "tools/java_test/KingConfigIntelligenceCheck.java"
       - "android_src/KingXrayCoreAdapter.java"

@@ -313,8 +313,8 @@ public final class KingXrayCoreAdapterCheck {
                 "Xray preflight rejects a non-boolean REALITY show flag");
         check(!KingXrayConfigPreflight.validate("{\"outbounds\":[{\"protocol\":\"vless\",\"streamSettings\":{\"security\":\"tls\",\"tlsSettings\":{\"alpn\":\"h2\"}}}]}").isEmpty(),
                 "Xray preflight rejects scalar TLS ALPN instead of a string list");
-        check(!KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":\"IPAlways\"}}").isEmpty(),
-                "Xray preflight rejects unsupported routing domain strategy values");
+        check(KingXrayConfigPreflight.validate("{\"routing\":{\"domainStrategy\":\"FutureCompatibleStrategy\"}}").isEmpty(),
+                "Xray preflight preserves forward-compatible routing domain strategy values");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"direct\",\"balancerTag\":\"pool\"}]}}").isEmpty(),
                 "Xray preflight rejects mutually exclusive routing targets");
         check(!KingXrayConfigPreflight.validate("{\"routing\":{\"rules\":[{\"type\":\"random\",\"outboundTag\":\"direct\"}]}}").isEmpty(),

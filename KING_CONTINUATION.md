@@ -514,3 +514,12 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Harden `KingJsonParser` string decoding: accept valid supplementary Unicode characters and escaped surrogate pairs, reject isolated high/low surrogates and malformed escaped pairs.
 - Add JVM regression coverage for valid escaped/raw supplementary characters and malformed escaped/raw surrogate sequences.
 - Keep JSON depth, duplicate-key, numeric lexeme, config parsing and protocol behavior intact; no existing capability is removed.
+
+
+## Session 073 — Align Xray regression fixtures with current validation and deadline contracts (2026-12-31)
+
+- Branch: `fix/xray-json-unicode-edgecases-20261231`; parent HEAD: `68fc27e5b0fde274f26464c9ab873e12d0c11500`.
+- Keep routing domain strategy values forward-compatible while retaining structural type validation; update the stale regression expectation accordingly.
+- Supply a correctly encoded 32-byte WireGuard peer public key in the policy fixture so the endpoint assertion reaches the intended validation path.
+- Update the deadline contract test to assert wrap-safe monotonic deadline creation and nanosecond-precision waiting used by the current adapter.
+- Extend branch/path triggers for the affected Xray JVM regressions. Production protocol behavior is not weakened.
