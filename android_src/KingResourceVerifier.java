@@ -177,7 +177,7 @@ public final class KingResourceVerifier {
     }
 
     private static boolean isValidRunId(String runId) {
-        if (runId == null || runId.isEmpty()) return false;
+        if (runId == null || runId.isEmpty() || runId.length() > 128) return false;
         for (int i = 0; i < runId.length(); i++) {
             char ch = runId.charAt(i);
             if (Character.isWhitespace(ch) || Character.isISOControl(ch)) return false;
