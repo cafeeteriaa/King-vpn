@@ -449,4 +449,46 @@ void main() {
         {'enabled': true, 'mode': 'opaque'});
   });
 
+  test('applies validated Xray REALITY settings only to REALITY outbounds', () {
+    final original = source();
+    final outbound = (original['outbounds'] as List).single as Map;
+    (outbound['streamSettings'] as Map)['security'] = 'reality';
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'reality': {
+        'serverName': 'cover.example.com',
+        'fingerprint': 'chrome',
+        'publicKey': 'valid-public-key-material',
+        'shortId': 'a1b2c3d4',
+        'spiderX': '/assets',
+      },
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'APPLIED');
+    final stream = (((result['config'] as Map)['outbounds'] as List).single
+        as Map)['streamSettings'] as Map;
+    expect(stream['realitySettings']['shortId'], 'a1b2c3d4');
+    expect(result['runtimeVerified'], false);
+  });
+
+  test('rejects malformed REALITY short IDs and leaves source unchanged', () {
+    final original = source();
+    final outbound = (original['outbounds'] as List).single as Map;
+    (outbound['streamSettings'] as Map)['security'] = 'reality';
+    for (final shortId in ['xyz123', 'abc', '0123456789abcdef0']) {
+      final result = KingTransportCompatibilityPipeline.run(original, {
+        'reality': {'shortId': shortId},
+      }, outboundTag: 'proxy');
+      expect(result['status'], 'INVALID', reason: shortId);
+      expect(result['config'], original, reason: shortId);
+    }
+  });
+
+  test('does not apply REALITY fields to a TLS outbound', () {
+    final original = source();
+    final result = KingTransportCompatibilityPipeline.run(original, {
+      'reality': {'fingerprint': 'chrome'},
+    }, outboundTag: 'proxy');
+    expect(result['status'], 'UNSUPPORTED');
+    expect(result['config'], original);
+  });
+
 }
