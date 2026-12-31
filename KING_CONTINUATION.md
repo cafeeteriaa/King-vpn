@@ -419,3 +419,17 @@ Run exact-head Plugin Import Regression, Native Android Build and Android CI; in
 
 ### First next action
 Run and inspect exact-head Plugin Import Regression, Native Android Build, and Android CI. If Java compilation clears, continue the next reproducible Xray Package 4 production-path defect.
+
+
+## Session 064 — Repair exact-head Xray JVM and selection contract compile blockers (2026-12-31)
+
+- Branch: `dev/xray-completion-20261218`; parent HEAD: `53926a8d1795e0b4d39bf0d6186b701b9d4c4f20` (re-read immediately before commit).
+- Exact-head CI for parent: Xray Native Android Build [52700528934](https://github.com/cafeeteriaa/King-vpn/actions/runs/52700528934) failed JVM contract but native AAR build and verification succeeded. Xray Plugin Import Regression [52700533717](https://github.com/cafeeteriaa/King-vpn/actions/runs/52700533717) failed source contracts after import relocation passed. King VPN Android CI [52700533706](https://github.com/cafeeteriaa/King-vpn/actions/runs/52700533706) failed source-repair guard; Flutter/build steps were skipped.
+- Log-confirmed compile fixes: add missing `java.util.Locale` import used by Xray REALITY duplicate checks; rename the second duplicate local `runtimeSnapshotImmutable` variable in the Java harness; repair the literal escaped newline in `KingSelectionOwner.java`; split the concatenated assertions causing Python SyntaxError in `test_selection_owner_contract.py`.
+- Additional open failure from exact-head Android CI: build-copy closure does not include `KingXrayConfigPreflight` in the generated Android source copy set. Locate the authoritative copy manifest/script and add the missing production source without changing the feature gate. Other source-contract failures remain to be triaged after these compile blockers are cleared.
+- Native AAR build evidence applies only to the native job on this parent SHA; no JVM, Flutter analyze, APK, device, or live-network success is claimed.
+- Repository-wide public Actions status: no in-progress runs; one old queued PR run exists on `feat/king-traffic-transform-atomic-engine-20261207` and is untouched. No run was cancelled.
+- Device/live-network checks remain `NEEDS_DEVICE_TEST` / `NEEDS_NETWORK_TEST`. Xray Package 4 remains IN_PROGRESS; Packages 5–7 and CORE AUDIT remain open.
+
+### First next action
+Run exact-head Plugin Regression, Native Android Build, and Android CI. If JVM compilation clears, fix the generated Android copy-closure omission for `KingXrayConfigPreflight`, then address remaining source-guard failures from their logs. Do not start sing-box before Xray completion.
