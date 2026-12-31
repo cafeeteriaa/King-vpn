@@ -85,7 +85,11 @@ final class KingTunReleaseRetry {
 
     /** Milliseconds until the next scheduled attempt, or 0 when none is pending. */
     synchronized long delayUntilNextMs(long nowMs) {
-        return state == State.PENDING ? KingDeadlineMath.nonNegativeDifference(nextAtMs, nowMs) : 0L;
+        if (state != State.PENDING) return 0L;
+        // The service may query this after a newer callback has already advanced time.
+        // Clamp stale and negative observations to the cycle's monotonic high-water mark.
+        long effectiveNowMs = Math.max(lastObservedAtMs, Math.max(0L, nowMs));
+        return KingDeadlineMath.nonNegativeDifference(nextAtMs, effectiveNowMs);
     }
 
     /** Starts a release cycle. Returns true only when this call started one. */
