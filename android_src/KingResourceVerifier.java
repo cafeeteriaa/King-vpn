@@ -83,7 +83,12 @@ public final class KingResourceVerifier {
                 reasons.add("run " + runId + " could not invalidate prior " + state + " evidence");
                 return out(Status.STATE_REFUSED, resourceId, 0, 0, reasons);
             }
-            state = registry.view(resourceId).state;
+            KingResourceRegistry.View afterInvalidation = registry.view(resourceId);
+            if (afterInvalidation == null) {
+                reasons.add("resource disappeared while starting run-bound verification");
+                return out(Status.NOT_FOUND, resourceId, 0, 0, reasons);
+            }
+            state = afterInvalidation.state;
             reasons.add("prior " + state + " evidence invalidated for run " + runId);
         }
         if (runId == null && ("VERIFIED".equals(state) || "RECOVERED".equals(state))) {
@@ -187,7 +192,7 @@ public final class KingResourceVerifier {
         if (runId == null || runId.isEmpty() || runId.length() > 128) return false;
         for (int i = 0; i < runId.length(); i++) {
             char ch = runId.charAt(i);
-            if (Character.isWhitespace(ch) || Character.isISOControl(ch)) return false;
+            if (Character.isWhitespace(ch) || Character.isSpaceChar(ch) || Character.isISOControl(ch)) return false;
         }
         return true;
     }
