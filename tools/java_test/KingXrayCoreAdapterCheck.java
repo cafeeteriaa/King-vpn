@@ -605,6 +605,11 @@ public final class KingXrayCoreAdapterCheck {
                 "failed native state observations remain explicitly unknown");
         check(((Long) failedQuerySnapshot.get("stateQueryNativeLaunchAttempts")) >= 1L,
                 "native state-query task submissions are counted separately from public callers");
+        check(((Long) failedQuerySnapshot.get("stateQueryNativeLaunchAccepted")) >= 1L,
+                "worker-accepted native query launches are tracked separately from attempts");
+        check(((Long) failedQuerySnapshot.get("stateQueryNativeLaunchAccepted"))
+                        <= ((Long) failedQuerySnapshot.get("stateQueryNativeLaunchAttempts")),
+                "accepted native query launches cannot exceed launch attempts");
         check(((Long) failedQuerySnapshot.get("stateQueryRequests"))
                         >= ((Long) failedQuerySnapshot.get("stateQueryNativeLaunchAttempts")),
                 "coalesced public requests cannot exceed native query task submissions");

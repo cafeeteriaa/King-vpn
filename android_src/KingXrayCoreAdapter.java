@@ -94,6 +94,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final java.util.concurrent.atomic.AtomicLong stateQueryStoppedResults = new java.util.concurrent.atomic.AtomicLong();
     /** Number of native state-query tasks submitted to the worker executor. */
     private final java.util.concurrent.atomic.AtomicLong stateQueryNativeLaunchAttempts = new java.util.concurrent.atomic.AtomicLong();
+    /** Number of native state-query tasks whose worker launch was accepted. */
+    private final java.util.concurrent.atomic.AtomicLong stateQueryNativeLaunchAccepted = new java.util.concurrent.atomic.AtomicLong();
     /** Serializes public state-query outcome updates and their diagnostic snapshot capture. */
     private final Object queryMetricsLock = new Object();
     /** Serializes native-call telemetry publication and snapshot capture as one coherent sample. */
@@ -333,6 +335,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("restartBackoff", backoffSnapshot);
         final long measuredQueryRequests;
         final long measuredQueryNativeLaunchAttempts;
+        final long measuredQueryNativeLaunchAccepted;
         final long measuredQueryRunningResults;
         final long measuredQueryStoppedResults;
         final long measuredQueryTimeouts;
@@ -342,6 +345,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         synchronized (queryMetricsLock) {
             measuredQueryRequests = stateQueryRequests.get();
             measuredQueryNativeLaunchAttempts = stateQueryNativeLaunchAttempts.get();
+            measuredQueryNativeLaunchAccepted = stateQueryNativeLaunchAccepted.get();
             measuredQueryRunningResults = stateQueryRunningResults.get();
             measuredQueryStoppedResults = stateQueryStoppedResults.get();
             measuredQueryTimeouts = queryTimeouts.get();
@@ -362,6 +366,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("stopRequests", stopRequests.get());
         out.put("stateQueryRequests", measuredQueryRequests);
         out.put("stateQueryNativeLaunchAttempts", measuredQueryNativeLaunchAttempts);
+        out.put("stateQueryNativeLaunchAccepted", measuredQueryNativeLaunchAccepted);
         out.put("stateQueryRunningResults", measuredQueryRunningResults);
         out.put("stateQueryStoppedResults", measuredQueryStoppedResults);
         // Requests without a completed boolean observation remain explicitly unknown.
@@ -600,6 +605,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                     });
                     incrementQueryMetric(stateQueryNativeLaunchAttempts);
                     launch(inFlightQuery, "king-xray-query");
+                    incrementQueryMetric(stateQueryNativeLaunchAccepted);
                 } else {
                     incrementQueryMetric(coalescedStateQueries);
                 }

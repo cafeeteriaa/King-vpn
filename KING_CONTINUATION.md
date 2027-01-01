@@ -1,11 +1,11 @@
-## Session 109 — Xray native state-query launch accounting
+## Session 110 — Xray state-query worker launch acceptance
 
-- Branch: `feat/xray-native-query-launch-accounting-20270102`; parent HEAD: `0d203758185bb2951a95f63c0513dae4f25b7f62`.
-- Add a dedicated saturating counter for native state-query task launch attempts, distinct from public state-query callers and coalesced callers.
-- Capture the new counter under the query metrics lock and expose it in the immutable runtime snapshot.
-- Extend JVM initial-state and failed-query contracts and the Python snapshot schema contract.
-- Preserve query admission, coalescing, deadline, unknown-state and recovery semantics.
+- Branch: `feat/xray-query-launch-acceptance-20270102`; parent HEAD: `a5fe2e5b8e28936c98f7f7d9df374f6a042b678e`.
+- Track worker launch acceptance separately from launch attempts for native Xray state queries.
+- Publish the accepted-launch counter in the coherent query metrics snapshot.
+- Extend JVM assertions for successful worker handoff and accepted-versus-attempt bounds; extend Python snapshot schema.
+- Preserve the existing query sharing, admission, native execution and lifecycle behavior.
 
 ### First next action
-Continue Xray lifecycle/recovery work from this exact branch head.
+Continue Xray lifecycle and recovery implementation from this exact branch head.
 
