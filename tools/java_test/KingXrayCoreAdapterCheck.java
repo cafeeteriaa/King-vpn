@@ -600,6 +600,11 @@ public final class KingXrayCoreAdapterCheck {
         boolean stateFailureSurfaced = false;
         try { adapter.isRunning(); } catch (UnsatisfiedLinkError expected) { stateFailureSurfaced = true; }
         check(stateFailureSurfaced, "running-state failure must not be reported as stopped");
+        java.util.Map<String, Object> failedQuerySnapshot = adapter.runtimeSnapshot();
+        check(((Long) failedQuerySnapshot.get("stateQueryRunningResults"))
+                        + ((Long) failedQuerySnapshot.get("stateQueryStoppedResults"))
+                        < ((Long) failedQuerySnapshot.get("stateQueryRequests")),
+                "failed native state observations are not counted as running or stopped");
         check(((Long) adapter.runtimeSnapshot().get("queryFailures")) == queryFailuresBeforeExplicit + 1L,
                 "each native state query failure is counted independently from query deadline expiry");
         check(adapter.diagnostic().contains("running-state query failed"), "running-state failure diagnosed");
@@ -673,7 +678,9 @@ public final class KingXrayCoreAdapterCheck {
                 "runtime snapshot distinguishes process controller readiness from service listener ownership");
         check(((Long) initialRuntime.get("startRequests")) == 0L
                         && ((Long) initialRuntime.get("stopRequests")) == 0L
-                        && ((Long) initialRuntime.get("stateQueryRequests")) == 0L,
+                        && ((Long) initialRuntime.get("stateQueryRequests")) == 0L
+                        && ((Long) initialRuntime.get("stateQueryRunningResults")) == 0L
+                        && ((Long) initialRuntime.get("stateQueryStoppedResults")) == 0L,
                 "runtime snapshot starts with zero public lifecycle request counters");
         check(((Long) initialRuntime.get("startDeadlineMs")) == 30_000L
                         && ((Long) initialRuntime.get("stopDeadlineMs")) == 15_000L
@@ -700,7 +707,9 @@ public final class KingXrayCoreAdapterCheck {
                         && ((Integer) runningRuntime.get("workersStarted")) >= 1,
                 "runtime snapshot reflects bound listener, committed start and native worker evidence");
         check(((Long) runningRuntime.get("startRequests")) == 1L
-                        && ((Long) runningRuntime.get("stateQueryRequests")) >= 1L,
+                        && ((Long) runningRuntime.get("stateQueryRequests")) >= 1L
+                        && ((Long) runningRuntime.get("stateQueryStoppedResults")) >= 1L
+                        && ((Long) runningRuntime.get("stateQueryRunningResults")) >= 1L,
                 "public start and state-query requests are counted independently of native calls");
         check(((Long) runningRuntime.get("nativeCallCount")) >= 2L,
                 "native call telemetry includes pre-start query and successful start");

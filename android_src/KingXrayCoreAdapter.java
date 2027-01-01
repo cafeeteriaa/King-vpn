@@ -89,6 +89,9 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     private final java.util.concurrent.atomic.AtomicLong startRequests = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong stopRequests = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong stateQueryRequests = new java.util.concurrent.atomic.AtomicLong();
+    /** Completed caller-visible query observations, including callers sharing one native query. */
+    private final java.util.concurrent.atomic.AtomicLong stateQueryRunningResults = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong stateQueryStoppedResults = new java.util.concurrent.atomic.AtomicLong();
     /** Serializes native-call telemetry publication and snapshot capture as one coherent sample. */
     private final Object nativeMetricsLock = new Object();
     private final java.util.concurrent.atomic.AtomicLong nativeCallCount = new java.util.concurrent.atomic.AtomicLong();
@@ -330,6 +333,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("startRequests", startRequests.get());
         out.put("stopRequests", stopRequests.get());
         out.put("stateQueryRequests", stateQueryRequests.get());
+        out.put("stateQueryRunningResults", stateQueryRunningResults.get());
+        out.put("stateQueryStoppedResults", stateQueryStoppedResults.get());
         // Read the aggregate inputs once so the published average is derived from the
         // exact same captured values exposed alongside it in this immutable snapshot.
         long measuredNativeCalls;
@@ -554,7 +559,11 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             publishLock.unlock();
         }
         try {
-            return await(query, queryDeadlineMs);
+            boolean running = await(query, queryDeadlineMs);
+            // Count successful public observations, not just native invocations:
+            // coalesced callers each receive an independently useful result.
+            incrementSaturated(running ? stateQueryRunningResults : stateQueryStoppedResults);
+            return running;
         } catch (TimeoutException timeout) {
             incrementSaturated(queryTimeouts);
             lastDiagnostic = "Xray running-state query deadline exceeded: state unknown";

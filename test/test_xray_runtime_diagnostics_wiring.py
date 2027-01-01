@@ -17,7 +17,7 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
                       "lastNativeCallOutcome", "lastNativeCallDurationMs",
                       "queryAdmissionRejections", "coalescedStateQueries", "nativeControllerInitialized", "lifecycle", "restartBackoff",
                       "startDeadlineMs", "stopDeadlineMs", "queryDeadlineMs",
-                      "diagnostic"):
+                      "stateQueryRunningResults", "stateQueryStoppedResults", "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn('out.put("lastNativeCallOutcome", measuredLastNativeCallOutcome)', ADAPTER)
         self.assertIn('out.put("lastNativeCallDurationMs", measuredLastNativeCallDurationMs)', ADAPTER)
