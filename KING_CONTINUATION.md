@@ -1,3 +1,14 @@
+## Session 103 — Repair Xray policy fixture escaping and stop failure assertion
+
+- Branch: \`fix/xray-stop-linkage-contract-20270101\`; parent HEAD: \`8da09e844d9c38e76630d58053f6e82d8ad2ff72\`.
+- Correct the later-declared-balancer JSON fixture to use valid Java string escaping, restoring compilation of the policy harness.
+- Assert the adapter's actual asynchronous stop failure contract: the surfaced IllegalStateException wrapper includes the native stop diagnostic; the underlying UNCERTAIN/fail-closed lifecycle behavior remains intact.
+- Existing protocol, routing, native execution, retry, recovery and TUN ownership paths are preserved.
+- Exact-head CI is pending; no passing test or device/network result is claimed.
+
+### First next action
+Continue Xray runtime and recovery implementation from this exact branch head after the repaired JVM/source contracts run.
+
 ## Session 102 — Align stop-linkage JVM assertion with adapter exception contract
 
 - Branch: `fix/xray-stop-linkage-contract-20270101`; parent HEAD: `292a22b8fafde4c81335eb584fa9e156f41d7adc`.

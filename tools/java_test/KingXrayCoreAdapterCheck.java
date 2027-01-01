@@ -733,7 +733,10 @@ public final class KingXrayCoreAdapterCheck {
         check(fresh.start(session, 17), "restart after verified stop");
         m.stopThrows = true;
         boolean freshStopFailed = false;
-        try { fresh.stop(); } catch (UnsatisfiedLinkError expected) { freshStopFailed = true; }
+        try { fresh.stop(); } catch (IllegalStateException expected) {
+            freshStopFailed = expected.getMessage() != null
+                    && expected.getMessage().contains("Xray native stopCore failed");
+        }
         check(freshStopFailed, "stop linkage failure surfaces");
         check(fresh.lifecycleState().equals("UNCERTAIN"), "unverified stop leaves UNCERTAIN");
         m.stopThrows = false;
