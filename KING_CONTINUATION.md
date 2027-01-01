@@ -1,3 +1,13 @@
+## Session 098 — Cover malformed Xray balancer selector and fallback fields
+
+- Branch: `feat/xray-preflight-balancer-validation-20270101`; parent HEAD: `78c4dee0ad1f81c36c70dc43eaefa87b05bf5954`.
+- Add JVM regression coverage for whitespace-only selector prefixes, blank fallback tags, and non-string fallback tags.
+- Keep partial-configuration support and all existing selector/fallback semantics intact; this is additive boundary coverage.
+- Continue from the same Xray branch and retain exact-head CI evidence as the gate for any operational claim.
+
+### First next action
+Continue Xray preflight and runtime integration work from this commit; preserve all existing protocol, scanner, recovery and TUN ownership paths.
+
 ## Session 097 — Cover every Xray balancer selector prefix in partial configurations
 
 - Branch: `feat/xray-preflight-balancer-validation-20270101`; parent HEAD: `6d365dd449503994698f6e8c673930195584ff74`.
