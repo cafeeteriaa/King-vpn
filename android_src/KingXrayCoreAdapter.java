@@ -341,6 +341,19 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         long measuredQueryRequests = stateQueryRequests.get();
         out.put("stateQueryUnknownResults", measuredQueryRequests > measuredQueryResults
                 ? measuredQueryRequests - measuredQueryResults : 0L);
+        long measuredQueryTimeouts = queryTimeouts.get();
+        long measuredQueryFailures = queryFailures.get();
+        long measuredQueryAdmissionRejections = queryAdmissionRejections.get();
+        out.put("stateQueryTimedOutResults", measuredQueryTimeouts);
+        out.put("stateQueryFailedResults", measuredQueryFailures);
+        out.put("stateQueryAdmissionRejectedResults", measuredQueryAdmissionRejections);
+        long measuredClassifiedUnknown = saturatedNonNegativeAdd(
+                saturatedNonNegativeAdd(measuredQueryTimeouts, measuredQueryFailures),
+                measuredQueryAdmissionRejections);
+        long measuredClassifiedTotal = saturatedNonNegativeAdd(
+                measuredQueryResults, measuredClassifiedUnknown);
+        out.put("stateQueryPendingResults", measuredQueryRequests > measuredClassifiedTotal
+                ? measuredQueryRequests - measuredClassifiedTotal : 0L);
         // Read the aggregate inputs once so the published average is derived from the
         // exact same captured values exposed alongside it in this immutable snapshot.
         long measuredNativeCalls;

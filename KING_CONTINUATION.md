@@ -1,11 +1,12 @@
-## Session 105 — Expose unresolved Xray state-query evidence
+## Session 106 — Classify Xray state-query outcomes
 
-- Branch: `feat/xray-query-unknown-outcome-20270102`; parent HEAD: `1aaa7380ec4cfc86de6d8ac317148539915d2d43`.
-- Add a derived unknown-result count to the immutable runtime snapshot for public state-query requests without completed running/stopped evidence, including timeout, admission rejection and native failure paths.
-- Use saturating aggregation and clamp transient concurrent snapshots to zero rather than publishing negative unknown counts.
-- Extend JVM and Python contracts; preserve all native execution, protocol, lifecycle, recovery and TUN ownership behavior.
+- Branch: `feat/xray-query-outcome-breakdown-20270102`; parent HEAD: `cbeb62f3ff7cf2dcb3a98f7a551a0f407e2a0f26`.
+- Extend the immutable runtime snapshot with separate timeout, execution-failure, admission-rejection and still-pending query outcome counts; retain the existing total unknown-result field.
+- Derive pending from the request/result counters with saturating arithmetic and a zero floor so concurrent snapshots never publish negative pending counts.
+- Repair the duplicate local variable in the JVM query-failure contract and assert completed failures are classified rather than left pending.
+- Preserve all existing native calls, protocols, recovery paths, TUN ownership and fail-closed behavior.
 - Exact-commit CI/device/network verification remains pending; no passing result is claimed.
 
 ### First next action
-Continue Xray recovery and lifecycle implementation from this exact branch head.
+Continue Xray lifecycle/recovery implementation from this exact branch head.
 
