@@ -433,7 +433,7 @@ public final class KingXrayPolicyCheck {
                         .contains("fallbackTag does not match a declared outbound tag"),
                 "balancer fallback rejects an undeclared outbound target");
         check(KingXrayConfigPreflight.validate(
-                "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-\"],\"fallbackTag\":\"direct\"}]}}").isEmpty(),
+                "{\"outbounds\":[{\"tag\":\"proxy-a\",\"protocol\":\"freedom\"},{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-\"],\"fallbackTag\":\"direct\"}]}}").isEmpty(),
                 "balancer fallback accepts a declared outbound target");
 
         check(KingXrayConfigPreflight.validate(

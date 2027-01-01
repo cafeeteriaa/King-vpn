@@ -698,3 +698,10 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Add routing-source regression coverage for IPv4 and IPv6 prefix boundaries, IPv4-mapped IPv6, malformed IPv6, and out-of-range prefix lengths.
 - Add matching routing `ip` selector coverage and preserve the distinction that routing `user` selectors do not accept CIDR notation.
 - Tests only; production validation and all existing runtime/protocol/TUN paths remain unchanged.
+
+## Session 095 — Repair Xray balancer fallback policy fixture
+
+- Branch: `feat/xray-routing-source-cidr-tests-20261231`; parent HEAD: `5f72fb87800cd66aac206971c8c7d6bb28316ece`.
+- Correct the declared-fallback regression fixture to include an outbound matching its balancer selector prefix; retain the separate direct outbound as the declared fallback target.
+- The previous fixture contained only the fallback outbound, so it failed the independent selector-to-outbound consistency rule before reaching the fallback acceptance assertion.
+- No production validation, runtime, protocol, recovery or TUN ownership behavior is changed.
