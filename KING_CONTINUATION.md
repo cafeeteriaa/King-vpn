@@ -1,3 +1,16 @@
+## Session 101 — Repair Java JSON fixture escaping and retain balancer-order regression
+
+- Branch: `fix/xray-policy-fixture-escaping-20270101`; parent HEAD: `f86c7c7eae86ce447571a8c916b015f6ac96f53b`.
+- Correct the Java string escaping in the new routing-rule fixture so the Xray policy harness compiles.
+- Keep the regression asserting that a routing rule may target a later-declared balancer; no production behavior is altered.
+- Add this branch to the existing Android, Xray native and Xray plugin regression workflow branch filters.
+- CI/device/network verification remains pending; no test success is claimed.
+
+### First next action
+Run the exact-commit Xray JVM policy and lifecycle suites, then continue Xray runtime hardening without removing existing paths.
+
+
+
 ## Session 100 — Cover routing rules targeting later-declared Xray balancers
 
 - Branch: `feat/xray-routing-rule-balancer-contract-20270101`; parent HEAD: `b69f81518dc7bb134ba9b3f49372b6a120691975`.
