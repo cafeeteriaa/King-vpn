@@ -1,3 +1,16 @@
+## Session 102 — Align stop-linkage JVM assertion with adapter exception contract
+
+- Branch: `fix/xray-stop-linkage-contract-20270101`; parent HEAD: `292a22b8fafde4c81335eb584fa9e156f41d7adc`.
+- Assert the adapter's documented surfaced `IllegalStateException` wrapper and diagnostic when the asynchronous native stop bridge raises a linkage error.
+- Preserve production fail-closed behavior: failed native stop remains unverified and is not reported as STOPPED.
+- Add this branch to the Android, Xray native and Xray plugin regression workflow filters.
+- Exact-commit CI verification is pending; no test success is claimed.
+
+### First next action
+Run Xray JVM lifecycle and policy tests; continue correcting evidence-backed Xray defects without weakening runtime safety.
+
+
+
 ## Session 101 — Repair Java JSON fixture escaping and retain balancer-order regression
 
 - Branch: `fix/xray-policy-fixture-escaping-20270101`; parent HEAD: `f86c7c7eae86ce447571a8c916b015f6ac96f53b`.

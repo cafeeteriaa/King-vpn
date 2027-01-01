@@ -622,7 +622,7 @@ public final class KingXrayCoreAdapterCheck {
         check(adapter.start(session, 17), "core running before the stop-failure case");
         manager.stopThrows = true;
         boolean stopFailed = false;
-        try { adapter.stop(); } catch (UnsatisfiedLinkError expected) { stopFailed = true; }
+        try { adapter.stop(); } catch (IllegalStateException expected) { stopFailed = expected.getMessage().contains("Xray native stopCore failed"); }
         check(stopFailed, "stop linkage failure is not hidden");
         check(adapter.diagnostic().contains("stopCore failed"), "stop failure diagnosed");
 
