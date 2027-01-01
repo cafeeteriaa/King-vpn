@@ -607,6 +607,11 @@ public final class KingXrayCoreAdapterCheck {
                 "failed native state observations have a dedicated failure outcome");
         check(((Long) failedQuerySnapshot.get("stateQueryPendingResults")) == 0L,
                 "completed failed observations are not left in the pending outcome bucket");
+        check(((Long) failedQuerySnapshot.get("stateQueryOutcomeTotal"))
+                        == ((Long) failedQuerySnapshot.get("stateQueryRequests")),
+                "query outcome total accounts for every completed public request");
+        check(Boolean.FALSE.equals(failedQuerySnapshot.get("stateQueryOutcomeTotalAtLimit")),
+                "ordinary query outcome totals are not marked saturated");
         check(((Long) adapter.runtimeSnapshot().get("queryFailures")) == queryFailuresBeforeExplicit + 1L,
                 "each native state query failure is counted independently from query deadline expiry");
         check(adapter.diagnostic().contains("running-state query failed"), "running-state failure diagnosed");

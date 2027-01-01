@@ -339,8 +339,13 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         long measuredQueryResults = saturatedNonNegativeAdd(
                 stateQueryRunningResults.get(), stateQueryStoppedResults.get());
         long measuredQueryRequests = stateQueryRequests.get();
-        out.put("stateQueryUnknownResults", measuredQueryRequests > measuredQueryResults
-                ? measuredQueryRequests - measuredQueryResults : 0L);
+        long measuredUnknownQueryResults = measuredQueryRequests > measuredQueryResults
+                ? measuredQueryRequests - measuredQueryResults : 0L;
+        out.put("stateQueryUnknownResults", measuredUnknownQueryResults);
+        long measuredQueryOutcomeTotal = saturatedNonNegativeAdd(
+                measuredQueryResults, measuredUnknownQueryResults);
+        out.put("stateQueryOutcomeTotal", measuredQueryOutcomeTotal);
+        out.put("stateQueryOutcomeTotalAtLimit", measuredQueryOutcomeTotal == Long.MAX_VALUE);
         long measuredQueryTimeouts = queryTimeouts.get();
         long measuredQueryFailures = queryFailures.get();
         long measuredQueryAdmissionRejections = queryAdmissionRejections.get();
