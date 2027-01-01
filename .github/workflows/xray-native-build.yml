@@ -26,6 +26,7 @@ on:
       - feat/xray-pending-peak-concurrency-contract-20261231
       - feat/xray-routing-source-cidr-tests-20261231
       - feat/xray-preflight-routing-hardening-20270101
+      - feat/xray-preflight-balancer-validation-20270101
     paths:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"

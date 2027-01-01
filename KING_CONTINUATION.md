@@ -1,3 +1,13 @@
+## Session 097 — Cover every Xray balancer selector prefix in partial configurations
+
+- Branch: `feat/xray-preflight-balancer-validation-20270101`; parent HEAD: `6d365dd449503994698f6e8c673930195584ff74`.
+- Extend the Xray policy JVM contract so a fallback tag matching the second selector prefix is rejected even when the outbound table is absent.
+- Keep selector prefix validation independent of optional outbound declarations; keep fallback existence checks conditional on the outbound table.
+- Add this branch to the existing Android, native Xray and plugin-import workflow triggers without cancelling in-flight runs.
+
+### First next action
+Continue Xray preflight and runtime integration work from this exact branch head; verify all workflow results before any operational claim.
+
 ## Session 096 — Validate Xray balancer fallback prefixes independently of outbound availability
 
 - Branch: `feat/xray-preflight-routing-hardening-20270101`; parent HEAD: `aa5a7d69149480709cc3031578002f94e7b59b72`.

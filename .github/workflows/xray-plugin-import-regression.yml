@@ -26,6 +26,7 @@ on:
       - feat/xray-pending-peak-concurrency-contract-20261231
       - feat/xray-routing-source-cidr-tests-20261231
       - feat/xray-preflight-routing-hardening-20270101
+      - feat/xray-preflight-balancer-validation-20270101
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"
