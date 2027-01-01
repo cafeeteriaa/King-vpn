@@ -1,3 +1,14 @@
+## Session 096 — Validate Xray balancer fallback prefixes independently of outbound availability
+
+- Branch: `feat/xray-preflight-routing-hardening-20270101`; parent HEAD: `aa5a7d69149480709cc3031578002f94e7b59b72`.
+- Move the fallback-versus-selector-prefix invariant into the already validated selector loop. It now applies to partial configs even when the outbound table is not yet present.
+- Keep declared-fallback existence checks conditional on an available outbound table, preserving forward-built configuration support.
+- Add a policy regression for a fallback tag that matches its selector prefix without an outbound table.
+- No existing protocol, runtime, scanner, routing capability or TUN ownership path is removed or disabled.
+
+### First next action
+Run exact-head Xray JVM, plugin-import, native-build and Android CI; retain device/network validation as pending until actually exercised.
+
 ## Session 093 — Expand Xray WireGuard CIDR boundary coverage
 
 - Branch: `feat/xray-routing-source-cidr-tests-20261231`; parent HEAD: `4cdf2416d6e13092b4a0c13dd9fee0bb2e88e33b`.

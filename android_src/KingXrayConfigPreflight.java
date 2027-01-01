@@ -419,33 +419,6 @@ public final class KingXrayConfigPreflight {
                                         + " must be a non-empty string";
                             }
                         }
-                        // A configured fallback is an outbound reference, not a
-                        // free-form label. Validate it when the outbound table is
-                        // present while keeping partial/forward-built configs valid.
-                        if (balancer.containsKey("fallbackTag")
-                                && balancer.containsKey("selector")
-                                && isStringList(balancer.get("selector"))
-                                && root.get("outbounds") instanceof List) {
-                            String fallbackTag = (String) balancer.get("fallbackTag");
-                            List<?> selectors = (List<?>) balancer.get("selector");
-                            Set<String> uniqueSelectors = new HashSet<>();
-                            for (int selectorIndex = 0; selectorIndex < selectors.size(); selectorIndex++) {
-                                String selectorValue = (String) selectors.get(selectorIndex);
-                                if (!uniqueSelectors.add(selectorValue)) {
-                                    return "Xray routing.balancers[" + i
-                                            + "].selector[" + selectorIndex
-                                            + "] duplicates another selector";
-                                }
-                            }
-                            for (int selectorIndex = 0; selectorIndex < selectors.size();
-                                    selectorIndex++) {
-                                String selectorPrefix = (String) selectors.get(selectorIndex);
-                                if (fallbackTag.startsWith(selectorPrefix)) {
-                                    return "Xray routing.balancers[" + i
-                                            + "].fallbackTag must not match its own selector";
-                                }
-                            }
-                        }
                         if (balancer.containsKey("fallbackTag")
                                 && root.get("outbounds") instanceof List) {
                             String fallbackTag = (String) balancer.get("fallbackTag");
@@ -483,6 +456,14 @@ public final class KingXrayConfigPreflight {
                                 if (selectorPrefix.trim().isEmpty()) {
                                     return "Xray routing.balancers[" + i + "].selector["
                                             + selector + "] must not be empty";
+                                }
+                                // Prefix exclusion is independent of whether the
+                                // outbound table is present in a partial config.
+                                Object fallbackValue = balancer.get("fallbackTag");
+                                if (fallbackValue instanceof String
+                                        && ((String) fallbackValue).startsWith(selectorPrefix)) {
+                                    return "Xray routing.balancers[" + i
+                                            + "].fallbackTag must not match its own selector";
                                 }
                                 Object declaredOutbounds = root.get("outbounds");
                                 if (declaredOutbounds instanceof List) {

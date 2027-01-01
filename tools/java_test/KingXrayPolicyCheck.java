@@ -443,6 +443,10 @@ public final class KingXrayPolicyCheck {
         check(KingXrayConfigPreflight.validate(
                 "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-\"],\"fallbackTag\":\"future-direct\"}]}}").isEmpty(),
                 "balancer fallback remains permissive when outbounds are omitted");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-\"],\"fallbackTag\":\"proxy-future\"}]}}")
+                        .contains("fallbackTag must not match its own selector"),
+                "balancer fallback cannot match its selector prefix when outbounds are omitted");
 
         check(KingXrayConfigPreflight.validate(
                 "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"routing\":{\"rules\":[{\"type\":\"field\",\"outboundTag\":\"missing\"}]}}")
