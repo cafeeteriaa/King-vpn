@@ -540,3 +540,13 @@ Run the three existing Xray/Android workflows for this branch and continue fixin
 - Correct Java string escaping in the IPv4 WireGuard endpoint/CIDR regression cases so the JVM harness compiles.
 - Supply the required WireGuard interface secret key in the policy acceptance fixture, keeping the assertion focused on peer public-key and endpoint acceptance.
 - Preserve all protocol and runtime paths; no feature is disabled or removed.
+
+
+## Session 076 — Repair Xray IPv4 fixture escaping and WireGuard validation precondition (2027-01-01)
+
+- Branch: `fix/xray-wireguard-peer-validation-20261231`; parent HEAD: `ba17d3d4e1e1c421decf6e23471fba2c4acd966d` (branch ref re-read before commit; no active Actions run on this branch).
+- Fix the two IPv4 WireGuard JSON regression literals to use valid Java string escaping; the prior test-only over-escaping caused 63 Java compiler errors.
+- Supply the required WireGuard interface `secretKey` in the missing-endpoint negative fixture so the assertion reaches the intended peer endpoint validation instead of failing earlier on the interface key requirement.
+- Evidence: exact-head CI for parent `ba17d3d4e1e1c421decf6e23471fba2c4acd966d`: Plugin Import Regression [52975212441](https://github.com/cafeeteriaa/King-vpn/actions/runs/52975212441) failed; Xray Native Android Build [52975212435](https://github.com/cafeeteriaa/King-vpn/actions/runs/52975212435) failed JVM contract (native AAR job succeeded); Android CI [52975212437](https://github.com/cafeeteriaa/King-vpn/actions/runs/52975212437) failed source guard. Logs confirm Java fixture compile errors and the missing WireGuard interface-key precondition. Other suite failures remain open and are not represented as fixed by this patch.
+- Local tests: not run in this tool session. Re-run the three exact-head workflows after this commit. No Flutter analyze, APK, device, or live-network success is claimed.
+- First next action: inspect all three workflows on this commit; fix remaining source/JVM failures only from their exact logs, preserving all current scanners, ranges, ports, IP Clean/NAT inventories and runtime paths.
