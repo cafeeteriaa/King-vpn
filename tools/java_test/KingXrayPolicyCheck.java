@@ -417,7 +417,11 @@ public final class KingXrayPolicyCheck {
                         .contains("selector[0] must not be empty"),
                 "balancer rejects a whitespace-only selector prefix");
         check(KingXrayConfigPreflight.validate(
-                "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"edge-\",\"   "]}]}}")
+                "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"   \",\"   \"]}]}}")
+                        .contains("selector[0] must not be empty"),
+                "balancer diagnoses repeated whitespace prefixes as empty before duplicate checks");
+        check(KingXrayConfigPreflight.validate(
+                "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"edge-\",\"   \"]}]}}")
                         .contains("selector[1] must not be empty"),
                 "balancer validates each selector prefix for blank content");
         check(KingXrayConfigPreflight.validate(

@@ -449,13 +449,15 @@ public final class KingXrayConfigPreflight {
                             Set<String> uniqueSelectorPrefixes = new HashSet<>();
                             for (int selector = 0; selector < selectors.size(); selector++) {
                                 String selectorPrefix = (String) selectors.get(selector);
-                                if (!uniqueSelectorPrefixes.add(selectorPrefix)) {
-                                    return "Xray routing.balancers[" + i + "].selector["
-                                            + selector + "] duplicates another selector";
-                                }
+                                // Reject blank entries before duplicate detection so
+                                // repeated whitespace is always diagnosed as an empty prefix.
                                 if (selectorPrefix.trim().isEmpty()) {
                                     return "Xray routing.balancers[" + i + "].selector["
                                             + selector + "] must not be empty";
+                                }
+                                if (!uniqueSelectorPrefixes.add(selectorPrefix)) {
+                                    return "Xray routing.balancers[" + i + "].selector["
+                                            + selector + "] duplicates another selector";
                                 }
                                 // Prefix exclusion is independent of whether the
                                 // outbound table is present in a partial config.

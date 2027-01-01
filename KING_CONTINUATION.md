@@ -1,3 +1,13 @@
+## Session 099 — Prioritize blank Xray balancer selector diagnostics
+
+- Branch: `feat/xray-preflight-balancer-validation-20270101`; parent HEAD: `410202605e0562b4296bf3a68966922682b58d96`.
+- Validate whitespace-only selector entries before duplicate detection, ensuring malformed blank prefixes receive the precise empty-selector diagnostic even when repeated.
+- Repair the malformed second-selector Java fixture string and add a repeated-whitespace regression.
+- Existing selector matching and fallback behavior remain unchanged; no protocol, scanner, native lifecycle, recovery or TUN ownership path is removed.
+
+### First next action
+Continue Xray runtime integration and package completion from this exact branch head; retain actual CI/device/network evidence for any validation claim.
+
 ## Session 098 — Cover malformed Xray balancer selector and fallback fields
 
 - Branch: `feat/xray-preflight-balancer-validation-20270101`; parent HEAD: `78c4dee0ad1f81c36c70dc43eaefa87b05bf5954`.
