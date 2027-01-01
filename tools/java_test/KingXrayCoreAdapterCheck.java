@@ -708,8 +708,7 @@ public final class KingXrayCoreAdapterCheck {
                 "runtime snapshot reflects bound listener, committed start and native worker evidence");
         check(((Long) runningRuntime.get("startRequests")) == 1L
                         && ((Long) runningRuntime.get("stateQueryRequests")) >= 1L
-                        && ((Long) runningRuntime.get("stateQueryStoppedResults")) >= 1L
-                        && ((Long) runningRuntime.get("stateQueryRunningResults")) >= 1L,
+                        && ((Long) runningRuntime.get("stateQueryStoppedResults")) >= 1L,
                 "public start and state-query requests are counted independently of native calls");
         check(((Long) runningRuntime.get("nativeCallCount")) >= 2L,
                 "native call telemetry includes pre-start query and successful start");

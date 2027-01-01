@@ -1,3 +1,14 @@
+## Session 104 — Repair Xray query evidence and balancer fixture contracts
+
+- Branch: `feat/xray-native-query-recovery-evidence-20270101`; parent HEAD: `1345f8222cd102bd2a6b5a97b32c1c407600630e`.
+- Align the state-query result assertions with the actual startup contract: the pre-start query proves STOPPED, while successful RUNNING evidence is not fabricated unless a public state query actually observes it.
+- Repair the duplicate malformed Java JSON fixture for a later-declared balancer, retaining the intended regression and valid JSON escaping.
+- Preserve all production lifecycle, routing and fail-closed paths; no feature removal or restriction.
+- Exact-commit CI/device/network verification remains pending; no passing result is claimed.
+
+### First next action
+Continue Xray native lifecycle and recovery implementation from this exact branch head.
+
 ## Session 103 — Publish caller-visible Xray state-query evidence
 
 - Branch: `feat/xray-native-query-recovery-evidence-20270101`; parent HEAD: `e083e858ebf270c248e4115afd94fb8d1fcb1f8d`.

@@ -500,7 +500,8 @@ public final class KingXrayPolicyCheck {
                 "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-a\"]}],\"rules\":[{\"type\":\"field\",\"balancerTag\":\"pool\"}]}}").isEmpty(),
                 "routing rules accept a declared balancer target");
         check(KingXrayConfigPreflight.validate(
-                "{\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool-a\\",\\"selector\\":[\\"alpha-\\"]},{\\"tag\\":\\"pool-b\\",\\"selector\\":[\\"beta-\\"]}],\\"rules\\":[{\\"type\\":\\"field\\",\\"balancerTag\\":\\"pool-b\\"}]}}").isEmpty(),
+                "{\"routing\":{\"balancers\":[{\"tag\":\"pool-a\",\"selector\":[\"alpha-\"]},{\"tag\":\"pool-b\",\"selector\":[\"beta-\"]}],\"rules\":[{\"type\":\"field\",\"balancerTag\":\"pool-b\"}]}}").isEmpty(),
+                "routing rules may target a later-declared balancer");
                 "{\"routing\":{\"balancers\":[{\"tag\":\"pool-a\",\"selector\":[\"alpha-\"]},{\"tag\":\"pool-b\",\"selector\":[\"beta-\"]}],\"rules\":[{\"type\":\"field\",\"balancerTag\":\"pool-b\"}]}}").isEmpty(),
 
 
