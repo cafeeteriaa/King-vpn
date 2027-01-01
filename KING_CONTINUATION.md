@@ -1,3 +1,16 @@
+## Session 100 — Cover routing rules targeting later-declared Xray balancers
+
+- Branch: `feat/xray-routing-rule-balancer-contract-20270101`; parent HEAD: `b69f81518dc7bb134ba9b3f49372b6a120691975`.
+- Add a JVM policy regression proving a routing rule can target a valid balancer declared after another balancer, without depending on declaration order.
+- Wire this branch into the existing Android, Xray native and Xray plugin regression workflows; existing runs on the parent branch remain untouched.
+- Production validation and all existing routing, protocol, scanner, runtime, recovery and TUN ownership paths are preserved.
+- Tests are pending exact-head GitHub Actions; no local or device/network success is claimed.
+
+### First next action
+Run the exact-head Xray policy/JVM, native AAR and Android regression workflows, then continue the next Xray runtime defect with all existing capability paths preserved.
+
+
+
 ## Session 099 — Prioritize blank Xray balancer selector diagnostics
 
 - Branch: `feat/xray-preflight-balancer-validation-20270101`; parent HEAD: `410202605e0562b4296bf3a68966922682b58d96`.

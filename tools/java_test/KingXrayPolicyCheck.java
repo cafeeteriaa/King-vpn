@@ -499,6 +499,10 @@ public final class KingXrayPolicyCheck {
         check(KingXrayConfigPreflight.validate(
                 "{\"routing\":{\"balancers\":[{\"tag\":\"pool\",\"selector\":[\"proxy-a\"]}],\"rules\":[{\"type\":\"field\",\"balancerTag\":\"pool\"}]}}").isEmpty(),
                 "routing rules accept a declared balancer target");
+        check(KingXrayConfigPreflight.validate(
+                "{\\"routing\\":{\\"balancers\\":[{\\"tag\\":\\"pool-a\\",\\"selector\\":[\\"alpha-\\"]},{\\"tag\\":\\"pool-b\\",\\"selector\\":[\\"beta-\\"]}],\\"rules\\":[{\\"type\\":\\"field\\",\\"balancerTag\\":\\"pool-b\\"}]}}").isEmpty(),
+                "routing rules resolve a later declared balancer independently of declaration order");
+
 
         check(KingXrayConfigPreflight.validate(
                 "{\"routing\":{\"rules\":[{\"type\":\"field\",\"balancerTag\":\"   \"}]}}")
