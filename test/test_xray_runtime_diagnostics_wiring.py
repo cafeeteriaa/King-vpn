@@ -17,7 +17,10 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
                       "lastNativeCallOutcome", "lastNativeCallDurationMs",
                       "queryAdmissionRejections", "coalescedStateQueries", "nativeControllerInitialized", "lifecycle", "restartBackoff",
                       "startDeadlineMs", "stopDeadlineMs", "queryDeadlineMs",
-                      "stateQueryRunningResults", "stateQueryStoppedResults", "stateQueryUnknownResults",\n                      "stateQueryTimedOutResults", "stateQueryFailedResults",\n                      "stateQueryAdmissionRejectedResults", "stateQueryPendingResults",\n                      "stateQueryOutcomeTotal", "stateQueryOutcomeTotalAtLimit", "diagnostic"):
+                      "stateQueryRunningResults", "stateQueryStoppedResults", "stateQueryUnknownResults",
+                      "stateQueryTimedOutResults", "stateQueryFailedResults",
+                      "stateQueryAdmissionRejectedResults", "stateQueryPendingResults",
+                      "stateQueryOutcomeTotal", "stateQueryOutcomeTotalAtLimit", "diagnostic"):
             self.assertIn('out.put("' + field + '"', ADAPTER)
         self.assertIn('out.put("lastNativeCallOutcome", measuredLastNativeCallOutcome)', ADAPTER)
         self.assertIn('out.put("lastNativeCallDurationMs", measuredLastNativeCallDurationMs)', ADAPTER)
@@ -27,6 +30,9 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
         self.assertIn('lastNativeCallOutcome.set("EXCEPTION")', ADAPTER)
         self.assertIn("lastNativeCallDurationMs.set(elapsedMs)", ADAPTER)
         self.assertIn("Collections.unmodifiableMap(out)", ADAPTER)
+        self.assertIn("private final Object queryMetricsLock", ADAPTER)
+        self.assertIn("synchronized (queryMetricsLock)", ADAPTER)
+        self.assertIn("measuredQueryRequests = stateQueryRequests.get()", ADAPTER)
         self.assertIn("static boolean acquirePendingSlot(AtomicInteger pending, AtomicInteger peak)", ADAPTER)
         self.assertIn("static boolean releasePendingSlot(AtomicInteger pending)", ADAPTER)
         self.assertIn("if (!acquirePendingSlot(pendingNative, pendingNativePeak))", ADAPTER)

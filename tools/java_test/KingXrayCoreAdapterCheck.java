@@ -612,6 +612,12 @@ public final class KingXrayCoreAdapterCheck {
                 "query outcome total accounts for every completed public request");
         check(Boolean.FALSE.equals(failedQuerySnapshot.get("stateQueryOutcomeTotalAtLimit")),
                 "ordinary query outcome totals are not marked saturated");
+        check(((Long) failedQuerySnapshot.get("queryFailures"))
+                        == ((Long) failedQuerySnapshot.get("stateQueryFailedResults")),
+                "query failure summary and detailed outcome use one captured counter value");
+        check(((Long) failedQuerySnapshot.get("queryTimeouts"))
+                        == ((Long) failedQuerySnapshot.get("stateQueryTimedOutResults")),
+                "query timeout summary and detailed outcome use one captured counter value");
         check(((Long) adapter.runtimeSnapshot().get("queryFailures")) == queryFailuresBeforeExplicit + 1L,
                 "each native state query failure is counted independently from query deadline expiry");
         check(adapter.diagnostic().contains("running-state query failed"), "running-state failure diagnosed");

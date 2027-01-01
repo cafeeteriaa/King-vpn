@@ -92,6 +92,8 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
     /** Completed caller-visible query observations, including callers sharing one native query. */
     private final java.util.concurrent.atomic.AtomicLong stateQueryRunningResults = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong stateQueryStoppedResults = new java.util.concurrent.atomic.AtomicLong();
+    /** Serializes public state-query outcome updates and their diagnostic snapshot capture. */
+    private final Object queryMetricsLock = new Object();
     /** Serializes native-call telemetry publication and snapshot capture as one coherent sample. */
     private final Object nativeMetricsLock = new Object();
     private final java.util.concurrent.atomic.AtomicLong nativeCallCount = new java.util.concurrent.atomic.AtomicLong();
@@ -250,6 +252,12 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         counter.updateAndGet(value -> value == Integer.MAX_VALUE ? value : value + 1);
     }
 
+    private void incrementQueryMetric(java.util.concurrent.atomic.AtomicLong counter) {
+        synchronized (queryMetricsLock) {
+            incrementSaturated(counter);
+        }
+    }
+
     /** Immutable point-in-time adapter diagnostics; unknown state is never coerced to stopped. */
     java.util.Map<String, Object> runtimeSnapshot() {
         boolean startInFlight;
@@ -321,10 +329,26 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("workerLaunchFailures", workerLaunchFailures.get());
         out.put("restartFailures", backoffSnapshot.get("consecutiveFailures"));
         out.put("restartBackoff", backoffSnapshot);
-        out.put("queryTimeouts", queryTimeouts.get());
-        out.put("queryFailures", queryFailures.get());
-        out.put("queryAdmissionRejections", queryAdmissionRejections.get());
-        out.put("coalescedStateQueries", coalescedStateQueries.get());
+        final long measuredQueryRequests;
+        final long measuredQueryRunningResults;
+        final long measuredQueryStoppedResults;
+        final long measuredQueryTimeouts;
+        final long measuredQueryFailures;
+        final long measuredQueryAdmissionRejections;
+        final long measuredCoalescedStateQueries;
+        synchronized (queryMetricsLock) {
+            measuredQueryRequests = stateQueryRequests.get();
+            measuredQueryRunningResults = stateQueryRunningResults.get();
+            measuredQueryStoppedResults = stateQueryStoppedResults.get();
+            measuredQueryTimeouts = queryTimeouts.get();
+            measuredQueryFailures = queryFailures.get();
+            measuredQueryAdmissionRejections = queryAdmissionRejections.get();
+            measuredCoalescedStateQueries = coalescedStateQueries.get();
+        }
+        out.put("queryTimeouts", measuredQueryTimeouts);
+        out.put("queryFailures", measuredQueryFailures);
+        out.put("queryAdmissionRejections", measuredQueryAdmissionRejections);
+        out.put("coalescedStateQueries", measuredCoalescedStateQueries);
         out.put("startTimeouts", startTimeouts.get());
         out.put("stopTimeouts", stopTimeouts.get());
         out.put("nativeStartFailures", nativeStartFailures.get());
@@ -332,13 +356,12 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         out.put("verifiedStops", verifiedStops.get());
         out.put("startRequests", startRequests.get());
         out.put("stopRequests", stopRequests.get());
-        out.put("stateQueryRequests", stateQueryRequests.get());
-        out.put("stateQueryRunningResults", stateQueryRunningResults.get());
-        out.put("stateQueryStoppedResults", stateQueryStoppedResults.get());
+        out.put("stateQueryRequests", measuredQueryRequests);
+        out.put("stateQueryRunningResults", measuredQueryRunningResults);
+        out.put("stateQueryStoppedResults", measuredQueryStoppedResults);
         // Requests without a completed boolean observation remain explicitly unknown.
         long measuredQueryResults = saturatedNonNegativeAdd(
-                stateQueryRunningResults.get(), stateQueryStoppedResults.get());
-        long measuredQueryRequests = stateQueryRequests.get();
+                measuredQueryRunningResults, measuredQueryStoppedResults);
         long measuredUnknownQueryResults = measuredQueryRequests > measuredQueryResults
                 ? measuredQueryRequests - measuredQueryResults : 0L;
         out.put("stateQueryUnknownResults", measuredUnknownQueryResults);
@@ -346,9 +369,6 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                 measuredQueryResults, measuredUnknownQueryResults);
         out.put("stateQueryOutcomeTotal", measuredQueryOutcomeTotal);
         out.put("stateQueryOutcomeTotalAtLimit", measuredQueryOutcomeTotal == Long.MAX_VALUE);
-        long measuredQueryTimeouts = queryTimeouts.get();
-        long measuredQueryFailures = queryFailures.get();
-        long measuredQueryAdmissionRejections = queryAdmissionRejections.get();
         out.put("stateQueryTimedOutResults", measuredQueryTimeouts);
         out.put("stateQueryFailedResults", measuredQueryFailures);
         out.put("stateQueryAdmissionRejectedResults", measuredQueryAdmissionRejections);
@@ -556,7 +576,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
      */
     @Override
     public boolean isRunning() {
-        incrementSaturated(stateQueryRequests);
+        incrementQueryMetric(stateQueryRequests);
         FutureTask<Boolean> query;
         // Query admission shares the publication lock with start/stop. This closes the
         // check-then-launch race where a query could begin after stop had claimed the
@@ -564,7 +584,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
         publishLock.lock();
         try {
             if (mutatingPending()) {
-                incrementSaturated(queryAdmissionRejections);
+                incrementQueryMetric(queryAdmissionRejections);
                 lastDiagnostic = "Xray state unknown: native start or stop in flight";
                 throw new IllegalStateException(lastDiagnostic);
             }
@@ -575,7 +595,7 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
                     });
                     launch(inFlightQuery, "king-xray-query");
                 } else {
-                    incrementSaturated(coalescedStateQueries);
+                    incrementQueryMetric(coalescedStateQueries);
                 }
                 query = inFlightQuery;
             }
@@ -586,14 +606,16 @@ final class KingXrayCoreAdapter implements KingCoreAdapter {
             boolean running = await(query, queryDeadlineMs);
             // Count successful public observations, not just native invocations:
             // coalesced callers each receive an independently useful result.
-            incrementSaturated(running ? stateQueryRunningResults : stateQueryStoppedResults);
+            synchronized (queryMetricsLock) {
+                incrementSaturated(running ? stateQueryRunningResults : stateQueryStoppedResults);
+            }
             return running;
         } catch (TimeoutException timeout) {
-            incrementSaturated(queryTimeouts);
+            incrementQueryMetric(queryTimeouts);
             lastDiagnostic = "Xray running-state query deadline exceeded: state unknown";
             throw new IllegalStateException(lastDiagnostic, timeout);
         } catch (RuntimeException failure) {
-            incrementSaturated(queryFailures);
+            incrementQueryMetric(queryFailures);
             lastDiagnostic = describe("Xray running-state query failed", failure);
             throw failure;
         } catch (Error failure) {
