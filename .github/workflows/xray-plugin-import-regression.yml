@@ -30,6 +30,7 @@ on:
       - feat/xray-routing-rule-balancer-contract-20270101
       - fix/xray-policy-fixture-escaping-20270101
       - fix/xray-stop-linkage-contract-20270101
+      - feat/xray-query-unknown-outcome-20270102
       - feat/xray-native-query-recovery-evidence-20270101
     paths:
       - "patch_plugin.py"

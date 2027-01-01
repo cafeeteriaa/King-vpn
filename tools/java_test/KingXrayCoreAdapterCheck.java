@@ -601,6 +601,9 @@ public final class KingXrayCoreAdapterCheck {
         try { adapter.isRunning(); } catch (UnsatisfiedLinkError expected) { stateFailureSurfaced = true; }
         check(stateFailureSurfaced, "running-state failure must not be reported as stopped");
         java.util.Map<String, Object> failedQuerySnapshot = adapter.runtimeSnapshot();
+        check(((Long) failedQuerySnapshot.get("stateQueryUnknownResults")) >= 1L,
+                "failed native state observations remain explicitly unknown");
+        java.util.Map<String, Object> failedQuerySnapshot = adapter.runtimeSnapshot();
         check(((Long) failedQuerySnapshot.get("stateQueryRunningResults"))
                         + ((Long) failedQuerySnapshot.get("stateQueryStoppedResults"))
                         < ((Long) failedQuerySnapshot.get("stateQueryRequests")),
@@ -680,7 +683,8 @@ public final class KingXrayCoreAdapterCheck {
                         && ((Long) initialRuntime.get("stopRequests")) == 0L
                         && ((Long) initialRuntime.get("stateQueryRequests")) == 0L
                         && ((Long) initialRuntime.get("stateQueryRunningResults")) == 0L
-                        && ((Long) initialRuntime.get("stateQueryStoppedResults")) == 0L,
+                        && ((Long) initialRuntime.get("stateQueryStoppedResults")) == 0L
+                        && ((Long) initialRuntime.get("stateQueryUnknownResults")) == 0L,
                 "runtime snapshot starts with zero public lifecycle request counters");
         check(((Long) initialRuntime.get("startDeadlineMs")) == 30_000L
                         && ((Long) initialRuntime.get("stopDeadlineMs")) == 15_000L
