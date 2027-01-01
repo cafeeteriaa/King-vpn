@@ -1,12 +1,11 @@
-## Session 108 — Coherent Xray state-query diagnostics
+## Session 109 — Xray native state-query launch accounting
 
-- Branch: `feat/xray-query-snapshot-coherence-20270102`; parent HEAD: `5aa4e632bcfee7f9d78ca8116ba565f265b2f625`.
-- Serialize query outcome counter updates and capture the request, success, timeout, failure, admission-rejection and coalescing counters under one dedicated metrics lock.
-- Derive unknown/pending/outcome totals from the same captured values, avoiding internally mixed query snapshots.
-- Repair the malformed Python contract tuple introduced in the previous session.
-- Repair the native-build workflow's comma-joined branch filter and add this branch independently to all three relevant workflows.
-- No existing runtime path, protocol, capability or recovery behavior is removed or weakened. CI/device/network status is not asserted here.
+- Branch: `feat/xray-native-query-launch-accounting-20270102`; parent HEAD: `0d203758185bb2951a95f63c0513dae4f25b7f62`.
+- Add a dedicated saturating counter for native state-query task launch attempts, distinct from public state-query callers and coalesced callers.
+- Capture the new counter under the query metrics lock and expose it in the immutable runtime snapshot.
+- Extend JVM initial-state and failed-query contracts and the Python snapshot schema contract.
+- Preserve query admission, coalescing, deadline, unknown-state and recovery semantics.
 
 ### First next action
-Continue Xray lifecycle and recovery implementation from this exact branch head.
+Continue Xray lifecycle/recovery work from this exact branch head.
 

@@ -603,6 +603,11 @@ public final class KingXrayCoreAdapterCheck {
         java.util.Map<String, Object> failedQuerySnapshot = adapter.runtimeSnapshot();
         check(((Long) failedQuerySnapshot.get("stateQueryUnknownResults")) >= 1L,
                 "failed native state observations remain explicitly unknown");
+        check(((Long) failedQuerySnapshot.get("stateQueryNativeLaunchAttempts")) >= 1L,
+                "native state-query task submissions are counted separately from public callers");
+        check(((Long) failedQuerySnapshot.get("stateQueryRequests"))
+                        >= ((Long) failedQuerySnapshot.get("stateQueryNativeLaunchAttempts")),
+                "coalesced public requests cannot exceed native query task submissions");
         check(((Long) failedQuerySnapshot.get("stateQueryFailedResults")) >= 1L,
                 "failed native state observations have a dedicated failure outcome");
         check(((Long) failedQuerySnapshot.get("stateQueryPendingResults")) == 0L,
@@ -692,6 +697,7 @@ public final class KingXrayCoreAdapterCheck {
         check(((Long) initialRuntime.get("startRequests")) == 0L
                         && ((Long) initialRuntime.get("stopRequests")) == 0L
                         && ((Long) initialRuntime.get("stateQueryRequests")) == 0L
+                        && ((Long) initialRuntime.get("stateQueryNativeLaunchAttempts")) == 0L
                         && ((Long) initialRuntime.get("stateQueryRunningResults")) == 0L
                         && ((Long) initialRuntime.get("stateQueryStoppedResults")) == 0L
                         && ((Long) initialRuntime.get("stateQueryUnknownResults")) == 0L,

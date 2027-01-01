@@ -35,6 +35,7 @@ on:
       - feat/xray-query-outcome-integrity-20270102
       - feat/xray-query-outcome-breakdown-20270102
       - feat/xray-query-snapshot-coherence-20270102
+      - feat/xray-native-query-launch-accounting-20270102
     paths:
       - "patch_plugin.py"
       - "test/test_patch_plugin_import_relocation.py"

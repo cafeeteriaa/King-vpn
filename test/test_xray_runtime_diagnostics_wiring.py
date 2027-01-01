@@ -17,7 +17,7 @@ class XrayRuntimeDiagnosticsWiring(unittest.TestCase):
                       "lastNativeCallOutcome", "lastNativeCallDurationMs",
                       "queryAdmissionRejections", "coalescedStateQueries", "nativeControllerInitialized", "lifecycle", "restartBackoff",
                       "startDeadlineMs", "stopDeadlineMs", "queryDeadlineMs",
-                      "stateQueryRunningResults", "stateQueryStoppedResults", "stateQueryUnknownResults",
+                      "stateQueryRequests", "stateQueryNativeLaunchAttempts", "stateQueryRunningResults", "stateQueryStoppedResults", "stateQueryUnknownResults",
                       "stateQueryTimedOutResults", "stateQueryFailedResults",
                       "stateQueryAdmissionRejectedResults", "stateQueryPendingResults",
                       "stateQueryOutcomeTotal", "stateQueryOutcomeTotalAtLimit", "diagnostic"):
