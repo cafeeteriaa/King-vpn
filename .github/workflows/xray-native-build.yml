@@ -37,6 +37,7 @@ on:
       - feat/xray-query-snapshot-coherence-20270102
       - feat/xray-native-query-launch-accounting-20270102
       - feat/xray-query-launch-acceptance-20270102
+      - fix/xray-policy-regression-syntax-20270102
     paths:
       - "tools/build_xray_android.sh"
       - "tools/patch_gomobile_xray_package.py"
