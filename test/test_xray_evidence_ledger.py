@@ -60,6 +60,23 @@ public final class KingXrayEvidenceLedgerCheck {
         check(ledger.record(second, KingXrayEvidenceLedger.State.STOPPED, 103L, "fresh stop"),
                 "fresh STOPPED observation should be accepted");
         check(ledger.authorizesTunRelease(second), "fresh matching STOPPED evidence should authorize release");
+
+        // System.nanoTime is allowed to wrap from Long.MAX_VALUE to Long.MIN_VALUE.
+        // A short positive elapsed interval across that boundary must remain valid.
+        KingXrayEvidenceLedger wrapped = new KingXrayEvidenceLedger();
+        long wrappedGeneration = wrapped.beginGeneration();
+        long beforeWrap = Long.MAX_VALUE - 5L;
+        long afterWrap = Long.MIN_VALUE + 5L;
+        check(wrapped.record(wrappedGeneration, KingXrayEvidenceLedger.State.STOPPED,
+                beforeWrap, "before nanoTime wrap"), "pre-wrap observation is accepted");
+        check(wrapped.snapshot().isFresh(afterWrap, 11L),
+                "freshness uses wrap-safe elapsed time across nanoTime overflow");
+        check(wrapped.authorizesTunRelease(wrappedGeneration, afterWrap, 11L),
+                "fresh STOPPED evidence remains usable across nanoTime overflow");
+        check(!wrapped.record(wrappedGeneration, KingXrayEvidenceLedger.State.RUNNING,
+                beforeWrap - 1L, "regressed before wrap"), "pre-wrap regression is rejected");
+        check(wrapped.authorizesTunRelease(wrappedGeneration, afterWrap, 11L),
+                "rejected regression cannot overwrite wrapped STOPPED evidence");
         System.out.println("KingXrayEvidenceLedgerCheck: " + assertions + " assertions passed");
     }
 }''', encoding="utf-8")
@@ -70,7 +87,7 @@ public final class KingXrayEvidenceLedgerCheck {
                                   "com.kingvpn.king_vpn.KingXrayEvidenceLedgerCheck"],
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertIn("21 assertions passed", run.stdout)
+            self.assertIn("26 assertions passed", run.stdout)
 
 
 if __name__ == "__main__":

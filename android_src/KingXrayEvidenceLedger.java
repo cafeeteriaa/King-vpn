@@ -34,7 +34,9 @@ final class KingXrayEvidenceLedger {
 
         /** Requires a monotonic timestamp and a bounded evidence age. */
         boolean isFresh(long nowNanos, long maxAgeNanos) {
-            if (maxAgeNanos < 0L || nowNanos < observedAtNanos) return false;
+            if (maxAgeNanos < 0L) return false;
+            // nanoTime is an arbitrary wrapping counter: subtraction, not ordering,
+            // determines elapsed time across Long.MAX_VALUE -> Long.MIN_VALUE.
             long age = nowNanos - observedAtNanos;
             return age >= 0L && age <= maxAgeNanos;
         }
@@ -56,7 +58,8 @@ final class KingXrayEvidenceLedger {
     }
 
     private long generation;
-    private long lastObservedAtNanos = Long.MIN_VALUE;
+    private long lastObservedAtNanos;
+    private boolean hasObservation;
     private Snapshot latest = new Snapshot(0L, Long.MIN_VALUE, State.UNKNOWN, "no native evidence");
 
     /** Starts a new evidence epoch; observations from every earlier epoch become stale. */
@@ -77,10 +80,14 @@ final class KingXrayEvidenceLedger {
     synchronized boolean record(long expectedGeneration, State state,
                                 long observedAtNanos, String detail) {
         if (state == null) throw new IllegalArgumentException("state is required");
-        if (expectedGeneration != generation || observedAtNanos < lastObservedAtNanos) {
+        // nanoTime wraps; a negative elapsed delta is a regression. The first
+        // observation is accepted regardless of the arbitrary clock origin.
+        if (expectedGeneration != generation
+                || (hasObservation && observedAtNanos - lastObservedAtNanos < 0L)) {
             return false;
         }
         lastObservedAtNanos = observedAtNanos;
+        hasObservation = true;
         latest = new Snapshot(generation, observedAtNanos, state,
                 detail == null ? "" : detail);
         return true;

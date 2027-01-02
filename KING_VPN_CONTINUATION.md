@@ -45,3 +45,16 @@ Updated: 2026-12-07
 2. Execute Dart configuration-path integration tests and validate exact JSON forwarding into the Android adapter.
 3. Continue the remaining Xray packages, test/bug-fix, three full-scope review passes, and final audit.
 4. Start sing-box only after all seven Xray packages are genuinely complete.
+
+
+## Session 074 — Xray monotonic evidence wrap safety
+Updated: 2027-01-02
+
+- Branch: `fix/xray-monotonic-evidence-wrap-20270102`
+- Parent / verified starting HEAD: `8a2a3baea33f863c55cc2526545e7ac802656191`
+- Change: made Xray evidence freshness and timestamp-regression checks use elapsed-time subtraction, which remains valid across the signed `long` wrap of `System.nanoTime()`; added a first-observation flag so the arbitrary clock origin is not treated as an ordering sentinel.
+- Regression coverage: added deterministic pre-wrap/post-wrap assertions to `test/test_xray_evidence_ledger.py` (26 expected Java assertions).
+- Tests executed in this run: none locally; the change is queued for repository CI. No Flutter analyze, Android build, native build, device test, or network test is claimed.
+- CI: this branch is added to the existing Android CI push trigger; run URL/status will be recorded after GitHub creates the run.
+- Open issues: Dart-to-native end-to-end config forwarding, native AAR/device/network verification, and completion of the remaining Xray packages remain open. Full Xray completion is not claimed.
+- First next action: inspect the exact-commit Android CI run and repair any reproducible failure without weakening existing behavior.
